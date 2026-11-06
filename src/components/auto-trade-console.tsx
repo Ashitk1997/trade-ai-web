@@ -412,7 +412,7 @@ export function AutoTradeConsole() {
             <div className="lab-section">
               <h3 className="lab-section-title"><Shield size={14} /> Risk &amp; target</h3>
               <p className="lab-strategy-desc">
-                Same SL / TP1 / TP2 as the strategy chart. With trailing on, SL locks to TP1, then TP2. After TP2, SL keeps following price by the trail buffer.
+                Same SL / TP1 / TP2 as the strategy chart. Above TP1, SL moves to TP1 and stays there. After TP2, SL follows price by the trail buffer.
               </p>
               <div className="broker-form-grid strategy-form-grid">
                 <label>Stop loss (pts)<input value={stopLossPoints} onChange={(e) => setStopLossPoints(e.target.value)} inputMode="decimal" required /></label>
@@ -421,7 +421,7 @@ export function AutoTradeConsole() {
                 <label>Trail buffer (pts)<input value={trailBufferPoints} onChange={(e) => setTrailBufferPoints(e.target.value)} inputMode="decimal" required /></label>
                 <label className="lab-toggle">
                   <input type="checkbox" checked={enableTargetTrailing} onChange={(e) => setEnableTargetTrailing(e.target.checked)} />
-                  <span>Trail SL at TP1 / TP2, then keep trailing</span>
+                  <span>SL to TP1, then buffer trail after TP2</span>
                 </label>
                 {!enableTargetTrailing && (
                   <>
