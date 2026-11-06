@@ -1,0 +1,307 @@
+'use client';
+
+import { FormEvent, useEffect, useState } from 'react';
+import { Activity, CircleAlert, LoaderCircle, Pencil, Plus, RefreshCw, ShieldCheck, Unplug, Wifi, X } from 'lucide-react';
+import { ManualTrade } from './manual-trade';
+
+type ConnectionStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'DEGRADED' | 'UNKNOWN';
+type BrokerAccount = {
+  id: string;
+  platform: 'MT4' | 'MT5';
+  brokerName: string;
+  serverName: string;
+  accountLogin: string;
+  connectionMode: 'CLUSTER' | 'HOST';
+  port?: number;
+  connectionStatus: ConnectionStatus;
+  lastCheckedAt?: string;
+  lastConnectionError?: string;
+};
+
+type EditDraft = {
+  serverName: string;
+  accountLogin: string;
+  password: string;
+  connectionMode: 'CLUSTER' | 'HOST';
+  port: string;
+};
+
+type ApiResult<T> = T & { message?: string | string[] };
+
+async function readJson<T>(response: Response): Promise<ApiResult<T>> {
+  return response.json() as Promise<ApiResult<T>>;
+}
+
+function errorMessage(message: string | string[] | undefined, fallback: string) {
+  return Array.isArray(message) ? message.join(' ') : message ?? fallback;
+}
+
+export function BrokerAccounts() {
+  const [accounts, setAccounts] = useState<BrokerAccount[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [busyAccount, setBusyAccount] = useState<string | null>(null);
+  const [formError, setFormError] = useState('');
+  const [listError, setListError] = useState('');
+  const [connectionMode, setConnectionMode] = useState<'CLUSTER' | 'HOST'>('CLUSTER');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
+  const [editError, setEditError] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+
+  function openEdit(account: BrokerAccount) {
+    setEditingId(account.id);
+    setEditError('');
+    setEditDraft({
+      serverName: account.serverName,
+      accountLogin: account.accountLogin,
+      password: '',
+      connectionMode: account.connectionMode,
+      port: account.port ? String(account.port) : '443',
+    });
+  }
+
+  function closeEdit() {
+    setEditingId(null);
+    setEditDraft(null);
+    setEditError('');
+  }
+
+  async function loadAccounts() {
+    setListError('');
+    try {
+      const response = await fetch('/api/brokers/accounts', { cache: 'no-store' });
+      const result = await readJson<BrokerAccount[]>(response);
+      if (!response.ok || !Array.isArray(result)) {
+        setListError(errorMessage(result.message, 'Could not load broker accounts.'));
+        return;
+      }
+      setAccounts(result);
+    } catch {
+      setListError('Could not reach the broker API.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void loadAccounts(); }, []);
+
+  async function createAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError('');
+    setSaving(true);
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const body: Record<string, string | number> = {
+      platform: String(values.get('platform')),
+      brokerName: String(values.get('brokerName')),
+      serverName: String(values.get('serverName')),
+      accountLogin: String(values.get('accountLogin')),
+      password: String(values.get('password')),
+      connectionMode,
+    };
+    if (connectionMode === 'HOST') body.port = Number(values.get('port'));
+
+    try {
+      const response = await fetch('/api/brokers/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const result = await readJson<BrokerAccount>(response);
+      if (!response.ok) {
+        setFormError(errorMessage(result.message, 'Could not save this broker account.'));
+        return;
+      }
+      form.reset();
+      setConnectionMode('CLUSTER');
+      await loadAccounts();
+    } catch {
+      setFormError('Could not reach the broker API.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function runAction(account: BrokerAccount, action: 'connect' | 'disconnect' | 'status') {
+    setBusyAccount(account.id);
+    setListError('');
+    try {
+      const response = await fetch(`/api/brokers/accounts/${account.id}/${action}`, {
+        method: action === 'status' ? 'GET' : 'POST',
+      });
+      const result = await readJson<BrokerAccount>(response);
+      if (!response.ok) {
+        setListError(errorMessage(result.message, `Could not ${action} this terminal.`));
+        return;
+      }
+      setAccounts((current) => current.map((item) => item.id === account.id ? result : item));
+    } catch {
+      setListError('The broker API did not confirm the requested operation. Check connection status before retrying.');
+    } finally {
+      setBusyAccount(null);
+    }
+  }
+
+  async function updateAccount(event: FormEvent<HTMLFormElement>, accountId: string) {
+    event.preventDefault();
+    if (!editDraft) return;
+    setEditError('');
+    setEditSaving(true);
+
+    const body: Record<string, string | number> = {
+      serverName: editDraft.serverName.trim(),
+      accountLogin: editDraft.accountLogin.trim(),
+      connectionMode: editDraft.connectionMode,
+    };
+    if (editDraft.password.trim()) body.password = editDraft.password;
+    if (editDraft.connectionMode === 'HOST') {
+      const port = Number(editDraft.port);
+      if (!Number.isFinite(port) || port < 1) {
+        setEditError('Enter a valid port for host connections.');
+        setEditSaving(false);
+        return;
+      }
+      body.port = port;
+    }
+
+    try {
+      const response = await fetch(`/api/brokers/accounts/${accountId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const result = await readJson<BrokerAccount>(response);
+      if (!response.ok) {
+        setEditError(errorMessage(result.message, 'Could not update broker details.'));
+        return;
+      }
+      setAccounts((current) => current.map((item) => (item.id === accountId ? result : item)));
+      closeEdit();
+    } catch {
+      setEditError('Could not reach the broker API.');
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
+  return (
+    <div className="broker-page-layout">
+      <section className="section-panel broker-form-panel" id="account-form">
+        <div className="panel-heading broker-form-heading">
+          <div><span className="eyebrow">NEW CONNECTION</span><h2>Add broker account</h2></div>
+          <span className="secure-note"><ShieldCheck size={14} /> Encrypted at rest</span>
+        </div>
+        <form className="broker-form" onSubmit={createAccount}>
+          <div className="broker-form-grid">
+            <label>Platform<select name="platform" defaultValue="MT5"><option value="MT5">MetaTrader 5</option><option value="MT4">MetaTrader 4</option></select></label>
+            <label>Connection type<select value={connectionMode} onChange={(event) => setConnectionMode(event.target.value as 'CLUSTER' | 'HOST')}><option value="CLUSTER">Broker server / cluster</option><option value="HOST">Host and port</option></select></label>
+            <label>Broker name<input name="brokerName" placeholder="Broker label" maxLength={120} required /></label>
+            <label>{connectionMode === 'CLUSTER' ? 'Server / cluster name' : 'Host'}<input name="serverName" placeholder={connectionMode === 'CLUSTER' ? 'ECMarketsLtd-MT5-Live02' : 'terminal.example.com'} maxLength={180} required /></label>
+            <label>Account number<input name="accountLogin" inputMode="numeric" autoComplete="off" pattern="[0-9]{1,20}" maxLength={20} required /></label>
+            <label>Account password<input name="password" type="password" autoComplete="new-password" maxLength={256} required /></label>
+            {connectionMode === 'HOST' && <label>Port<input name="port" type="number" min={1} max={65535} defaultValue={443} required /></label>}
+          </div>
+          {formError && <p className="form-error" role="alert">{formError}</p>}
+          <div className="broker-form-footer"><p><strong>Server name must match MT5 exactly</strong> (File → Login to Trade Account). Demo and live use different servers — e.g. ECMarketsLtd-Demo vs ECMarketsLtd-MT5-Live02. Use the <strong>trading password</strong>, not the investor (read-only) password.</p><button className="submit-button broker-submit" type="submit" disabled={saving}>{saving ? <LoaderCircle size={15} className="spin" /> : <Plus size={15} />}{saving ? 'Saving...' : 'Save account'}</button></div>
+        </form>
+      </section>
+
+      <section className="section-panel broker-list-panel">
+        <div className="panel-heading"><div><span className="eyebrow">SAVED TERMINALS</span><h2>Broker accounts <span className="count-badge">{accounts.length}</span></h2></div><button className="refresh-button" onClick={() => void loadAccounts()} disabled={loading} aria-label="Refresh accounts" title="Refresh accounts"><RefreshCw size={15} /></button></div>
+        {listError && <p className="broker-alert" role="alert"><CircleAlert size={15} />{listError}</p>}
+        {loading ? <div className="broker-empty"><LoaderCircle size={18} className="spin" /><span>Loading accounts...</span></div> : accounts.length === 0 ? <div className="broker-empty"><span className="broker-empty-icon"><Activity size={18} /></span><strong>No broker accounts added</strong><p>Add an MT4 or MT5 account to manage its terminal connection.</p></div> : (
+          <div className="broker-account-list">
+            {accounts.map((account) => (
+              <article className="broker-account-row-wrap" key={account.id}>
+                <div className="broker-account-row">
+                  <span className={`platform-mark ${account.platform.toLowerCase()}`}>{account.platform}</span>
+                  <div className="broker-account-details"><strong>{account.brokerName}</strong><span>{account.accountLogin} <i>/</i> {account.serverName}</span><small>{account.connectionMode === 'HOST' ? 'Host connection' : 'Broker cluster'}</small></div>
+                  <span className={`connection-badge ${account.connectionStatus.toLowerCase()}`}><i />{account.connectionStatus}</span>
+                  <div className="broker-row-actions">
+                    <button type="button" className="row-action" onClick={() => (editingId === account.id ? closeEdit() : openEdit(account))} disabled={busyAccount === account.id || editSaving} title="Edit login details" aria-label={`Edit ${account.brokerName}`}><Pencil size={14} /></button>
+                    <button type="button" className="row-action" onClick={() => void runAction(account, 'status')} disabled={busyAccount === account.id} title="Check terminal status" aria-label={`Check ${account.brokerName} status`}><RefreshCw size={14} /></button>
+                    {(account.connectionStatus === 'DISCONNECTED' || account.connectionStatus === 'UNKNOWN') ? <button type="button" className="row-connect" onClick={() => void runAction(account, 'connect')} disabled={busyAccount === account.id} title="Connect terminal"><Wifi size={14} />{busyAccount === account.id ? 'Working...' : 'Connect'}</button> : account.connectionStatus === 'CONNECTING' ? <button type="button" className="row-action" disabled title="Connection attempt is in progress" aria-label="Connection attempt in progress"><LoaderCircle size={14} className="spin" /></button> : <button type="button" className="row-action disconnect-action" onClick={() => void runAction(account, 'disconnect')} disabled={busyAccount === account.id} title="Disconnect or reset terminal session" aria-label={`Disconnect ${account.brokerName}`}><Unplug size={14} /></button>}
+                  </div>
+                </div>
+                {account.lastConnectionError && editingId !== account.id && <p className="account-error">{account.lastConnectionError}</p>}
+                {editingId === account.id && editDraft && (
+                  <form className="broker-edit-form" onSubmit={(event) => void updateAccount(event, account.id)}>
+                    <div className="broker-edit-heading">
+                      <span>Update credentials</span>
+                      <button type="button" className="row-action" onClick={closeEdit} aria-label="Close edit"><X size={14} /></button>
+                    </div>
+                    <div className="broker-form-grid broker-edit-grid">
+                      <label>
+                        Connection type
+                        <select
+                          value={editDraft.connectionMode}
+                          onChange={(event) => setEditDraft({ ...editDraft, connectionMode: event.target.value as 'CLUSTER' | 'HOST' })}
+                        >
+                          <option value="CLUSTER">Broker server / cluster</option>
+                          <option value="HOST">Host and port</option>
+                        </select>
+                      </label>
+                      <label>
+                        {editDraft.connectionMode === 'CLUSTER' ? 'Server / cluster name' : 'Host'}
+                        <input
+                          value={editDraft.serverName}
+                          onChange={(event) => setEditDraft({ ...editDraft, serverName: event.target.value })}
+                          maxLength={180}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Account number
+                        <input
+                          value={editDraft.accountLogin}
+                          onChange={(event) => setEditDraft({ ...editDraft, accountLogin: event.target.value })}
+                          inputMode="numeric"
+                          pattern="[0-9]{1,20}"
+                          maxLength={20}
+                          required
+                        />
+                      </label>
+                      <label>
+                        New password
+                        <input
+                          value={editDraft.password}
+                          onChange={(event) => setEditDraft({ ...editDraft, password: event.target.value })}
+                          type="password"
+                          autoComplete="new-password"
+                          maxLength={256}
+                          placeholder="Leave blank to keep current password"
+                        />
+                      </label>
+                      {editDraft.connectionMode === 'HOST' && (
+                        <label>
+                          Port
+                          <input
+                            value={editDraft.port}
+                            onChange={(event) => setEditDraft({ ...editDraft, port: event.target.value })}
+                            type="number"
+                            min={1}
+                            max={65535}
+                            required
+                          />
+                        </label>
+                      )}
+                    </div>
+                    <p className="broker-edit-note">Saving disconnects any active terminal session. Connect again after updating password or server.</p>
+                    {editError && <p className="form-error" role="alert">{editError}</p>}
+                    <button className="submit-button broker-submit broker-edit-save" type="submit" disabled={editSaving}>
+                      {editSaving ? <LoaderCircle size={15} className="spin" /> : <Pencil size={15} />}
+                      {editSaving ? 'Saving...' : 'Save changes'}
+                    </button>
+                  </form>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <ManualTrade accounts={accounts} />
+    </div>
+  );
+}
