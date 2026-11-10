@@ -5,6 +5,7 @@ import { Activity, CircleAlert, LoaderCircle, Pencil, Plus, RefreshCw, ShieldChe
 import { ManualTrade } from './manual-trade';
 
 type ConnectionStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'DEGRADED' | 'UNKNOWN';
+type TradingMode = 'PAPER_TRADING' | 'LIVE';
 type BrokerAccount = {
   id: string;
   platform: 'MT4' | 'MT5';
@@ -16,6 +17,15 @@ type BrokerAccount = {
   connectionStatus: ConnectionStatus;
   lastCheckedAt?: string;
   lastConnectionError?: string;
+  enabled?: boolean;
+  tradingMode?: TradingMode;
+  liveTradingEnabled?: boolean;
+  tradingAllowed?: boolean;
+  balance?: number;
+  equity?: number;
+  margin?: number;
+  freeMargin?: number;
+  currency?: string;
 };
 
 type EditDraft = {
@@ -48,6 +58,48 @@ export function BrokerAccounts() {
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const [editError, setEditError] = useState('');
   const [editSaving, setEditSaving] = useState(false);
+  const [companySearch, setCompanySearch] = useState('');
+  const [serverSearchBusy, setServerSearchBusy] = useState(false);
+  const [serverSearchError, setServerSearchError] = useState('');
+  const [serverSearchHits, setServerSearchHits] = useState<
+    { company: string; servers: { name: string; hosts: string[] }[] }[]
+  >([]);
+
+  function applyServerName(name: string, hostWithPort?: string) {
+    const serverInput = document.querySelector<HTMLInputElement>('input[name="serverName"]');
+    const portInput = document.querySelector<HTMLInputElement>('input[name="port"]');
+    if (hostWithPort) {
+      setConnectionMode('HOST');
+      const [host, portPart] = hostWithPort.split(':');
+      if (serverInput) serverInput.value = host;
+      if (portInput && portPart) portInput.value = portPart;
+    } else {
+      setConnectionMode('CLUSTER');
+      if (serverInput) serverInput.value = name;
+    }
+    setServerSearchHits([]);
+    setServerSearchError('');
+  }
+
+  async function searchBrokerServers() {
+    setServerSearchError('');
+    setServerSearchBusy(true);
+    setServerSearchHits([]);
+    try {
+      const response = await fetch(`/api/brokers/server-search?company=${encodeURIComponent(companySearch.trim())}`);
+      const result = await readJson<{ company: string; servers: { name: string; hosts: string[] }[] }[]>(response);
+      if (!response.ok || !Array.isArray(result)) {
+        setServerSearchError(errorMessage(result.message, 'Could not search broker servers.'));
+        return;
+      }
+      setServerSearchHits(result);
+      if (result.length === 0) setServerSearchError('No servers found — try another company name.');
+    } catch {
+      setServerSearchError('Broker search request failed.');
+    } finally {
+      setServerSearchBusy(false);
+    }
+  }
 
   function openEdit(account: BrokerAccount) {
     setEditingId(account.id);
@@ -120,6 +172,28 @@ export function BrokerAccounts() {
       setFormError('Could not reach the broker API.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function patchControls(account: BrokerAccount, body: { enabled?: boolean; tradingAllowed?: boolean }) {
+    setBusyAccount(account.id);
+    setListError('');
+    try {
+      const response = await fetch(`/api/brokers/accounts/${account.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const result = await readJson<BrokerAccount>(response);
+      if (!response.ok) {
+        setListError(errorMessage(result.message, 'Could not update account controls.'));
+        return;
+      }
+      setAccounts((current) => current.map((item) => (item.id === account.id ? result : item)));
+    } catch {
+      setListError('Could not reach the broker API.');
+    } finally {
+      setBusyAccount(null);
     }
   }
 
@@ -197,11 +271,42 @@ export function BrokerAccounts() {
             <label>Platform<select name="platform" defaultValue="MT5"><option value="MT5">MetaTrader 5</option><option value="MT4">MetaTrader 4</option></select></label>
             <label>Connection type<select value={connectionMode} onChange={(event) => setConnectionMode(event.target.value as 'CLUSTER' | 'HOST')}><option value="CLUSTER">Broker server / cluster</option><option value="HOST">Host and port</option></select></label>
             <label>Broker name<input name="brokerName" placeholder="Broker label" maxLength={120} required /></label>
-            <label>{connectionMode === 'CLUSTER' ? 'Server / cluster name' : 'Host'}<input name="serverName" placeholder={connectionMode === 'CLUSTER' ? 'ECMarketsLtd-MT5-Live02' : 'terminal.example.com'} maxLength={180} required /></label>
+            <label>{connectionMode === 'CLUSTER' ? 'Server / cluster name' : 'Host'}<input name="serverName" placeholder={connectionMode === 'CLUSTER' ? 'ECMarketsGroupLtd-Live01' : '183.36.36.88'} maxLength={180} required /></label>
             <label>Account number<input name="accountLogin" inputMode="numeric" autoComplete="off" pattern="[0-9]{1,20}" maxLength={20} required /></label>
             <label>Account password<input name="password" type="password" autoComplete="new-password" maxLength={256} required /></label>
             {connectionMode === 'HOST' && <label>Port<input name="port" type="number" min={1} max={65535} defaultValue={443} required /></label>}
+            <label className="broker-search-row">
+              Find exact server name
+              <div className="broker-search-inline">
+                <input
+                  value={companySearch}
+                  onChange={(event) => setCompanySearch(event.target.value)}
+                  placeholder="EC Markets, Octa, Exness…"
+                  maxLength={80}
+                />
+                <button type="button" className="refresh-button" onClick={() => void searchBrokerServers()} disabled={serverSearchBusy}>
+                  {serverSearchBusy ? <LoaderCircle size={15} className="spin" /> : 'Search'}
+                </button>
+              </div>
+            </label>
           </div>
+          {serverSearchError && <p className="form-error" role="alert">{serverSearchError}</p>}
+          {serverSearchHits.length > 0 && (
+            <ul className="broker-server-picklist">
+              {serverSearchHits.flatMap((group) => group.servers.map((server) => (
+                <li key={`${group.company}-${server.name}`}>
+                  <button type="button" onClick={() => applyServerName(server.name)}>
+                    {server.name}
+                  </button>
+                  {server.hosts[0] && (
+                    <button type="button" className="broker-host-pick" onClick={() => applyServerName(server.name, server.hosts[0])}>
+                      Use host {server.hosts[0]}
+                    </button>
+                  )}
+                </li>
+              )))}
+            </ul>
+          )}
           {formError && <p className="form-error" role="alert">{formError}</p>}
           <div className="broker-form-footer"><p><strong>Server name must match MT5 exactly</strong> (File → Login to Trade Account). Demo and live use different servers — e.g. ECMarketsLtd-Demo vs ECMarketsLtd-MT5-Live02. Use the <strong>trading password</strong>, not the investor (read-only) password.</p><button className="submit-button broker-submit" type="submit" disabled={saving}>{saving ? <LoaderCircle size={15} className="spin" /> : <Plus size={15} />}{saving ? 'Saving...' : 'Save account'}</button></div>
         </form>
@@ -216,9 +321,18 @@ export function BrokerAccounts() {
               <article className="broker-account-row-wrap" key={account.id}>
                 <div className="broker-account-row">
                   <span className={`platform-mark ${account.platform.toLowerCase()}`}>{account.platform}</span>
-                  <div className="broker-account-details"><strong>{account.brokerName}</strong><span>{account.accountLogin} <i>/</i> {account.serverName}</span><small>{account.connectionMode === 'HOST' ? 'Host connection' : 'Broker cluster'}</small></div>
+                  <div className="broker-account-details">
+                    <strong>{account.brokerName}</strong>
+                    <span>{account.accountLogin} <i>/</i> {account.serverName}</span>
+                    <small>{account.connectionMode === 'HOST' ? 'Host connection' : 'Broker cluster'} · {account.tradingMode === 'LIVE' ? 'Live mode' : 'Paper'} · {account.enabled === false ? 'Disabled' : 'Enabled'} · {account.tradingAllowed ? 'Trading allowed' : 'Trading off'}{account.liveTradingEnabled ? ' · Live flag on' : ''}</small>
+                    {account.currency && (account.balance !== undefined || account.equity !== undefined) && (
+                      <small>Bal {account.balance ?? '—'} · Eq {account.equity ?? '—'} · Margin {account.margin ?? '—'} · Free {account.freeMargin ?? '—'} {account.currency}</small>
+                    )}
+                  </div>
                   <span className={`connection-badge ${account.connectionStatus.toLowerCase()}`}><i />{account.connectionStatus}</span>
                   <div className="broker-row-actions">
+                    <button type="button" className="row-connect" onClick={() => void patchControls(account, { enabled: account.enabled === false })} disabled={busyAccount === account.id} title={account.enabled === false ? 'Enable this account' : 'Disable this account'}>{account.enabled === false ? 'Enable' : 'Disable'}</button>
+                    <button type="button" className="row-connect" onClick={() => void patchControls(account, { tradingAllowed: !account.tradingAllowed })} disabled={busyAccount === account.id} title="Allow or stop paper trading for this account">{account.tradingAllowed ? 'Stop trading' : 'Allow paper'}</button>
                     <button type="button" className="row-action" onClick={() => (editingId === account.id ? closeEdit() : openEdit(account))} disabled={busyAccount === account.id || editSaving} title="Edit login details" aria-label={`Edit ${account.brokerName}`}><Pencil size={14} /></button>
                     <button type="button" className="row-action" onClick={() => void runAction(account, 'status')} disabled={busyAccount === account.id} title="Check terminal status" aria-label={`Check ${account.brokerName} status`}><RefreshCw size={14} /></button>
                     {(account.connectionStatus === 'DISCONNECTED' || account.connectionStatus === 'UNKNOWN') ? <button type="button" className="row-connect" onClick={() => void runAction(account, 'connect')} disabled={busyAccount === account.id} title="Connect terminal"><Wifi size={14} />{busyAccount === account.id ? 'Working...' : 'Connect'}</button> : account.connectionStatus === 'CONNECTING' ? <button type="button" className="row-action" disabled title="Connection attempt is in progress" aria-label="Connection attempt in progress"><LoaderCircle size={14} className="spin" /></button> : <button type="button" className="row-action disconnect-action" onClick={() => void runAction(account, 'disconnect')} disabled={busyAccount === account.id} title="Disconnect or reset terminal session" aria-label={`Disconnect ${account.brokerName}`}><Unplug size={14} /></button>}

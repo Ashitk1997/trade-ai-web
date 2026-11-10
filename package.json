@@ -4,12 +4,16 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node scripts/prepare-standalone.mjs",
     "start": "next start",
+    "start:prod": "node build/standalone/server.js",
+    "start:release": "node release-web/server.js",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.3.4",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "lightweight-charts": "^5.0.9",
     "lucide-react": "^1.67.0",
     "next": "^16.4.5",

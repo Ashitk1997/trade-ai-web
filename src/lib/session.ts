@@ -23,12 +23,13 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) return null;
-    const result = (await response.json()) as { user?: { _id?: string; id?: string; email?: string; role?: string } };
-    if (!result.user?.email || !result.user.role) return null;
+    const result = (await response.json()) as { user?: { _id?: string; id?: string; email?: string; role?: string } | null };
+    const row = result.user;
+    if (!row?.email) return null;
     return {
-      id: result.user.id ?? result.user._id ?? '',
-      email: result.user.email,
-      role: result.user.role === 'admin' ? 'admin' : 'user',
+      id: String(row.id ?? row._id ?? ''),
+      email: row.email,
+      role: row.role === 'admin' ? 'admin' : 'user',
     };
   } catch {
     return null;

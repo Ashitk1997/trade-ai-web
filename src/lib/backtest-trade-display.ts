@@ -1,0 +1,76 @@
+type Side = 'BUY' | 'SELL';
+
+/** Gold: 1.00 price = 100 pips (4101 → 4102). */
+export function pricePointsToPips(points: number): number {
+  return Math.round(points * 100);
+}
+
+export function formatTradePoints(points: number): string {
+  return `${points > 0 ? '+' : ''}${points.toFixed(2)}`;
+}
+
+export function formatTradePipsFromPoints(points: number): string {
+  const pips = pricePointsToPips(points);
+  return `${pips > 0 ? '+' : ''}${pips}`;
+}
+
+export function formatBacktestTradeStatus(
+  exit: string,
+  trade?: { tp1Hit?: boolean; tp2Hit?: boolean; tp3Hit?: boolean },
+): string {
+  if (exit === 'OPEN') return 'OPEN';
+  if (trade?.tp3Hit || exit === 'TARGET_3') return 'ALL TARGET HIT';
+  if (trade?.tp2Hit) return 'TP1 HIT · TP2 HIT';
+  if (trade?.tp1Hit) return 'TP1 HIT';
+  if (exit === 'STOP_LOSS') return 'SL HIT';
+  if (exit === 'TARGET_2') return 'TARGET 2 HIT';
+  if (exit === 'TARGET_1') return 'TARGET 1 HIT';
+  return exit.replaceAll('_', ' ');
+}
+
+export function targetPrice(tp: 1 | 2 | 3, trade: { tp1: number; tp2: number; tp3: number }): number {
+  if (tp === 1) return trade.tp1;
+  if (tp === 2) return trade.tp2;
+  return trade.tp3;
+}
+
+/** Net points from entry to a target price (before spread/slippage). */
+export function targetProfitPoints(entry: number, side: Side, tpPrice: number): number {
+  const gross = side === 'BUY' ? tpPrice - entry : entry - tpPrice;
+  return Math.round(gross * 100) / 100;
+}
+
+export function targetProfitUsd(points: number, lots: number, positionFraction = 1): number {
+  return Math.round(points * lots * 100 * positionFraction * 100) / 100;
+}
+
+export function targetHitPositionFraction(_exitMode?: string): number {
+  return 1;
+}
+
+export function formatTargetMoney(usd: number, usdInr: number): string {
+  if (usdInr > 1.5) {
+    const inr = usd * usdInr;
+    return `+₹${inr.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+  return `+$${usd.toFixed(2)}`;
+}
+
+export function targetHitCellLabel(input: {
+  entry: number;
+  side: Side;
+  tp: 1 | 2 | 3;
+  tp1: number;
+  tp2: number;
+  tp3: number;
+  hit: boolean | undefined;
+  lots: number;
+  usdInr: number;
+  exitMode?: string;
+}): { text: string; sign?: number } {
+  const price = targetPrice(input.tp, input);
+  if (!input.hit) return { text: price.toFixed(2) };
+  const pts = targetProfitPoints(input.entry, input.side, price);
+  const usd = targetProfitUsd(pts, input.lots, targetHitPositionFraction(input.exitMode ?? ''));
+  return { text: `${price.toFixed(2)}\n${formatTargetMoney(usd, input.usdInr)}`, sign: 1 };
+}

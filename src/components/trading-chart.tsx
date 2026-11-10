@@ -15,6 +15,7 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
+import { timeframeLabel as chartTimeframeLabel } from '@/lib/trading-timeframes';
 
 export type ChartTradeSetup = {
   time: number;
@@ -23,6 +24,7 @@ export type ChartTradeSetup = {
   stopLoss: number;
   takeProfit1: number;
   takeProfit2: number;
+  takeProfit3?: number;
 };
 
 export type ChartPayload = {
@@ -34,6 +36,8 @@ export type ChartPayload = {
   rsi: Array<{ time: number; value: number }>;
   markers: Array<{ time: number; position: 'aboveBar' | 'belowBar'; shape: 'arrowUp' | 'arrowDown' | 'circle'; text: string; color: string }>;
   tradeSetups?: ChartTradeSetup[];
+  signalNote?: string;
+  showRsi?: boolean;
   pnl: { totalTrades: number; wins: number; losses: number; winRate: number; netPoints: number };
   account?: { balance?: number; equity?: number; profit?: number; currency?: string };
 };
@@ -57,10 +61,33 @@ type PlacedSignalLabel = {
   sl: string;
   tp1: string;
   tp2: string;
+  tp3?: string;
 };
+
+function uniqueBars<T extends { time: number }>(bars: T[]): T[] {
+  const sorted = [...bars].sort((a, b) => a.time - b.time);
+  const out: T[] = [];
+  for (const bar of sorted) {
+    const prev = out[out.length - 1];
+    if (prev && prev.time === bar.time) out[out.length - 1] = bar;
+    else out.push(bar);
+  }
+  return out;
+}
 
 function toTime(value: number): UTCTimestamp {
   return value as UTCTimestamp;
+}
+
+function formatChartIst(unixSec: number): string {
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).format(new Date(unixSec * 1000));
 }
 
 /** MT5 timeframe enum → bar period in seconds */
@@ -90,16 +117,18 @@ function priceFormatForSymbol(symbol: string) {
 }
 
 function timeframeLabel(timeframe: number) {
-  if (timeframe === 16385) return 'H1';
-  if (timeframe === 15) return 'M15';
-  if (timeframe === 5) return 'M5';
-  return `TF ${timeframe}`;
+  return chartTimeframeLabel(timeframe);
 }
 
 function formatPrice(value: number, symbol: string) {
   const fmt = priceFormatForSymbol(symbol);
   return value.toFixed(fmt.precision);
 }
+
+const CHART_HEIGHTS = {
+  default: { price: 480, rsi: 128 },
+  pro: { price: 560, rsi: 140 },
+} as const;
 
 function currentBarOpenTime(unixSec: number, periodSec: number) {
   return Math.floor(unixSec / periodSec) * periodSec;
@@ -132,6 +161,7 @@ export const TradingChart = forwardRef<
     liveTick?: LiveTick | null;
     tickStreamConnected?: boolean;
     size?: 'default' | 'pro';
+    fillParent?: boolean;
     onChartViewLockChange?: (viewingHistory: boolean) => void;
   }
 >(function TradingChart(
@@ -143,6 +173,7 @@ export const TradingChart = forwardRef<
     liveTick = null,
     tickStreamConnected = false,
     size = 'default',
+    fillParent = false,
     onChartViewLockChange,
   },
   ref,
@@ -181,7 +212,7 @@ export const TradingChart = forwardRef<
     ? `${data.bars.length}:${data.bars.at(-1)?.time ?? 0}:${data.bars.at(-1)?.close ?? 0}`
     : '';
 
-  const chartHeights = size === 'pro' ? { price: 560, rsi: 140 } : { price: 480, rsi: 128 };
+  const chartHeights = size === 'pro' ? CHART_HEIGHTS.pro : CHART_HEIGHTS.default;
 
   const [hoverOhlc, setHoverOhlc] = useState<Ohlc | null>(null);
   const [displayPrice, setDisplayPrice] = useState<number | null>(null);
@@ -278,21 +309,50 @@ export const TradingChart = forwardRef<
         sl: formatPrice(setup.stopLoss, chartData.symbol),
         tp1: formatPrice(setup.takeProfit1, chartData.symbol),
         tp2: formatPrice(setup.takeProfit2, chartData.symbol),
+        tp3: setup.takeProfit3 != null ? formatPrice(setup.takeProfit3, chartData.symbol) : undefined,
       });
     }
 
     setSignalLabels(placed);
   }, []);
 
-  const focusSignalAtTime = useCallback((barTime: number | null | undefined) => {
-    if (signalHoverLockRef.current) return;
-    if (!barTime) {
-      setHoveredSignalKey(null);
-      return;
+  const syncOverlaySeries = useCallback((
+    chart: IChartApi,
+    overlays: ChartPayload['overlays'],
+    priceFmt: ReturnType<typeof priceFormatForSymbol>,
+  ) => {
+    const live = new Set(overlays.map((overlay) => overlay.id));
+    for (const [id, series] of overlayRefs.current) {
+      if (!live.has(id)) {
+        chart.removeSeries(series);
+        overlayRefs.current.delete(id);
+      }
     }
-    const setups = dataRef.current?.tradeSetups ?? [];
-    const match = setups.find((setup) => setup.time === barTime);
-    setHoveredSignalKey(match ? `${match.side}-${match.time}` : null);
+    for (const overlay of overlays) {
+      let series = overlayRefs.current.get(overlay.id);
+      if (!series) {
+        const isTradeLevel = overlay.id.startsWith('trade-');
+        series = chart.addSeries(LineSeries, {
+          color: overlay.color,
+          lineWidth: 2,
+          lineStyle: overlay.lineStyle ?? 0,
+          title: overlay.title,
+          priceLineVisible: false,
+          lastValueVisible: isTradeLevel ? false : overlay.title.length > 0,
+          crosshairMarkerVisible: false,
+          priceFormat: priceFmt,
+        });
+        overlayRefs.current.set(overlay.id, series);
+      }
+      const isTradeLevel = overlay.id.startsWith('trade-');
+      series.applyOptions({
+        title: overlay.title,
+        color: overlay.color,
+        lineStyle: overlay.lineStyle ?? 0,
+        lastValueVisible: isTradeLevel ? false : overlay.title.length > 0,
+      });
+      series.setData(overlay.points.map((point) => ({ time: toTime(point.time), value: point.value })));
+    }
   }, []);
 
   const lockSignalHover = useCallback((key: string) => {
@@ -326,29 +386,58 @@ export const TradingChart = forwardRef<
 
   const scrollToRealtime = useCallback(() => {
     const chart = priceChartRef.current;
-    const rsiChart = rsiChartRef.current;
-    if (!chart || !rsiChart) return;
+    if (!chart) return;
     followRealtimeRef.current = true;
     userPannedRef.current = false;
     notifyViewLock(false);
     programmaticScrollRef.current = true;
     chart.timeScale().scrollToRealTime();
-    rsiChart.timeScale().scrollToRealTime();
+    rsiChartRef.current?.timeScale().scrollToRealTime();
   }, [notifyViewLock]);
 
+  const resizeCharts = useCallback(
+    (opts?: { refit?: boolean }) => {
+      const priceChart = priceChartRef.current;
+      const rsiChart = rsiChartRef.current;
+      const priceEl = priceHost.current;
+      const rsiEl = rsiHost.current;
+      if (!priceChart || !priceEl) return;
+
+      const width = Math.max(1, priceEl.clientWidth);
+      const priceHeight = fillParent
+        ? Math.max(220, priceEl.clientHeight)
+        : chartHeights.price;
+
+      priceChart.applyOptions({ width, height: priceHeight });
+      if (rsiChart && rsiEl) {
+        const rsiHeight = fillParent
+          ? Math.max(88, rsiEl.clientHeight)
+          : chartHeights.rsi;
+        rsiChart.applyOptions({ width, height: rsiHeight });
+      }
+      layoutSignalLabels();
+
+      if (opts?.refit) {
+        programmaticScrollRef.current = true;
+        priceChart.timeScale().fitContent();
+        rsiChart?.timeScale().fitContent();
+      }
+    },
+    [fillParent, chartHeights.price, chartHeights.rsi, layoutSignalLabels],
+  );
+
   const fitChart = useCallback(() => {
-    priceChartRef.current?.timeScale().fitContent();
-    rsiChartRef.current?.timeScale().fitContent();
+    resizeCharts({ refit: true });
     followRealtimeRef.current = false;
     userPannedRef.current = true;
     notifyViewLock(true);
-  }, [notifyViewLock]);
+  }, [resizeCharts, notifyViewLock]);
 
-  const restoreVisibleRange = useCallback((priceChart: IChartApi, rsiChart: IChartApi) => {
+  const restoreVisibleRange = useCallback((priceChart: IChartApi, rsiChart: IChartApi | null) => {
     if (followRealtimeRef.current) {
       programmaticScrollRef.current = true;
       priceChart.timeScale().scrollToRealTime();
-      rsiChart.timeScale().scrollToRealTime();
+      rsiChart?.timeScale().scrollToRealTime();
       return;
     }
     const saved = visibleTimeRangeRef.current;
@@ -356,7 +445,7 @@ export const TradingChart = forwardRef<
       programmaticScrollRef.current = true;
       try {
         priceChart.timeScale().setVisibleRange(saved);
-        rsiChart.timeScale().setVisibleRange(saved);
+        rsiChart?.timeScale().setVisibleRange(saved);
       } catch {
         /* range may be invalid after large data change */
       }
@@ -364,8 +453,8 @@ export const TradingChart = forwardRef<
     }
     if (!userPannedRef.current) {
       programmaticScrollRef.current = true;
-      priceChart.timeScale().scrollToRealTime();
-      rsiChart.timeScale().scrollToRealTime();
+      priceChart.timeScale().fitContent();
+      rsiChart?.timeScale().fitContent();
     }
   }, []);
 
@@ -379,8 +468,11 @@ export const TradingChart = forwardRef<
     }
   }, []);
 
+  const showRsiPanel = data?.showRsi === true;
+
   useEffect(() => {
-    if (!data || !priceHost.current || !rsiHost.current) return;
+    if (!data || !priceHost.current) return;
+    const rsiEnabled = data.showRsi === true;
 
     priceChartRef.current?.remove();
     rsiChartRef.current?.remove();
@@ -408,8 +500,13 @@ export const TradingChart = forwardRef<
         horzLines: { color: '#1a221e', style: 1 },
       },
       rightPriceScale: {
+        visible: true,
+        borderVisible: true,
         borderColor: '#2a342e',
-        scaleMargins: { top: 0.08, bottom: 0.12 },
+        scaleMargins: { top: 0.06, bottom: 0.08 },
+      },
+      localization: {
+        timeFormatter: (time: number) => formatChartIst(time),
       },
       timeScale: {
         borderColor: '#2a342e',
@@ -421,7 +518,7 @@ export const TradingChart = forwardRef<
         fixLeftEdge: false,
         fixRightEdge: false,
         shiftVisibleRangeOnNewBar: false,
-        lockVisibleTimeRangeOnResize: true,
+        lockVisibleTimeRangeOnResize: fillParent,
       },
       crosshair: {
         mode: CrosshairMode.Normal,
@@ -441,17 +538,27 @@ export const TradingChart = forwardRef<
       },
     } as const;
 
-    const hostWidth = priceHost.current.clientWidth || 640;
+    const hostWidth = Math.max(1, priceHost.current.clientWidth || wrapRef.current?.clientWidth || 640);
+    const initialPriceHeight = fillParent
+      ? Math.max(220, priceHost.current.clientHeight || chartHeights.price)
+      : chartHeights.price;
     const priceChart = createChart(priceHost.current, {
       ...baseOptions,
       width: hostWidth,
-      height: chartHeights.price,
+      height: initialPriceHeight,
     });
-    const rsiChart = createChart(rsiHost.current, {
-      ...baseOptions,
-      width: rsiHost.current.clientWidth || hostWidth,
-      height: chartHeights.rsi,
-    });
+
+    let rsiChart: IChartApi | null = null;
+    if (rsiEnabled && rsiHost.current) {
+      const initialRsiHeight = fillParent
+        ? Math.max(88, rsiHost.current.clientHeight || chartHeights.rsi)
+        : chartHeights.rsi;
+      rsiChart = createChart(rsiHost.current, {
+        ...baseOptions,
+        width: Math.max(1, rsiHost.current.clientWidth || hostWidth),
+        height: initialRsiHeight,
+      });
+    }
 
     priceChartRef.current = priceChart;
     rsiChartRef.current = rsiChart;
@@ -499,42 +606,45 @@ export const TradingChart = forwardRef<
     });
 
     for (const overlay of data.overlays) {
+      const isTradeLevel = overlay.id.startsWith('trade-');
       const line = priceChart.addSeries(LineSeries, {
         color: overlay.color,
-        lineWidth: overlay.id.startsWith('trade-') ? 2 : 2,
+        lineWidth: 2,
         lineStyle: overlay.lineStyle ?? 0,
         title: overlay.title,
         priceLineVisible: false,
-        lastValueVisible: Boolean(overlay.title),
+        lastValueVisible: isTradeLevel ? false : overlay.title.length > 0,
         crosshairMarkerVisible: false,
         priceFormat: priceFmt,
       });
       overlayRefs.current.set(overlay.id, line);
     }
 
-    const rsiLine = rsiChart.addSeries(LineSeries, {
-      color: '#7eb8ff',
-      lineWidth: 2,
-      title: 'RSI',
-      priceFormat: { type: 'price', precision: 1, minMove: 0.1 },
-    });
-    rsiLineRef.current = rsiLine;
-    rsiUpperRef.current = rsiChart.addSeries(LineSeries, {
-      color: '#5c5340',
-      lineWidth: 1,
-      lineStyle: 2,
-      title: '70',
-      priceLineVisible: false,
-      lastValueVisible: false,
-    });
-    rsiLowerRef.current = rsiChart.addSeries(LineSeries, {
-      color: '#5c5340',
-      lineWidth: 1,
-      lineStyle: 2,
-      title: '30',
-      priceLineVisible: false,
-      lastValueVisible: false,
-    });
+    if (rsiChart) {
+      const rsiLine = rsiChart.addSeries(LineSeries, {
+        color: '#7eb8ff',
+        lineWidth: 2,
+        title: 'RSI',
+        priceFormat: { type: 'price', precision: 1, minMove: 0.1 },
+      });
+      rsiLineRef.current = rsiLine;
+      rsiUpperRef.current = rsiChart.addSeries(LineSeries, {
+        color: '#5c5340',
+        lineWidth: 1,
+        lineStyle: 2,
+        title: '70',
+        priceLineVisible: false,
+        lastValueVisible: false,
+      });
+      rsiLowerRef.current = rsiChart.addSeries(LineSeries, {
+        color: '#5c5340',
+        lineWidth: 1,
+        lineStyle: 2,
+        title: '30',
+        priceLineVisible: false,
+        lastValueVisible: false,
+      });
+    }
 
     barCountRef.current = data.bars.length;
 
@@ -564,7 +674,9 @@ export const TradingChart = forwardRef<
       followRealtimeRef.current = false;
       notifyViewLock(true);
     };
-    for (const el of [priceChart.chartElement(), rsiChart.chartElement()]) {
+    const chartElements = [priceChart.chartElement()];
+    if (rsiChart) chartElements.push(rsiChart.chartElement());
+    for (const el of chartElements) {
       el.addEventListener('pointerdown', onPanStart, { passive: true });
       el.addEventListener('wheel', onPanStart, { passive: true });
     }
@@ -572,11 +684,9 @@ export const TradingChart = forwardRef<
     priceChart.subscribeCrosshairMove((param) => {
       if (!param.time || !candlesRef.current) {
         setHoverOhlc(null);
-        focusSignalAtTime(null);
         return;
       }
       const barTime = param.time as number;
-      focusSignalAtTime(barTime);
       const candle = param.seriesData.get(candlesRef.current) as Ohlc | undefined;
       if (candle && 'open' in candle) {
         setHoverOhlc({
@@ -599,38 +709,44 @@ export const TradingChart = forwardRef<
         isSyncingChartsRef.current = false;
       });
     };
-    syncCharts(priceChart, rsiChart);
-    syncCharts(rsiChart, priceChart);
+    if (rsiChart) {
+      syncCharts(priceChart, rsiChart);
+      syncCharts(rsiChart, priceChart);
+    }
 
     followRealtimeRef.current = false;
     userPannedRef.current = false;
     visibleTimeRangeRef.current = null;
 
+    requestAnimationFrame(() => {
+      resizeCharts({ refit: !userPannedRef.current });
+    });
+
     return () => {
       priceChart.timeScale().unsubscribeVisibleTimeRangeChange(onUserVisibleRangeChange);
-      for (const el of [priceChart.chartElement(), rsiChart.chartElement()]) {
+      for (const el of chartElements) {
         el.removeEventListener('pointerdown', onPanStart);
         el.removeEventListener('wheel', onPanStart);
       }
       priceChart.remove();
-      rsiChart.remove();
+      rsiChart?.remove();
       priceChartRef.current = null;
       rsiChartRef.current = null;
       candlesRef.current = null;
       overlayRefs.current.clear();
       markersRef.current = null;
     };
-  }, [structuralKey, notifyViewLock, focusSignalAtTime]);
+  }, [structuralKey, notifyViewLock, fillParent, chartHeights.price, chartHeights.rsi, resizeCharts, data?.showRsi]);
 
   useEffect(() => {
-    if (!data || !candlesRef.current || !priceChartRef.current || !rsiChartRef.current) return;
+    if (!data || !candlesRef.current || !priceChartRef.current) return;
 
     const priceChart = priceChartRef.current;
     const rsiChart = rsiChartRef.current;
 
     captureVisibleRange(priceChart);
 
-    const bars = data.bars.map((bar) => ({
+    const bars = uniqueBars(data.bars).map((bar) => ({
       time: toTime(bar.time),
       open: bar.open,
       high: bar.high,
@@ -651,39 +767,40 @@ export const TradingChart = forwardRef<
       setChangePts(prev ? last.close - prev.close : 0);
     }
 
-    for (const overlay of data.overlays) {
-      const series = overlayRefs.current.get(overlay.id);
-      series?.setData(overlay.points.map((point) => ({ time: toTime(point.time), value: point.value })));
+    syncOverlaySeries(priceChart, data.overlays, priceFormatForSymbol(data.symbol));
+
+    if (data.showRsi === true && rsiChart) {
+      const rsiPoints = data.rsi.map((point) => ({ time: toTime(point.time), value: point.value }));
+      rsiLineRef.current?.setData(rsiPoints);
+      const band = rsiPoints.map((point) => ({ time: point.time, value: 70 }));
+      const bandLow = rsiPoints.map((point) => ({ time: point.time, value: 30 }));
+      rsiUpperRef.current?.setData(band);
+      rsiLowerRef.current?.setData(bandLow);
     }
 
-    const rsiPoints = data.rsi.map((point) => ({ time: toTime(point.time), value: point.value }));
-    rsiLineRef.current?.setData(rsiPoints);
-    const band = rsiPoints.map((point) => ({ time: point.time, value: 70 }));
-    const bandLow = rsiPoints.map((point) => ({ time: point.time, value: 30 }));
-    rsiUpperRef.current?.setData(band);
-    rsiLowerRef.current?.setData(bandLow);
-
+    resizeCharts();
     restoreVisibleRange(priceChart, rsiChart);
     requestAnimationFrame(() => layoutSignalLabels());
-  }, [dataRevision, structuralKey, captureVisibleRange, restoreVisibleRange, layoutSignalLabels]);
+  }, [dataRevision, structuralKey, captureVisibleRange, restoreVisibleRange, layoutSignalLabels, syncOverlaySeries, resizeCharts]);
 
   useEffect(() => {
     if (!data || !candlesRef.current) return;
-    const markers = data.markers.map((marker) => ({
-      time: toTime(marker.time),
-      position: marker.position,
-      shape: marker.shape,
-      color: marker.color,
-      text: marker.text,
-    })) as SeriesMarker<Time>[];
+    const markers = [...data.markers]
+      .sort((a, b) => a.time - b.time || a.text.localeCompare(b.text))
+      .map((marker) => ({
+        time: toTime(marker.time),
+        position: marker.position,
+        shape: marker.shape,
+        color: marker.color,
+        text: marker.text,
+      })) as SeriesMarker<Time>[];
     if (markersRef.current) {
       markersRef.current.setMarkers(markers);
     } else {
       markersRef.current = createSeriesMarkers(candlesRef.current, markers);
     }
-    for (const overlay of data.overlays) {
-      const series = overlayRefs.current.get(overlay.id);
-      series?.setData(overlay.points.map((point) => ({ time: toTime(point.time), value: point.value })));
+    if (priceChartRef.current) {
+      syncOverlaySeries(priceChartRef.current, data.overlays, priceFormatForSymbol(data.symbol));
     }
   }, [data, structuralKey]);
 
@@ -707,18 +824,18 @@ export const TradingChart = forwardRef<
   }, [live, liveTick, tickStreamConnected]);
 
   useEffect(() => {
+    const priceEl = priceHost.current;
+    const rsiEl = rsiHost.current;
+    if (!priceEl) return;
+    const onResize = () => resizeCharts();
+    const ro = new ResizeObserver(onResize);
+    ro.observe(priceEl);
+    if (rsiEl) ro.observe(rsiEl);
     const wrap = wrapRef.current;
-    if (!wrap) return;
-    const ro = new ResizeObserver(() => {
-      const w = wrap.clientWidth;
-      if (w <= 0) return;
-      priceChartRef.current?.applyOptions({ width: w });
-      rsiChartRef.current?.applyOptions({ width: w });
-      layoutSignalLabels();
-    });
-    ro.observe(wrap);
+    if (wrap) ro.observe(wrap);
+    onResize();
     return () => ro.disconnect();
-  }, [structuralKey, layoutSignalLabels]);
+  }, [structuralKey, resizeCharts]);
 
   if (!data) {
     return (
@@ -741,12 +858,12 @@ export const TradingChart = forwardRef<
   const deltaClass = delta !== null && delta !== undefined ? (delta >= 0 ? 'pos' : 'neg') : '';
 
   return (
-    <div className={`tv-chart-stack ${size === 'pro' ? 'tv-chart-pro' : ''}`} ref={wrapRef}>
+    <div className={`tv-chart-stack ${size === 'pro' ? 'tv-chart-pro' : ''}${fillParent ? ' tv-chart-fill' : ''}`} ref={wrapRef}>
       <div className="tv-chart-toolbar tv-chart-toolbar-main">
         <div className="tv-symbol-block">
           <strong className="tv-symbol-name">{data.symbol}</strong>
           <span className="tv-symbol-meta">
-            {timeframeLabel(data.timeframe)} · closes in <strong>{candleCountdown || '—'}</strong> · {data.strategyId.replaceAll('_', ' ')}
+            {timeframeLabel(data.timeframe)} · IST · closes in <strong>{candleCountdown || '—'}</strong> · {data.strategyId.replaceAll('_', ' ')}
           </span>
         </div>
         {legend && (
@@ -789,9 +906,7 @@ export const TradingChart = forwardRef<
         )}
         {updatedAt && <span className="tv-pnl-chip">Bars {new Date(updatedAt).toLocaleTimeString()}</span>}
         <span className="tv-hint">
-          {tickStreamConnected
-            ? 'Hover green/red dot or candle · signal box shows Entry · SL · TP1 · TP2'
-            : 'Hover signal dot or bar · Buy/Sell box shows levels'}
+          Hover the Buy/Sell dot for entry, SL, and TP — lines stay on chart without price labels. Drag or Fit to explore.
         </span>
       </div>
       <div className="tv-chart-pane tv-chart-pane-price" ref={pricePaneRef}>
@@ -824,6 +939,7 @@ export const TradingChart = forwardRef<
                   <div>SL - {label.sl}</div>
                   <div>TP1 - {label.tp1}</div>
                   <div>TP2 - {label.tp2}</div>
+                  {label.tp3 ? <div>TP3 - {label.tp3}</div> : null}
                 </div>
               </div>
             );
@@ -831,10 +947,12 @@ export const TradingChart = forwardRef<
         </div>
         <div className="tv-chart-host" ref={priceHost} />
       </div>
-      <div className="tv-rsi-pane">
-        <div className="tv-chart-label">RSI (14)</div>
-        <div className="tv-rsi-host" ref={rsiHost} />
-      </div>
+      {showRsiPanel && (
+        <div className="tv-rsi-pane">
+          <div className="tv-chart-label">RSI (14)</div>
+          <div className="tv-rsi-host" ref={rsiHost} />
+        </div>
+      )}
     </div>
   );
 });

@@ -4,9 +4,20 @@ import { useCallback, useEffect, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 
 type Period = 'day' | 'week';
+type StrategyBucket = {
+  strategyId: string;
+  trades: number;
+  wins: number;
+  losses: number;
+  pips: number;
+  usd: number;
+  inr: number;
+};
+
 type TradeRow = {
   ticket: number;
   symbol: string;
+  strategyId?: string;
   side: 'BUY' | 'SELL';
   volume: number;
   entry: number;
@@ -28,9 +39,12 @@ type Report = {
   usdInr: number;
   pipRule: string;
   trades: TradeRow[];
+  byStrategy?: StrategyBucket[];
   totals: { trades: number; wins: number; losses: number; pips: number; usd: number; inr: number };
   message?: string;
 };
+
+type CatalogItem = { id: string; name: string };
 
 function money(value: number) {
   return value.toFixed(2);
@@ -42,6 +56,19 @@ export function TradeReports() {
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [catalog, setCatalog] = useState<CatalogItem[]>([]);
+
+  useEffect(() => {
+    fetch('/api/strategies/catalog')
+      .then((r) => r.json())
+      .then((rows) => { if (Array.isArray(rows)) setCatalog(rows); })
+      .catch(() => undefined);
+  }, []);
+
+  function strategyLabel(id?: string) {
+    if (!id) return '—';
+    return catalog.find((row) => row.id === id)?.name ?? id;
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -90,6 +117,32 @@ export function TradeReports() {
         <div className="open-positions-loading"><LoaderCircle size={16} className="spin" /> Loading report…</div>
       ) : (
         <>
+          {(report?.byStrategy?.length ?? 0) > 0 && (
+            <div className="report-strategy-breakdown">
+              <h3 className="report-subhead">Trades by strategy (closed)</h3>
+              <div className="open-positions-table-wrap">
+                <table className="open-positions-table">
+                  <thead>
+                    <tr>
+                      <th>Strategy</th><th>Trades</th><th>W / L</th><th>Pips</th><th>USD</th><th>INR</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report!.byStrategy!.map((row) => (
+                      <tr key={row.strategyId}>
+                        <td>{strategyLabel(row.strategyId)}</td>
+                        <td><strong>{row.trades}</strong></td>
+                        <td>{row.wins} / {row.losses}</td>
+                        <td className={row.pips >= 0 ? 'pos' : 'neg'}>{money(row.pips)}</td>
+                        <td className={row.usd >= 0 ? 'pos' : 'neg'}>{money(row.usd)}</td>
+                        <td className={row.inr >= 0 ? 'pos' : 'neg'}>{money(row.inr)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
           <div className="metrics-grid report-totals" aria-label="Report totals">
             <article className="metric-panel"><div className="metric-top"><span>TRADES</span></div><strong>{report?.totals.trades ?? 0}</strong><small>{report?.totals.wins ?? 0} wins · {report?.totals.losses ?? 0} losses</small></article>
             <article className="metric-panel"><div className="metric-top"><span>PIPS</span></div><strong>{money(report?.totals.pips ?? 0)}</strong><small>100 pips = $1 / 0.01 lot</small></article>
@@ -100,13 +153,14 @@ export function TradeReports() {
             <table className="open-positions-table">
               <thead>
                 <tr>
-                  <th>Time</th><th>Side</th><th>Entry</th><th>SL</th><th>TP1</th><th>TP2</th><th>Exit</th><th>Result</th><th>Pips</th><th>USD</th><th>INR</th>
+                  <th>Time</th><th>Strategy</th><th>Side</th><th>Entry</th><th>SL</th><th>TP1</th><th>TP2</th><th>Exit</th><th>Result</th><th>Pips</th><th>USD</th><th>INR</th>
                 </tr>
               </thead>
               <tbody>
                 {(report?.trades ?? []).map((row) => (
                   <tr key={row.ticket}>
                     <td>{row.closedAt ? new Date(row.closedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '—'}</td>
+                    <td>{strategyLabel(row.strategyId)}</td>
                     <td className={row.side === 'BUY' ? 'pos' : 'neg'}>{row.side}</td>
                     <td>{row.entry}</td>
                     <td>{row.stopLoss ?? '—'}</td>
@@ -120,7 +174,7 @@ export function TradeReports() {
                   </tr>
                 ))}
                 {(report?.trades.length ?? 0) === 0 && (
-                  <tr><td colSpan={11}>No closed auto-trades in this period yet. New trades are recorded after the next entry.</td></tr>
+                  <tr><td colSpan={12}>No closed auto-trades in this period yet. Counts appear after MT5 positions close (SL, TP, or manual).</td></tr>
                 )}
               </tbody>
             </table>

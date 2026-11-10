@@ -1,11 +1,13 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { ArrowRight, LockKeyhole, Radar } from 'lucide-react';
 
 type AuthMode = 'login' | 'register';
 
 export function AuthPanel() {
+  const router = useRouter();
   const [mode, setMode] = useState<AuthMode>('login');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -20,6 +22,7 @@ export function AuthPanel() {
       const response = await fetch(`/api/auth/${mode}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({
           email: formData.get('email'),
           password: formData.get('password'),
@@ -30,7 +33,8 @@ export function AuthPanel() {
         setError(Array.isArray(result.message) ? result.message.join(' ') : result.message ?? 'Sign in failed.');
         return;
       }
-      window.location.reload();
+      router.replace('/');
+      router.refresh();
     } catch {
       setError('Could not reach the TradeAI Pro API.');
     } finally {

@@ -33,11 +33,13 @@ export async function authenticate(request: Request, action: 'login' | 'register
       return NextResponse.json({ message: 'The API returned an invalid authentication response.' }, { status: 502 });
     }
 
+    const cookieSecure = process.env.SESSION_COOKIE_SECURE === 'true';
+
     const result = NextResponse.json({ user: payload.user });
     result.cookies.set(SESSION_COOKIE, payload.accessToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
+      secure: cookieSecure,
+      sameSite: 'lax',
       path: '/',
       maxAge: Number(process.env.SESSION_MAX_AGE_SECONDS ?? 86_400),
     });

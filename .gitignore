@@ -1,5 +1,8 @@
 node_modules/
 .next/
+build/
+release/
+release-web/
 out/
 coverage/
 .env
