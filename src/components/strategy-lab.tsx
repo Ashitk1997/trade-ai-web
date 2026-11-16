@@ -23,6 +23,7 @@ import {
   formatStrategyParamLabel,
   strategyLogicParamKeys,
 } from '@/lib/strategy-form-fields';
+import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { TRADING_TIMEFRAME_OPTIONS } from '@/lib/trading-timeframes';
 import { writeStrategySetup } from '@/lib/strategy-config-store';
 
@@ -177,7 +178,7 @@ export function StrategyLab() {
                   Broker account
                   <select value={chart.activeAccountId} onChange={(e) => chart.setAccountId(e.target.value)} disabled={chart.connected.length === 0}>
                     {chart.connected.map((account) => (
-                      <option key={account.id} value={account.id}>{account.brokerName} · {account.accountLogin}</option>
+                      <option key={account.id} value={account.id}>{brokerAccountLabel(account)}</option>
                     ))}
                   </select>
                 </label>

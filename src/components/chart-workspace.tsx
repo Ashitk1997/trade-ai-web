@@ -1,125 +1,254 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CircleAlert, LineChart, LoaderCircle, Radio } from 'lucide-react';
+import {
+  ChevronDown,
+  CircleAlert,
+  LineChart,
+  LoaderCircle,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Radio,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+} from 'lucide-react';
 import { TradingChart } from './trading-chart';
-import { timeframeLabel, useStrategyChart, type StrategyId } from '@/hooks/use-strategy-chart';
+import { ChallengePlanPanel } from './challenge-plan-panel';
+import { useStrategyChart, type StrategyId } from '@/hooks/use-strategy-chart';
+import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { TRADING_TIMEFRAME_OPTIONS } from '@/lib/trading-timeframes';
+import type { ChallengeLiveSnapshot } from '@/lib/challenge-plan';
 
 type ChartState = ReturnType<typeof useStrategyChart>;
+
+type ApiStatus = 'checking' | 'online' | 'offline';
 
 type Props = {
   chart: ChartState;
   fillViewport?: boolean;
   showAccountInToolbar?: boolean;
+  apiStatus?: ApiStatus;
+  userInitial?: string;
+  onToggleSidebar?: () => void;
+  sidebarOpen?: boolean;
 };
 
-export function ChartWorkspace({ chart, fillViewport, showAccountInToolbar }: Props) {
+export function ChartWorkspace({
+  chart,
+  fillViewport,
+  showAccountInToolbar,
+  apiStatus = 'checking',
+  userInitial,
+  onToggleSidebar,
+  sidebarOpen = true,
+}: Props) {
+  const publicMode = chart.connected.length === 0 || chart.chartData?.dataSource === 'public';
+  const [strategyOpen, setStrategyOpen] = useState(false);
+  const [challengeLive, setChallengeLive] = useState<ChallengeLiveSnapshot | null>(null);
+  const strategyMenuRef = useRef<HTMLDivElement>(null);
+  const showChallenge = chart.strategyId === 'SMC_GOLD_CHALLENGE';
+
+  useEffect(() => {
+    if (!showChallenge) {
+      setChallengeLive(null);
+      return;
+    }
+    let active = true;
+    const sync = async () => {
+      try {
+        const response = await fetch('/api/auto-trade', { cache: 'no-store' });
+        const rows = (await response.json()) as Array<{
+          accountId?: string;
+          strategyId?: string;
+          challengePlan?: ChallengeLiveSnapshot;
+        }>;
+        if (!active || !Array.isArray(rows)) return;
+        const match =
+          rows.find((row) => row.accountId === chart.activeAccountId && row.strategyId === 'SMC_GOLD_CHALLENGE')
+          ?? rows.find((row) => row.strategyId === 'SMC_GOLD_CHALLENGE');
+        setChallengeLive(match?.challengePlan ?? null);
+      } catch {
+        if (active) setChallengeLive(null);
+      }
+    };
+    void sync();
+    const timer = window.setInterval(() => void sync(), 12_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [showChallenge, chart.activeAccountId]);
+
+  useEffect(() => {
+    if (!strategyOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (strategyMenuRef.current && !strategyMenuRef.current.contains(event.target as Node)) {
+        setStrategyOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [strategyOpen]);
 
   return (
     <div className={`chart-workspace${fillViewport ? ' chart-workspace-fill' : ''}`}>
-      {chart.connected.length === 0 && (
-        <div className="strategy-top-alert chart-top-alert" role="alert">
-          <CircleAlert size={16} />
-          <div>
-            <strong>No MT5 account connected</strong>
-            <p>Connect a demo account under Broker accounts — the chart needs a live MT5 terminal.</p>
+      <section className="tv-terminal strategy-chart-panel">
+        <header className="tv-topbar">
+          <div className="tv-topbar-chrome">
+            {onToggleSidebar && (
+              <button
+                type="button"
+                className="tv-chrome-btn"
+                onClick={onToggleSidebar}
+                aria-label={sidebarOpen ? 'Hide navigation' : 'Show navigation'}
+                title={sidebarOpen ? 'Hide navigation' : 'Show navigation'}
+              >
+                {sidebarOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+              </button>
+            )}
+            <span className="tv-crumb">
+              <span className="tv-crumb-quiet">Nexus</span> / Chart
+            </span>
+            <span className="tv-api-pill" title="API reachability">
+              <i className={`status-dot ${apiStatus}`} />
+              API {apiStatus === 'checking' ? '…' : apiStatus === 'online' ? 'OK' : 'OFF'}
+            </span>
+            {publicMode && (
+              <span className="tv-public-chip" role="status">
+                <CircleAlert size={13} />
+                Delayed ·{' '}
+                <Link href="/brokers/accounts">Connect MT5</Link>
+              </span>
+            )}
+            {userInitial && <span className="tv-top-avatar" aria-hidden>{userInitial}</span>}
           </div>
-        </div>
-      )}
+          <div className="tv-topbar-row">
+          <div className="tv-topbar-left">
+            <label className="tv-symbol-search">
+              <Search size={15} />
+              <input
+                value={chart.symbol}
+                onChange={(e) => chart.setSymbol(e.target.value)}
+                maxLength={32}
+                aria-label="Symbol"
+                placeholder="Symbol"
+              />
+            </label>
+            <div className="tv-tf-strip" role="tablist" aria-label="Timeframe">
+              {TRADING_TIMEFRAME_OPTIONS.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={chart.timeframe === item.value}
+                  className={`tv-tf-pill${chart.timeframe === item.value ? ' active' : ''}`}
+                  onClick={() => chart.setTimeframe(item.value)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
-      <section className="section-panel tv-chart-panel strategy-chart-panel">
-        <div className="panel-heading tv-chart-heading">
-          <div>
-            <span className="eyebrow">PRO CHART</span>
-            <h2>
-              {chart.symbol.trim() || 'Instrument'} · {timeframeLabel(chart.chartData?.timeframe ?? chart.timeframe)} · {chart.strategyLabel}
-            </h2>
-          </div>
-          <div className="tv-chart-controls">
-            <label className="tv-inline-control">
-              Strategy
-              <select value={chart.strategyId} onChange={(e) => chart.setStrategyId(e.target.value as StrategyId)}>
-                {chart.catalog.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </select>
-            </label>
-            <label className="tv-inline-control">
-              Symbol
-              <input value={chart.symbol} onChange={(e) => chart.setSymbol(e.target.value)} maxLength={32} />
-            </label>
-            <label className="tv-inline-control">
-              Timeframe
-              <select value={chart.timeframe} onChange={(e) => chart.setTimeframe(e.target.value)}>
-                {TRADING_TIMEFRAME_OPTIONS.map((item) => (
-                  <option key={item.value} value={item.value}>{item.label}</option>
-                ))}
-              </select>
-            </label>
-            {showAccountInToolbar && (
-              <label className="tv-inline-control">
-                Account
+          <div className="tv-topbar-mid">
+            <div className="tv-strategy-menu" ref={strategyMenuRef}>
+              <button
+                type="button"
+                className="tv-strategy-trigger"
+                aria-expanded={strategyOpen}
+                aria-haspopup="listbox"
+                onClick={() => setStrategyOpen((open) => !open)}
+              >
+                <SlidersHorizontal size={14} />
+                <span className="tv-strategy-trigger-label">{chart.strategyLabel}</span>
+                <ChevronDown size={14} className={strategyOpen ? 'open' : ''} />
+              </button>
+              {strategyOpen && (
+                <ul className="tv-strategy-list" role="listbox" aria-label="Strategy">
+                  {chart.catalog.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={chart.strategyId === item.id}
+                        className={chart.strategyId === item.id ? 'active' : ''}
+                        onClick={() => {
+                          chart.setStrategyId(item.id as StrategyId);
+                          setStrategyOpen(false);
+                        }}
+                      >
+                        {item.name}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="tv-params-strip" role="group" aria-label="Parameter source">
+              <button
+                type="button"
+                className={`tv-tf-pill${chart.paramsMode === 'setup' ? ' active' : ''}`}
+                onClick={() => chart.setParamsMode('setup')}
+              >
+                My setup
+              </button>
+              <button
+                type="button"
+                className={`tv-tf-pill${chart.paramsMode === 'builtin' ? ' active' : ''}`}
+                onClick={() => chart.setParamsMode('builtin')}
+              >
+                Defaults
+              </button>
+            </div>
+            {showAccountInToolbar && chart.connected.length > 0 && (
+              <label className="tv-topbar-select compact">
                 <select
                   value={chart.activeAccountId}
                   onChange={(e) => chart.setAccountId(e.target.value)}
-                  disabled={chart.connected.length === 0}
+                  aria-label="Broker account"
                 >
                   {chart.connected.map((account) => (
-                    <option key={account.id} value={account.id}>{account.brokerName} · {account.accountLogin}</option>
+                    <option key={account.id} value={account.id}>
+                      {brokerAccountLabel(account)}
+                    </option>
                   ))}
                 </select>
               </label>
             )}
+          </div>
+
+          <div className="tv-topbar-right">
             <button
               type="button"
-              className={`row-connect ${chart.liveChart ? 'live-toggle-on' : ''}`}
+              className={`tv-topbar-btn${chart.liveChart ? ' live' : ''}`}
               onClick={() => chart.setLiveChart((c) => !c)}
             >
               <Radio size={14} /> {chart.liveChart ? 'Live' : 'Paused'}
             </button>
-            <button type="button" className="row-connect" disabled={!!chart.busy || !chart.activeAccountId} onClick={() => void chart.loadChart()}>
-              {chart.busy === 'chart' ? <LoaderCircle size={14} className="spin" /> : <LineChart size={14} />} Refresh
+            <button
+              type="button"
+              className="tv-topbar-btn"
+              disabled={!!chart.busy}
+              onClick={() => void chart.loadChart()}
+            >
+              {chart.busy === 'chart' ? <LoaderCircle size={14} className="spin" /> : <LineChart size={14} />}
+              Refresh
             </button>
+            <Link className="tv-topbar-btn accent" href="/auto-trade">
+              <Sparkles size={14} /> Trade
+            </Link>
           </div>
-        </div>
-        <div className="strategy-chart-meta">
-          <span className="chart-params-toggle" role="group" aria-label="Chart parameter source">
-            <button
-              type="button"
-              className={`strategy-sync-chip chart-mode-btn${chart.paramsMode === 'setup' ? ' live' : ''}`}
-              onClick={() => chart.setParamsMode('setup')}
-              title="Uses Strategy setup (saved configuration)"
-            >
-              My setup
-            </button>
-            <button
-              type="button"
-              className={`strategy-sync-chip chart-mode-btn${chart.paramsMode === 'builtin' ? ' live' : ''}`}
-              onClick={() => chart.setParamsMode('builtin')}
-              title="Uses built-in strategy defaults (catalog)"
-            >
-              Strategy defaults
-            </button>
-          </span>
-          <span className="strategy-sync-chip">{chart.strategyLabel}</span>
-          {chart.paramsMode === 'setup' && chart.params.stopLossPoints && (
-            <span className="strategy-sync-chip muted">
-              SL {chart.params.stopLossPoints} · TP1 {chart.params.takeProfitPoints ?? '—'} · TP2 {chart.params.takeProfit2Points ?? '—'}
-            </span>
-          )}
-          {chart.paramsMode === 'builtin' && chart.selected && (
-            <span className="strategy-sync-chip muted">
-              Defaults · SL {chart.selected.defaults.stopLossPoints ?? '—'}
-            </span>
-          )}
-          {chart.activeAccount && (
-            <span className="strategy-sync-chip muted">{chart.activeAccount.brokerName} · {chart.activeAccount.accountLogin}</span>
-          )}
-          {chart.tickStreamConnected && <span className="strategy-sync-chip live">Tick stream</span>}
-          {chart.chartViewLocked && <span className="strategy-sync-chip muted">History view · click Latest on chart</span>}
-          <Link className="strategy-sync-chip live strategy-go-auto" href="/auto-trade">Auto trade →</Link>
-          {!fillViewport && <Link className="strategy-sync-chip" href="/strategies">Research ↗</Link>}
-        </div>
+          </div>
+        </header>
+
         {chart.error && <p className="form-error chart-inline-error">{chart.error}</p>}
+
+        {showChallenge ? (
+          <ChallengePlanPanel variant="chart" live={challengeLive} showTable showStartDate />
+        ) : null}
+
         <TradingChart
           key={chart.selectionKey}
           ref={chart.chartRef}

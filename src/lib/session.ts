@@ -9,7 +9,7 @@ export async function getSessionToken(): Promise<string | null> {
 export interface SessionUser {
   id: string;
   email: string;
-  role: 'user' | 'admin';
+  role: 'user' | 'admin' | 'super_admin';
 }
 
 export async function getSessionUser(): Promise<SessionUser | null> {
@@ -29,7 +29,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     return {
       id: String(row.id ?? row._id ?? ''),
       email: row.email,
-      role: row.role === 'admin' ? 'admin' : 'user',
+      role:
+        row.role === 'super_admin' ? 'super_admin' : row.role === 'admin' ? 'admin' : 'user',
     };
   } catch {
     return null;

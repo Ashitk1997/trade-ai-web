@@ -1,4 +1,5 @@
 import type { StrategyId } from '@/hooks/use-strategy-chart';
+import type { ChallengeCapitalTier } from '@/lib/challenge-plan';
 
 const SETUP_KEY = 'tradeai.strategySetup';
 const CHART_MODE_KEY = 'tradeai.chartParamsMode';
@@ -15,6 +16,8 @@ export type StoredStrategySetup = {
   volume: string;
   /** Per-strategy saved parameter strings (includes SL/TP/trail). */
   byStrategy: Partial<Record<StrategyId, Record<string, string>>>;
+  challengeTier?: ChallengeCapitalTier;
+  challengeStartDateIst?: string;
   updatedAt: number;
 };
 

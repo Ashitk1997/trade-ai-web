@@ -15,7 +15,27 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
+import {
+  Crosshair,
+  Magnet,
+  Minus,
+  Ruler,
+  TrendingUp,
+  Type,
+} from 'lucide-react';
+import { CHART_THEME } from '@/lib/chart-theme';
 import { timeframeLabel as chartTimeframeLabel } from '@/lib/trading-timeframes';
+
+const TV_RANGE_PRESETS: Array<{ id: string; bars: number }> = [
+  { id: '1D', bars: 288 },
+  { id: '5D', bars: 960 },
+  { id: '1M', bars: 2200 },
+  { id: '3M', bars: 3200 },
+  { id: '6M', bars: 4500 },
+  { id: 'YTD', bars: 3500 },
+  { id: '1Y', bars: 5000 },
+  { id: 'ALL', bars: 99_999 },
+];
 
 export type ChartTradeSetup = {
   time: number;
@@ -24,6 +44,41 @@ export type ChartTradeSetup = {
   stopLoss: number;
   takeProfit1: number;
   takeProfit2: number;
+  takeProfit3?: number;
+};
+
+type ChartFibLevel = {
+  ratio: number;
+  price: number;
+  label: string;
+  tone: string;
+  color: string;
+};
+
+type ChartFibZone = {
+  id: string;
+  fromTime: number;
+  toTime: number;
+  top: number;
+  bottom: number;
+  fill: string;
+  border: string;
+  label?: string;
+};
+
+type ChartFibDrawing = {
+  anchorTime: number;
+  endTime: number;
+  swingHigh: number;
+  swingLow: number;
+  levels: ChartFibLevel[];
+  zones: ChartFibZone[];
+  side?: 'BUY' | 'SELL';
+  breakoutLevel?: number;
+  entryPrice?: number;
+  stopLoss?: number;
+  takeProfit1?: number;
+  takeProfit2?: number;
   takeProfit3?: number;
 };
 
@@ -38,8 +93,11 @@ export type ChartPayload = {
   tradeSetups?: ChartTradeSetup[];
   signalNote?: string;
   showRsi?: boolean;
+  fibDrawing?: ChartFibDrawing;
   pnl: { totalTrades: number; wins: number; losses: number; winRate: number; netPoints: number };
   account?: { balance?: number; equity?: number; profit?: number; currency?: string };
+  dataSource?: 'mt5' | 'public';
+  dataSourceNote?: string;
 };
 
 export type LiveTick = {
@@ -62,6 +120,31 @@ type PlacedSignalLabel = {
   tp1: string;
   tp2: string;
   tp3?: string;
+};
+
+type PlacedFibLine = {
+  key: string;
+  top: number;
+  color: string;
+  title: string;
+  right: number;
+};
+
+type PlacedFibZone = {
+  key: string;
+  left: number;
+  width: number;
+  top: number;
+  height: number;
+  fill: string;
+  border: string;
+  label?: string;
+};
+
+type PlacedFibOverlay = {
+  vline: { left: number; top: number; height: number } | null;
+  lines: PlacedFibLine[];
+  zones: PlacedFibZone[];
 };
 
 function uniqueBars<T extends { time: number }>(bars: T[]): T[] {
@@ -219,7 +302,9 @@ export const TradingChart = forwardRef<
   const [changePts, setChangePts] = useState<number | null>(null);
   const [candleCountdown, setCandleCountdown] = useState('');
   const [signalLabels, setSignalLabels] = useState<PlacedSignalLabel[]>([]);
+  const [fibOverlay, setFibOverlay] = useState<PlacedFibOverlay | null>(null);
   const [hoveredSignalKey, setHoveredSignalKey] = useState<string | null>(null);
+  const [activeRange, setActiveRange] = useState('1M');
   const signalHoverLockRef = useRef<string | null>(null);
   const pricePaneRef = useRef<HTMLDivElement>(null);
 
@@ -314,6 +399,78 @@ export const TradingChart = forwardRef<
     }
 
     setSignalLabels(placed);
+
+    const fib = chartData.fibDrawing;
+    if (!fib || chartData.strategyId !== 'BREAKOUT_RETEST_FIB') {
+      setFibOverlay(null);
+      return;
+    }
+
+    const xAnchor = chart.timeScale().timeToCoordinate(toTime(fib.anchorTime));
+    const xEnd = chart.timeScale().timeToCoordinate(toTime(fib.endTime));
+    const yHigh = series.priceToCoordinate(fib.swingHigh);
+    const yLow = series.priceToCoordinate(fib.swingLow);
+    if (xAnchor === null || xEnd === null || yHigh === null || yLow === null) {
+      setFibOverlay(null);
+      return;
+    }
+
+    const zoneLeft = Math.min(xAnchor, xEnd);
+    const zoneWidth = Math.max(12, Math.abs(xEnd - xAnchor));
+    const vTop = Math.min(yHigh, yLow);
+    const vHeight = Math.abs(yLow - yHigh);
+
+    const lines: PlacedFibLine[] = [];
+    for (const level of fib.levels) {
+      const y = series.priceToCoordinate(level.price);
+      if (y === null) continue;
+      lines.push({
+        key: `fib-${level.ratio}`,
+        top: y,
+        color: level.color,
+        title: `${level.label} · ${formatPrice(level.price, chartData.symbol)}`,
+        right: Math.max(8, paneWidth - 108),
+      });
+    }
+
+    const zones: PlacedFibZone[] = [];
+    for (const zone of fib.zones) {
+      const xZ1 = chart.timeScale().timeToCoordinate(toTime(zone.fromTime));
+      const xZ2 = chart.timeScale().timeToCoordinate(toTime(zone.toTime));
+      const yt = series.priceToCoordinate(zone.top);
+      const yb = series.priceToCoordinate(zone.bottom);
+      if (xZ1 === null || xZ2 === null || yt === null || yb === null) continue;
+      const left = Math.min(xZ1, xZ2);
+      const width = Math.max(12, Math.abs(xZ2 - xZ1));
+      const top = Math.min(yt, yb);
+      const height = Math.max(3, Math.abs(yb - yt));
+      zones.push({
+        key: zone.id,
+        left,
+        width,
+        top,
+        height,
+        fill: zone.fill,
+        border: zone.border,
+        label: zone.label,
+      });
+    }
+
+    setFibOverlay({
+      vline: { left: xAnchor, top: vTop, height: vHeight },
+      lines,
+      zones: zones.length ? zones : [
+        {
+          key: 'fib-span-fallback',
+          left: zoneLeft,
+          width: zoneWidth,
+          top: vTop,
+          height: vHeight,
+          fill: 'rgba(255, 152, 0, 0.06)',
+          border: 'rgba(255, 152, 0, 0.22)',
+        },
+      ],
+    });
   }, []);
 
   const syncOverlaySeries = useCallback((
@@ -431,7 +588,35 @@ export const TradingChart = forwardRef<
     followRealtimeRef.current = false;
     userPannedRef.current = true;
     notifyViewLock(true);
+    setActiveRange('ALL');
   }, [resizeCharts, notifyViewLock]);
+
+  const applyRangePreset = useCallback(
+    (id: string) => {
+      const chart = priceChartRef.current;
+      const chartData = dataRef.current;
+      setActiveRange(id);
+      if (!chart || !chartData?.bars.length) return;
+      if (id === 'ALL') {
+        fitChart();
+        return;
+      }
+      const preset = TV_RANGE_PRESETS.find((row) => row.id === id);
+      const cap = preset?.bars ?? 500;
+      const last = chartData.bars.length - 1;
+      const from = Math.max(0, last - Math.min(cap, chartData.bars.length));
+      programmaticScrollRef.current = true;
+      userPannedRef.current = true;
+      notifyViewLock(true);
+      try {
+        chart.timeScale().setVisibleLogicalRange({ from, to: last + 8 });
+        rsiChartRef.current?.timeScale().setVisibleLogicalRange({ from, to: last + 8 });
+      } catch {
+        fitChart();
+      }
+    },
+    [fitChart, notifyViewLock],
+  );
 
   const restoreVisibleRange = useCallback((priceChart: IChartApi, rsiChart: IChartApi | null) => {
     if (followRealtimeRef.current) {
@@ -490,31 +675,31 @@ export const TradingChart = forwardRef<
 
     const baseOptions = {
       layout: {
-        background: { type: ColorType.Solid, color: '#0d1110' },
-        textColor: '#9aa89f',
+        background: { type: ColorType.Solid, color: CHART_THEME.background },
+        textColor: CHART_THEME.text,
         fontSize: 12,
-        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+        fontFamily: 'Manrope, Segoe UI Variable, sans-serif',
       },
       grid: {
-        vertLines: { color: '#1a221e', style: 1 },
-        horzLines: { color: '#1a221e', style: 1 },
+        vertLines: { color: CHART_THEME.grid, style: 1 },
+        horzLines: { color: CHART_THEME.grid, style: 1 },
       },
       rightPriceScale: {
         visible: true,
         borderVisible: true,
-        borderColor: '#2a342e',
-        scaleMargins: { top: 0.06, bottom: 0.08 },
+        borderColor: CHART_THEME.border,
+        scaleMargins: { top: 0.08, bottom: 0.12 },
       },
       localization: {
         timeFormatter: (time: number) => formatChartIst(time),
       },
       timeScale: {
-        borderColor: '#2a342e',
+        borderColor: CHART_THEME.border,
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 8,
-        barSpacing: 10,
-        minBarSpacing: 4,
+        rightOffset: 12,
+        barSpacing: 8,
+        minBarSpacing: 3,
         fixLeftEdge: false,
         fixRightEdge: false,
         shiftVisibleRangeOnNewBar: false,
@@ -522,8 +707,8 @@ export const TradingChart = forwardRef<
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: '#4a6356', width: 1, style: 2, labelBackgroundColor: '#243028' },
-        horzLine: { color: '#4a6356', width: 1, style: 2, labelBackgroundColor: '#243028' },
+        vertLine: { color: CHART_THEME.crosshair, width: 1, style: 2, labelBackgroundColor: CHART_THEME.crosshairLabel },
+        horzLine: { color: CHART_THEME.crosshair, width: 1, style: 2, labelBackgroundColor: CHART_THEME.crosshairLabel },
       },
       handleScroll: {
         mouseWheel: true,
@@ -564,12 +749,12 @@ export const TradingChart = forwardRef<
     rsiChartRef.current = rsiChart;
 
     const candles = priceChart.addSeries(CandlestickSeries, {
-      upColor: '#26a69a',
-      downColor: '#ef5350',
-      borderUpColor: '#26a69a',
-      borderDownColor: '#ef5350',
-      wickUpColor: '#26a69a',
-      wickDownColor: '#ef5350',
+      upColor: CHART_THEME.candleUp,
+      downColor: CHART_THEME.candleDown,
+      borderUpColor: CHART_THEME.candleUp,
+      borderDownColor: CHART_THEME.candleDown,
+      wickUpColor: CHART_THEME.candleUp,
+      wickDownColor: CHART_THEME.candleDown,
       priceFormat: priceFmt,
       lastValueVisible: true,
       priceLineVisible: true,
@@ -585,18 +770,18 @@ export const TradingChart = forwardRef<
     } as const;
     tickBidLineRef.current = priceChart.addSeries(LineSeries, {
       ...tickLineBase,
-      color: '#ef5350aa',
+      color: CHART_THEME.bid,
       lineStyle: 2,
       title: 'Bid',
     });
     tickAskLineRef.current = priceChart.addSeries(LineSeries, {
       ...tickLineBase,
-      color: '#26a69aaa',
+      color: CHART_THEME.ask,
       lineStyle: 2,
       title: 'Ask',
     });
     tickMidLineRef.current = priceChart.addSeries(LineSeries, {
-      color: '#ffd54f',
+      color: CHART_THEME.liveMid,
       lineWidth: 2,
       title: 'Live',
       priceLineVisible: true,
@@ -622,7 +807,7 @@ export const TradingChart = forwardRef<
 
     if (rsiChart) {
       const rsiLine = rsiChart.addSeries(LineSeries, {
-        color: '#7eb8ff',
+        color: CHART_THEME.candleUp,
         lineWidth: 2,
         title: 'RSI',
         priceFormat: { type: 'price', precision: 1, minMove: 0.1 },
@@ -839,9 +1024,9 @@ export const TradingChart = forwardRef<
 
   if (!data) {
     return (
-      <div className="tv-chart-empty">
-        <strong>Chart workspace</strong>
-        <p>Connect MT5, open Strategies — candles, indicators, and live ticks load here.</p>
+      <div className="tv-chart-empty tv-chart-empty-terminal">
+        <strong>Loading chart…</strong>
+        <p>Pick symbol and strategy — candles load from MT5 or public market data.</p>
       </div>
     );
   }
@@ -858,58 +1043,106 @@ export const TradingChart = forwardRef<
   const deltaClass = delta !== null && delta !== undefined ? (delta >= 0 ? 'pos' : 'neg') : '';
 
   return (
-    <div className={`tv-chart-stack ${size === 'pro' ? 'tv-chart-pro' : ''}${fillParent ? ' tv-chart-fill' : ''}`} ref={wrapRef}>
-      <div className="tv-chart-toolbar tv-chart-toolbar-main">
-        <div className="tv-symbol-block">
-          <strong className="tv-symbol-name">{data.symbol}</strong>
-          <span className="tv-symbol-meta">
-            {timeframeLabel(data.timeframe)} · IST · closes in <strong>{candleCountdown || '—'}</strong> · {data.strategyId.replaceAll('_', ' ')}
-          </span>
-        </div>
+    <div
+      className={`tv-chart-stack tv-terminal-chart ${size === 'pro' ? 'tv-chart-pro' : ''}${fillParent ? ' tv-chart-fill' : ''}`}
+      ref={wrapRef}
+    >
+      <div className="tv-legend-bar">
         {legend && (
-          <div className="tv-ohlc-legend">
-            <span>O <b>{formatPrice(legend.open, data.symbol)}</b></span>
-            <span>H <b>{formatPrice(legend.high, data.symbol)}</b></span>
-            <span>L <b>{formatPrice(legend.low, data.symbol)}</b></span>
-            <span>C <b>{formatPrice(legend.close, data.symbol)}</b></span>
+          <div className="tv-ohlc-legend tv-ohlc-legend-tv">
+            <span className="tv-ohlc-sym">{data.symbol}</span>
+            <span className="tv-ohlc-sep">·</span>
+            <span>{timeframeLabel(data.timeframe)}</span>
+            <span>O<b>{formatPrice(legend.open, data.symbol)}</b></span>
+            <span>H<b>{formatPrice(legend.high, data.symbol)}</b></span>
+            <span>L<b>{formatPrice(legend.low, data.symbol)}</b></span>
+            <span>C<b>{formatPrice(legend.close, data.symbol)}</b></span>
             {delta !== null && delta !== undefined && (
               <span className={`tv-ohlc-delta ${deltaClass}`}>
-                {delta >= 0 ? '+' : ''}{formatPrice(delta, data.symbol)}
+                {delta >= 0 ? '+' : ''}
+                {formatPrice(delta, data.symbol)}
               </span>
             )}
+            <span className="tv-ohlc-meta">
+              Candle closes <strong>{candleCountdown || '—'}</strong>
+            </span>
           </div>
         )}
         <div className="tv-chart-toolbar-actions">
-          <button type="button" className="tv-chart-btn" onClick={fitChart} title="Fit all bars">
-            Fit
-          </button>
-          <button type="button" className="tv-chart-btn" onClick={scrollToRealtime} title="Scroll to latest bar">
-            Latest
-          </button>
+          <span className="tv-pnl-chip">WR {data.pnl.winRate.toFixed(0)}%</span>
+          <span className="tv-pnl-chip">{data.pnl.netPoints.toFixed(1)} pts</span>
+          {data.dataSource === 'public' && <span className="tv-pnl-chip">Delayed</span>}
           {live && <span className="tv-live-badge"><i /> LIVE</span>}
-          {tickStreamConnected && <span className="tv-pnl-chip live">Tick-by-tick</span>}
+          {tickStreamConnected && <span className="tv-pnl-chip live">Ticks</span>}
           {refreshing && <span className="tv-pnl-chip">Sync…</span>}
           {liveTick && (
             <span className="tv-pnl-chip live">
               {formatPrice(liveTick.bid, data.symbol)} / {formatPrice(liveTick.ask, data.symbol)}
             </span>
           )}
+          <button type="button" className="tv-chart-btn" onClick={fitChart} title="Fit all bars">
+            Reset
+          </button>
+          <button type="button" className="tv-chart-btn tv-chart-btn-accent" onClick={scrollToRealtime} title="Scroll to latest bar">
+            Go to realtime
+          </button>
         </div>
       </div>
-      <div className="tv-chart-toolbar tv-chart-toolbar-sub">
-        <span className="tv-pnl-chip">Trades {data.pnl.totalTrades} · WR {data.pnl.winRate.toFixed(0)}%</span>
-        <span className="tv-pnl-chip">Backtest {data.pnl.netPoints.toFixed(2)} pts</span>
-        {data.account?.profit !== undefined && (
-          <span className={`tv-pnl-chip live ${data.account.profit >= 0 ? 'pos' : 'neg'}`}>
-            Account P&amp;L {data.account.profit.toFixed(2)}
-          </span>
-        )}
-        {updatedAt && <span className="tv-pnl-chip">Bars {new Date(updatedAt).toLocaleTimeString()}</span>}
-        <span className="tv-hint">
-          Hover the Buy/Sell dot for entry, SL, and TP — lines stay on chart without price labels. Drag or Fit to explore.
-        </span>
-      </div>
-      <div className="tv-chart-pane tv-chart-pane-price" ref={pricePaneRef}>
+      <div className="tv-terminal-main">
+        <aside className="tv-draw-rail" aria-label="Drawing tools">
+          {[
+            { Icon: Crosshair, label: 'Crosshair' },
+            { Icon: TrendingUp, label: 'Trend line' },
+            { Icon: Minus, label: 'Horizontal line' },
+            { Icon: Type, label: 'Text' },
+            { Icon: Ruler, label: 'Measure' },
+            { Icon: Magnet, label: 'Magnet' },
+          ].map(({ Icon, label }) => (
+            <button key={label} type="button" className="tv-draw-btn" title={`${label} (view only)`} aria-label={label}>
+              <Icon size={16} strokeWidth={1.65} />
+            </button>
+          ))}
+        </aside>
+        <div className="tv-chart-pane tv-chart-pane-price" ref={pricePaneRef}>
+          <div className="tv-watermark" aria-hidden>
+            Trade <b>Nexus</b> AI
+          </div>
+        <div className="tv-fib-layer" aria-hidden={!fibOverlay}>
+          {fibOverlay?.zones.map((zone) => (
+            <div
+              key={zone.key}
+              className="tv-fib-zone"
+              style={{
+                left: zone.left,
+                width: zone.width,
+                top: zone.top,
+                height: zone.height,
+                background: zone.fill,
+                borderColor: zone.border,
+              }}
+            >
+              {zone.label ? <span className="tv-fib-zone-label">{zone.label}</span> : null}
+            </div>
+          ))}
+          {fibOverlay?.vline ? (
+            <div
+              className="tv-fib-vline"
+              style={{
+                left: fibOverlay.vline.left,
+                top: fibOverlay.vline.top,
+                height: fibOverlay.vline.height,
+              }}
+            />
+          ) : null}
+          {fibOverlay?.lines.map((line) => (
+            <div key={line.key} className="tv-fib-hline-wrap" style={{ top: line.top }}>
+              <div className="tv-fib-hline" style={{ borderColor: line.color }} />
+              <span className="tv-fib-hline-label" style={{ left: line.right, color: line.color }}>
+                {line.title}
+              </span>
+            </div>
+          ))}
+        </div>
         <div className="tv-signal-labels-layer" aria-hidden={signalLabels.length === 0}>
           {signalLabels.map((label) => {
             const active = hoveredSignalKey === label.key;
@@ -946,7 +1179,25 @@ export const TradingChart = forwardRef<
           })}
         </div>
         <div className="tv-chart-host" ref={priceHost} />
+        </div>
       </div>
+      <footer className="tv-range-bar">
+        <div className="tv-range-tabs" role="tablist" aria-label="Chart range">
+          {TV_RANGE_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              role="tab"
+              aria-selected={activeRange === preset.id}
+              className={`tv-range-tab${activeRange === preset.id ? ' active' : ''}`}
+              onClick={() => applyRangePreset(preset.id)}
+            >
+              {preset.id}
+            </button>
+          ))}
+        </div>
+        <span className="tv-range-clock">{new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</span>
+      </footer>
       {showRsiPanel && (
         <div className="tv-rsi-pane">
           <div className="tv-chart-label">RSI (14)</div>

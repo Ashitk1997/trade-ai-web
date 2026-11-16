@@ -1,117 +1,331 @@
 'use client';
 
-import { FormEvent, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, CircleAlert, LoaderCircle, TrendingUp } from 'lucide-react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { CircleAlert, LoaderCircle, Send, TrendingUp } from 'lucide-react';
+import {
+  MT5_ORDER_TYPE_OPTIONS,
+  Mt5OrderTypeValue,
+  orderNeedsEntryPrice,
+  orderNeedsStopLimitPrice,
+} from '@/lib/mt5-order-types';
+import { VOLUME_LOT_PRESETS, VOLUME_PRESET_CUSTOM, volumePresetKey } from '@/lib/volume-lots';
+import { brokerAccountLabel, brokerAccountTitle } from '@/lib/broker-account-label';
+import { MultiTradePositions } from './multi-trade-positions';
 
 type ConnectionStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'DEGRADED' | 'UNKNOWN';
 
 type BrokerAccount = {
   id: string;
   platform: 'MT4' | 'MT5';
+  displayName?: string;
   brokerName: string;
   accountLogin: string;
   connectionStatus: ConnectionStatus;
 };
 
-type OrderResult = {
-  side: 'BUY' | 'SELL';
-  symbol: string;
-  execution?: {
-    order?: number;
-    deal?: number;
-    price?: number;
-    volume?: number;
-    returnedStringCode?: string;
-  };
+type OrderExecution = {
+  order?: number;
+  deal?: number;
+  price?: number;
+  volume?: number;
+  returnedStringCode?: string;
+};
+
+type BulkOrderRow = {
+  accountId: string;
+  displayName?: string;
+  brokerName: string;
+  accountLogin: string;
+  ok: boolean;
+  symbol?: string;
+  side?: 'BUY' | 'SELL';
+  execution?: OrderExecution;
+  message?: string;
+};
+
+type BulkOrderResponse = {
+  elapsedMs: number;
+  outcomes: BulkOrderRow[];
   message?: string | string[];
+};
+
+function outcomeFromBulkRow(row: BulkOrderRow): AccountOrderOutcome {
+  const label = brokerAccountLabel(row);
+  if (!row.ok) {
+    return { accountId: row.accountId, label, ok: false, detail: row.message ?? 'Order failed' };
+  }
+  const price = row.execution?.price;
+  const ticket = row.execution?.order;
+  const code = row.execution?.returnedStringCode ?? 'DONE';
+  const detail =
+    price != null && ticket != null
+      ? `${row.side} @ ${price} · ticket ${ticket} · ${code}`
+      : `${row.side} ${row.symbol} · ${code}`;
+  return { accountId: row.accountId, label, ok: true, detail };
+}
+
+type AccountOrderOutcome = {
+  accountId: string;
+  label: string;
+  ok: boolean;
+  detail: string;
 };
 
 function errorMessage(message: string | string[] | undefined, fallback: string) {
   return Array.isArray(message) ? message.join(' ') : message ?? fallback;
 }
 
+function parseOptionalPrice(raw: string): number | undefined {
+  const t = raw.trim();
+  if (!t) return undefined;
+  const n = Number(t);
+  if (!Number.isFinite(n) || n <= 0) return undefined;
+  return n;
+}
+
 export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
-  const connected = useMemo(
-    () => accounts.filter((account) => account.platform === 'MT5' && account.connectionStatus === 'CONNECTED'),
+  const mt5Accounts = useMemo(
+    () => accounts.filter((account) => account.platform === 'MT5'),
     [accounts],
   );
-  const [accountId, setAccountId] = useState('');
+
+  const connected = useMemo(
+    () => mt5Accounts.filter((account) => account.connectionStatus === 'CONNECTED'),
+    [mt5Accounts],
+  );
+
+  const canPlace = connected.length > 0;
+
   const [symbol, setSymbol] = useState('XAUUSD');
   const [volume, setVolume] = useState('0.01');
-  const [busySide, setBusySide] = useState<'BUY' | 'SELL' | null>(null);
+  const [volumePreset, setVolumePreset] = useState('0.01');
+  const [orderType, setOrderType] = useState<Mt5OrderTypeValue>('MARKET_BUY');
+  const [entryPrice, setEntryPrice] = useState('');
+  const [stopLimitPrice, setStopLimitPrice] = useState('');
+  const [stopLoss, setStopLoss] = useState('');
+  const [takeProfit, setTakeProfit] = useState('');
+
+  const needsPrice = orderNeedsEntryPrice(orderType);
+  const needsStopLimit = orderNeedsStopLimitPrice(orderType);
+
+  const [allConnected, setAllConnected] = useState(true);
+  const [picked, setPicked] = useState<Record<string, boolean>>({});
+
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<OrderResult | null>(null);
+  const [outcomes, setOutcomes] = useState<AccountOrderOutcome[]>([]);
+  const [lastElapsedMs, setLastElapsedMs] = useState<number | null>(null);
 
-  const activeAccountId = accountId || connected[0]?.id || '';
+  useEffect(() => {
+    setPicked((prev) => {
+      const next = { ...prev };
+      for (const account of connected) {
+        if (next[account.id] === undefined) next[account.id] = true;
+      }
+      return next;
+    });
+  }, [connected]);
 
-  if (connected.length === 0) return null;
+  const targetIds = useMemo(() => {
+    if (allConnected) return connected.map((a) => a.id);
+    return connected.filter((a) => picked[a.id]).map((a) => a.id);
+  }, [allConnected, connected, picked]);
 
-  async function submit(side: 'BUY' | 'SELL', event: FormEvent) {
+  function toggleAccount(id: string) {
+    setPicked((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
+
+  function onVolumePresetChange(preset: string) {
+    setVolumePreset(preset);
+    if (preset !== VOLUME_PRESET_CUSTOM) setVolume(preset);
+  }
+
+  function onVolumeInputChange(next: string) {
+    setVolume(next);
+    setVolumePreset(volumePresetKey(next));
+  }
+
+  async function submitOrder(event: FormEvent) {
     event.preventDefault();
-    if (!activeAccountId) return;
 
-    setBusySide(side);
+    setBusy(true);
     setError('');
-    setResult(null);
+    setOutcomes([]);
 
     const parsedVolume = Number(volume);
     if (!Number.isFinite(parsedVolume) || parsedVolume < 0.01) {
       setError('Volume must be at least 0.01 lots.');
-      setBusySide(null);
+      setBusy(false);
       return;
     }
 
+    const sym = symbol.trim();
+    if (!sym) {
+      setError('Symbol is required.');
+      setBusy(false);
+      return;
+    }
+
+    if (targetIds.length === 0) {
+      setError(allConnected ? 'No connected MT5 accounts.' : 'Select at least one connected account.');
+      setBusy(false);
+      return;
+    }
+
+    const entry = parseOptionalPrice(entryPrice);
+    const stopLimit = parseOptionalPrice(stopLimitPrice);
+    if (needsPrice && entry === undefined) {
+      setError('Entry / trigger price is required for this order type.');
+      setBusy(false);
+      return;
+    }
+    if (needsStopLimit && stopLimit === undefined) {
+      setError('Stop-limit price is required for stop-limit orders.');
+      setBusy(false);
+      return;
+    }
+
+    const sl = parseOptionalPrice(stopLoss);
+    const tp = parseOptionalPrice(takeProfit);
+    if (stopLoss.trim() && sl === undefined) {
+      setError('Stop loss must be a positive number or empty.');
+      setBusy(false);
+      return;
+    }
+    if (takeProfit.trim() && tp === undefined) {
+      setError('Take profit must be a positive number or empty.');
+      setBusy(false);
+      return;
+    }
+
+    const body: Record<string, unknown> = { symbol: sym, orderType, volume: parsedVolume };
+    if (entry !== undefined) body.price = entry;
+    if (stopLimit !== undefined) body.stopLimitPrice = stopLimit;
+    if (sl !== undefined) body.stopLoss = sl;
+    if (tp !== undefined) body.takeProfit = tp;
+    if (!allConnected) body.accountIds = targetIds;
+
+    let results: AccountOrderOutcome[] = [];
+    setLastElapsedMs(null);
+
     try {
-      const response = await fetch(`/api/brokers/accounts/${activeAccountId}/orders`, {
+      const response = await fetch('/api/brokers/accounts/orders/bulk', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          symbol: symbol.trim(),
-          side,
-          volume: parsedVolume,
-        }),
+        body: JSON.stringify(body),
       });
-      const payload = (await response.json()) as OrderResult;
+      const payload = (await response.json()) as BulkOrderResponse;
       if (!response.ok) {
-        setError(errorMessage(payload.message, 'The order could not be placed.'));
+        setError(errorMessage(payload.message, 'The orders could not be placed.'));
+        setBusy(false);
         return;
       }
-      setResult({ side: payload.side, symbol: payload.symbol, execution: payload.execution });
+      setLastElapsedMs(payload.elapsedMs);
+      results = payload.outcomes.map((row) => outcomeFromBulkRow(row));
     } catch {
       setError('Could not reach the trading API.');
-    } finally {
-      setBusySide(null);
+      setBusy(false);
+      return;
+    }
+
+    setOutcomes(results);
+    setBusy(false);
+
+    const failed = results.filter((r) => !r.ok).length;
+    if (failed === results.length) {
+      setError('No orders were placed. Check connection and symbol name.');
+    } else if (failed > 0) {
+      setError(`${failed} of ${results.length} accounts failed — see results below.`);
     }
   }
 
   return (
-    <section className="section-panel broker-form-panel manual-trade-panel">
+    <>
+    <section className="section-panel broker-form-panel manual-trade-panel" id="multi-trade">
       <div className="panel-heading broker-form-heading">
         <div>
-          <span className="eyebrow">DEMO TRADING</span>
-          <h2>Place manual order</h2>
+          <span className="eyebrow">ONE FORM · UP TO 5 MT5</span>
+          <h2>Multi-account manual trade</h2>
         </div>
-        <span className="secure-note"><TrendingUp size={14} /> MT5 market order</span>
+        <span className="secure-note">
+          <TrendingUp size={14} /> MT5 market &amp; pending
+        </span>
       </div>
       <p className="manual-trade-note">
-        Uses your connected MetaRPC terminal. Gold symbol name must match the broker (try XAUUSD or XAUUSDm).
-        Manual orders are <strong>not</strong> closed by AI auto trade — only trades the bot opens use SL/TP and early exit rules.
+        Market, limit, stop, and stop-limit — one form sent to every connected account (or selected). Symbol must match
+        the broker (XAUUSD / XAUUSDm). Manual orders are <strong>not</strong> closed by AI auto trade.
       </p>
+      {mt5Accounts.length === 0 ? (
+        <p className="broker-alert" role="status">
+          <CircleAlert size={15} />
+          No MT5 accounts yet. Add one under saved terminals below, or{' '}
+          <Link href="/brokers/accounts#account-form">add broker account</Link>.
+        </p>
+      ) : null}
+
+      {!canPlace && mt5Accounts.length > 0 ? (
+        <p className="broker-alert" role="status">
+          <CircleAlert size={15} />
+          All MT5 terminals are offline. Use <strong>Connect</strong> on each row in Broker accounts, then refresh this
+          page — the form stays here so you can trade as soon as status is CONNECTED.
+        </p>
+      ) : null}
+
       <form className="broker-form" onSubmit={(event) => event.preventDefault()}>
-        <div className="broker-form-grid">
-          <label>
-            Connected account
-            <select
-              value={activeAccountId}
-              onChange={(event) => setAccountId(event.target.value)}
-            >
-              {connected.map((account) => (
-                <option key={account.id} value={account.id}>
-                  {account.brokerName} · {account.accountLogin}
-                </option>
+        <fieldset className="manual-trade-accounts">
+          <legend>
+            MT5 accounts · {connected.length} connected / {mt5Accounts.length} saved
+          </legend>
+          {mt5Accounts.length > 0 && (
+            <ul className="manual-trade-status-list">
+              {mt5Accounts.map((account) => (
+                <li key={account.id} className={`manual-trade-status-item ${account.connectionStatus.toLowerCase()}`}>
+                  <span>
+                    {brokerAccountLabel(account)}
+                  </span>
+                  <span className="manual-trade-status-badge">{account.connectionStatus}</span>
+                </li>
               ))}
-            </select>
+            </ul>
+          )}
+          <label className="manual-trade-check auto-trade-check">
+            <input
+              type="checkbox"
+              checked={allConnected}
+              disabled={!canPlace}
+              onChange={(event) => setAllConnected(event.target.checked)}
+            />
+            Place on all connected accounts
           </label>
+          {!allConnected ? (
+            <ul className="manual-trade-account-list">
+              {connected.map((account) => (
+                <li key={account.id}>
+                  <label className="manual-trade-check auto-trade-check">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(picked[account.id])}
+                      onChange={() => toggleAccount(account.id)}
+                    />
+                    <span>
+                      {brokerAccountTitle(account)} · <span className="manual-trade-login">{account.accountLogin}</span>
+                    </span>
+                  </label>
+                </li>
+              ))}
+              {connected.length === 0 ? (
+                <li className="manual-trade-target-hint">Connect at least one terminal to pick accounts.</li>
+              ) : null}
+            </ul>
+          ) : (
+            <p className="manual-trade-target-hint">
+              Will send to {connected.length} account{connected.length === 1 ? '' : 's'} on submit.
+            </p>
+          )}
+        </fieldset>
+
+        <div className="manual-trade-order-grid">
           <label>
             Symbol
             <input
@@ -123,47 +337,116 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
           </label>
           <label>
             Volume (lots)
+            <div className="manual-trade-volume-row">
+              <select
+                value={volumePreset}
+                onChange={(event) => onVolumePresetChange(event.target.value)}
+                aria-label="Quick volume preset"
+              >
+                {VOLUME_LOT_PRESETS.map((preset) => (
+                  <option key={preset} value={preset}>
+                    {preset}
+                  </option>
+                ))}
+                <option value={VOLUME_PRESET_CUSTOM}>Custom</option>
+              </select>
+              <input
+                value={volume}
+                onChange={(event) => onVolumeInputChange(event.target.value)}
+                inputMode="decimal"
+                placeholder="Lots"
+                required
+                aria-label="Volume in lots"
+              />
+            </div>
+          </label>
+          <label>
+            Order type
+            <select
+              value={orderType}
+              onChange={(event) => setOrderType(event.target.value as Mt5OrderTypeValue)}
+            >
+              {MT5_ORDER_TYPE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {needsStopLimit ? 'Trigger price' : 'Entry price'}
             <input
-              value={volume}
-              onChange={(event) => setVolume(event.target.value)}
+              value={entryPrice}
+              onChange={(event) => setEntryPrice(event.target.value)}
               inputMode="decimal"
-              required
+              placeholder={needsPrice ? 'Required' : 'Market'}
+              disabled={!needsPrice}
             />
           </label>
+          <label>
+            Stop loss (optional)
+            <input value={stopLoss} onChange={(event) => setStopLoss(event.target.value)} inputMode="decimal" />
+          </label>
+          <label>
+            Take profit (optional)
+            <input value={takeProfit} onChange={(event) => setTakeProfit(event.target.value)} inputMode="decimal" />
+          </label>
+          {needsStopLimit ? (
+            <label className="manual-trade-type-label">
+              Stop-limit price
+              <input
+                value={stopLimitPrice}
+                onChange={(event) => setStopLimitPrice(event.target.value)}
+                inputMode="decimal"
+                placeholder="Required"
+              />
+            </label>
+          ) : null}
         </div>
+
         {error && (
           <p className="broker-alert" role="alert">
             <CircleAlert size={15} />
             {error}
           </p>
         )}
-        {result?.execution && (
-          <p className="trade-success" role="status">
-            {result.side} {result.symbol} filled at {result.execution.price ?? '—'} · ticket{' '}
-            {result.execution.order ?? '—'} · {result.execution.returnedStringCode ?? 'DONE'}
-          </p>
-        )}
+
+        <p className="manual-trade-target-hint">
+          Targets: {targetIds.length} account{targetIds.length === 1 ? '' : 's'}
+        </p>
+
         <div className="manual-trade-actions">
           <button
             type="button"
-            className="submit-button trade-buy"
-            disabled={busySide !== null}
-            onClick={(event) => void submit('BUY', event)}
+            className="submit-button trade-buy manual-trade-submit"
+            disabled={busy || !canPlace}
+            onClick={(event) => void submitOrder(event)}
           >
-            {busySide === 'BUY' ? <LoaderCircle size={15} className="spin" /> : <ArrowUp size={15} />}
-            Buy
-          </button>
-          <button
-            type="button"
-            className="submit-button trade-sell"
-            disabled={busySide !== null}
-            onClick={(event) => void submit('SELL', event)}
-          >
-            {busySide === 'SELL' ? <LoaderCircle size={15} className="spin" /> : <ArrowDown size={15} />}
-            Sell
+            {busy ? <LoaderCircle size={15} className="spin" /> : <Send size={15} />}
+            Place order
           </button>
         </div>
+
+        {lastElapsedMs != null && outcomes.length > 0 ? (
+          <p className="trade-success" role="status">
+            {outcomes.filter((r) => r.ok).length} order{outcomes.filter((r) => r.ok).length === 1 ? '' : 's'} in{' '}
+            {(lastElapsedMs / 1000).toFixed(2)}s (parallel MetaRPC)
+          </p>
+        ) : null}
+
+        {outcomes.length > 0 ? (
+          <ul className="manual-trade-results" aria-live="polite">
+            {outcomes.map((row) => (
+              <li key={row.accountId} className={row.ok ? 'manual-trade-result-ok' : 'manual-trade-result-fail'}>
+                <strong>{row.label}</strong>
+                <span>{row.detail}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </form>
     </section>
+    <MultiTradePositions accountIds={targetIds} />
+    </>
   );
 }

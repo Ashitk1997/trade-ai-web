@@ -2,12 +2,14 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { CircleAlert, LoaderCircle, Pause, Play, Sparkles } from 'lucide-react';
+import { brokerAccountLabel } from '@/lib/broker-account-label';
 
 type ConnectionStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'DEGRADED' | 'UNKNOWN';
 
 type BrokerAccount = {
   id: string;
   platform: 'MT4' | 'MT5';
+  displayName?: string;
   brokerName: string;
   accountLogin: string;
   connectionStatus: ConnectionStatus;
@@ -128,7 +130,7 @@ export function AutoTradePanel({ accounts }: { accounts: BrokerAccount[] }) {
             <select value={activeAccountId} onChange={(event) => setAccountId(event.target.value)}>
               {connected.map((account) => (
                 <option key={account.id} value={account.id}>
-                  {account.brokerName} · {account.accountLogin}
+                  {brokerAccountLabel(account)}
                 </option>
               ))}
             </select>

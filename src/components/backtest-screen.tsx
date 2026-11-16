@@ -16,6 +16,14 @@ import {
   subscribeStrategySetup,
 } from '@/lib/strategy-config-store';
 import { TRADING_TIMEFRAME_OPTIONS } from '@/lib/trading-timeframes';
+import { ChallengePlanPanel } from '@/components/challenge-plan-panel';
+import {
+  readChallengeStartDateIst,
+  readChallengeTier,
+  subscribeChallengePrefs,
+  challengeTierLabel,
+  type ChallengeCapitalTier,
+} from '@/lib/challenge-plan';
 
 type StrategyDefinition = { id: StrategyId; name: string; description: string; defaults: Record<string, number> };
 
@@ -72,6 +80,8 @@ type Report = {
   exitResults?: Array<{ exitMode: string; summary: Report['summary']; trades: TradeRow[] }>;
   historyNote: string;
   challengePlan?: {
+    tier?: ChallengeCapitalTier;
+    tierLabel?: string;
     startDateIst: string;
     startBalanceUsd: number;
     endPlanBalanceUsd: number;
@@ -211,6 +221,7 @@ export function BacktestScreen() {
   const [error, setError] = useState('');
   const [catalog, setCatalog] = useState<StrategyDefinition[]>([]);
   const [paramsMode, setParamsMode] = useState<'setup' | 'builtin'>('setup');
+  const [challengeTier, setChallengeTier] = useState<ChallengeCapitalTier>(() => readChallengeTier());
 
   const selected = catalog.find((item) => item.id === strategyId);
   useEffect(() => {
@@ -245,6 +256,11 @@ export function BacktestScreen() {
     });
   }, []);
 
+  useEffect(() => subscribeChallengePrefs(() => {
+    setChallengeTier(readChallengeTier());
+    if (strategyId === 'SMC_GOLD_CHALLENGE') setFromDate(readChallengeStartDateIst());
+  }), [strategyId]);
+
   useEffect(() => {
     const stored = readStrategySetup();
     if (stored?.timeframe && stored.strategyId === strategyId) {
@@ -258,7 +274,7 @@ export function BacktestScreen() {
     else if (strategyId === 'MSM_SCALP') setTimeframe('1');
     else setTimeframe('5');
     if (strategyId === 'SMC_GOLD_CHALLENGE') {
-      setFromDate(istDate(-19));
+      setFromDate(readChallengeStartDateIst());
       setToDate(istDate(0));
     }
   }, [strategyId]);
@@ -291,6 +307,7 @@ export function BacktestScreen() {
           ...(timeframe === 'both' ? { bothTimeframes: true } : { timeframe: Number(timeframe) }),
           ...(params && Object.keys(params).length > 0 ? { params } : {}),
           ...(storedAccountId ? { accountId: storedAccountId } : {}),
+          ...(strategyId === 'SMC_GOLD_CHALLENGE' ? { challengeTier } : {}),
         }),
       });
       const payload = await response.json();
@@ -386,14 +403,22 @@ export function BacktestScreen() {
         <p className="bt-note">
           Parameters: {paramsMode === 'setup' ? 'My setup (Strategies / Chart)' : 'Strategy catalog defaults'} — SL, targets, trail, and logic fields match your saved configuration.
           {strategyId === 'SMC_GOLD_CHALLENGE'
-            ? ' From date = IST challenge day 1 ($100→$1000 plan): 100-pip SL, daily profit cap, lots from table. M15 exits.'
+            ? ` From date = IST day 1 (${challengeTierLabel(challengeTier)}): 100-pip SL, daily cap, plan lots. M15 exits.`
             : strategyId === 'SMC_GOLD_PRO'
               ? ' SMC reads H4/H1/5M structure; the timeframe you pick is where exits are simulated (M15 recommended).'
               : strategyId === 'RANGE_TRADING'
-                ? ' M5 range trading — or use Range trading page for a 3-month report with spread/commission.'
+                ? ' M5 range trading with 40-bar S/R zones — run a long date span here for spread/commission in the report.'
                 : null}
         </p>
 
+        {strategyId === 'SMC_GOLD_CHALLENGE' ? (
+          <ChallengePlanPanel
+            variant="compact"
+            showTable={false}
+            onTierChange={setChallengeTier}
+            onStartDateChange={setFromDate}
+          />
+        ) : null}
         <div className="bt-form-grid">
           <label>Symbol<input value={symbol} onChange={(event) => setSymbol(event.target.value)} required /></label>
           <label>
@@ -528,7 +553,9 @@ export function BacktestScreen() {
           </div>
           {report.challengePlan && report.challengePlan.dailyBreakdown.length > 0 ? (
             <div className="bt-sheet-table-wrap" style={{ marginBottom: '1rem' }}>
-              <h3 className="bt-note">$100→$1000 plan — daily sheet (IST)</h3>
+              <h3 className="bt-note">
+                {report.challengePlan.tierLabel ?? challengeTierLabel(challengeTier)} plan — daily sheet (IST)
+              </h3>
               <table className="bt-sheet-table">
                 <thead>
                   <tr>

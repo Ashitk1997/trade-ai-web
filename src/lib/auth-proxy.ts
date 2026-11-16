@@ -19,7 +19,7 @@ export async function authenticate(request: Request, action: 'login' | 'register
     });
     const payload = (await response.json()) as {
       accessToken?: string;
-      user?: { id: string; email: string; role: 'user' | 'admin' };
+      user?: { id: string; email: string; role: 'user' | 'admin' | 'super_admin' };
       message?: string | string[];
     };
 

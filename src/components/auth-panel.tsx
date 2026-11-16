@@ -36,7 +36,7 @@ export function AuthPanel() {
       router.replace('/');
       router.refresh();
     } catch {
-      setError('Could not reach the TradeAI Pro API.');
+      setError('Could not reach the Trade Nexus AI API.');
     } finally {
       setBusy(false);
     }
@@ -45,13 +45,13 @@ export function AuthPanel() {
   return (
     <main className="auth-page">
       <section className="auth-aside">
-        <div className="brand-lockup"><span className="brand-mark"><Radar size={19} /></span><span>TRADEAI <b>PRO</b></span></div>
+        <div className="brand-lockup"><span className="brand-mark"><Radar size={19} /></span><span>TRADE <b>NEXUS AI</b></span></div>
         <div className="aside-copy">
-          <span className="eyebrow">MULTI-MARKET TRADING WORKSPACE</span>
-          <h1>Clarity before<br />every position.</h1>
-          <p>Your trading workspace is being prepared. Sign in to continue.</p>
+          <span className="eyebrow">PREMIUM AI TRADING SAAS</span>
+          <h1>Execute with<br />precision.</h1>
+          <p>Multi-broker MT5, rule engines, and analytics in one black-and-gold workspace.</p>
         </div>
-        <div className="aside-foot"><span className="pulse-dot" /> LIVE EXECUTION DISABLED</div>
+        <div className="aside-foot"><span className="pulse-dot" /> RULE + AI TRADING ENGINE</div>
       </section>
       <section className="auth-main">
         <div className="auth-box">

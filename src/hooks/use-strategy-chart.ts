@@ -28,9 +28,19 @@ export type StrategyId =
   | 'SIDEWAYS_BREAKOUT_V3'
   | 'SILVER_BULLET'
   | 'VOLATILITY_BREAKOUT'
+  | 'BREAKOUT_RETEST_FIB'
   | 'GOLD_SCALP'
-  | 'RANGE_TRADING';
-type BrokerAccount = { id: string; platform: 'MT4' | 'MT5'; brokerName: string; accountLogin: string; connectionStatus: string };
+  | 'RANGE_TRADING'
+  | 'MTF_TREND_FOLLOWING'
+  | 'SMART_SR_BREAKOUT';
+type BrokerAccount = {
+  id: string;
+  platform: 'MT4' | 'MT5';
+  displayName?: string;
+  brokerName: string;
+  accountLogin: string;
+  connectionStatus: string;
+};
 export type StrategyDefinition = { id: StrategyId; name: string; description: string; defaults: Record<string, number> };
 
 export type ChartPnlSnapshot = {
@@ -131,7 +141,7 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
     }
     const payloadTf = strategyId === 'GOLD_SCALP' ? 16388 : Number(timeframe);
     return {
-      accountId: activeAccountId,
+      ...(activeAccountId ? { accountId: activeAccountId } : {}),
       strategyId,
       symbol: symbol.trim(),
       timeframe: payloadTf,
@@ -142,7 +152,6 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
   }, [activeAccountId, strategyId, symbol, timeframe, effectiveParams]);
 
   const loadChart = useCallback(async (options?: { silent?: boolean }) => {
-    if (!activeAccountId) return;
     const requestSeq = ++chartLoadSeqRef.current;
     const body = buildPayload();
     if (options?.silent) setChartRefreshing(true);
@@ -151,7 +160,10 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
     try {
       const response = await fetch('/api/strategies/chart-data', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(options?.silent ? { 'x-skip-api-loader': '1' } : {}),
+        },
         body: JSON.stringify(body),
       });
       const payload = await response.json();
@@ -179,16 +191,16 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
       if (options?.silent) setChartRefreshing(false);
       else setBusy('');
     }
-  }, [activeAccountId, buildPayload, onChartPnl]);
+  }, [buildPayload, onChartPnl]);
 
   useEffect(() => {
     if (strategyId !== 'EMA_200_CROSS') return;
     const onSync = () => {
-      if (activeAccountId) void loadChart({ silent: true });
+      void loadChart({ silent: true });
     };
     window.addEventListener('tradeai-backtest-sync', onSync);
     return () => window.removeEventListener('tradeai-backtest-sync', onSync);
-  }, [activeAccountId, loadChart, strategyId]);
+  }, [loadChart, strategyId]);
 
   useEffect(() => {
     const stored = readStrategySetup();
@@ -264,12 +276,12 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
   }, [strategyId, selected, paramsMode, setupHydrated]);
 
   useEffect(() => {
-    if (!chartLoads || !setupHydrated || !activeAccountId) return;
+    if (!chartLoads || !setupHydrated) return;
     profileSyncKeyRef.current = '';
     setChartViewLocked(false);
     setChartData(null);
     setChartSessionActive(false);
-  }, [selectionKey, chartLoads, setupHydrated, activeAccountId]);
+  }, [selectionKey, chartLoads, setupHydrated]);
 
   const selectStrategy = useCallback(
     (id: StrategyId) => {
@@ -278,7 +290,11 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
       setChartViewLocked(false);
       setStrategyId(id);
       if (id === 'GOLD_SCALP') setTimeframe('16388');
-      writeStrategySetup({ strategyId: id, ...(id === 'GOLD_SCALP' ? { timeframe: '16388' } : {}) }, { broadcast: true });
+      else if (id === 'BREAKOUT_RETEST_FIB') setTimeframe('15');
+      writeStrategySetup({
+        strategyId: id,
+        ...(id === 'GOLD_SCALP' ? { timeframe: '16388' } : id === 'BREAKOUT_RETEST_FIB' ? { timeframe: '15' } : {}),
+      }, { broadcast: true });
     },
     [strategyId],
   );
@@ -356,9 +372,9 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
   }, [strategyId, symbol, timeframe, activeAccountId, params, setupHydrated, chartLoads, paramsMode]);
 
   useEffect(() => {
-    if (!chartLoads || !activeAccountId) return;
+    if (!chartLoads || !setupHydrated) return;
     void loadChart();
-  }, [activeAccountId, chartLoads, loadChart]);
+  }, [chartLoads, setupHydrated, loadChart]);
 
   useEffect(() => {
     if (!chartLoads || !activeAccountId || !setupHydrated || !selected) return;
@@ -367,7 +383,7 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
       void loadChart(chartSessionActive ? { silent: true } : undefined);
     }, chartSessionActive ? 350 : 0);
     return () => window.clearTimeout(timer);
-  }, [chartConfigKey, chartSessionActive, activeAccountId, loadChart, setupHydrated, selected, chartLoads, chartViewLocked]);
+  }, [chartConfigKey, chartSessionActive, loadChart, setupHydrated, selected, chartLoads, chartViewLocked]);
 
   useEffect(() => {
     if (!chartLoads || !liveChart || !chartSessionActive || !activeAccountId || chartViewLocked) return;

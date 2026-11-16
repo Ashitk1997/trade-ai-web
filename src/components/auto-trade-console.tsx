@@ -15,10 +15,21 @@ import {
   Zap,
 } from 'lucide-react';
 import { OpenPositionsPanel } from './open-positions-panel';
+import { AutoTradeAccountCards } from './auto-trade-account-cards';
+import { ChallengePlanPanel } from './challenge-plan-panel';
+import {
+  readChallengeStartDateIst,
+  readChallengeTier,
+  subscribeChallengePrefs,
+  writeChallengePrefs,
+  type ChallengeCapitalTier,
+  type ChallengeLiveSnapshot,
+} from '@/lib/challenge-plan';
 import {
   effectiveNumericParamsForStrategy,
   subscribeStrategySetup,
 } from '@/lib/strategy-config-store';
+import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { TRADING_TIMEFRAME_OPTIONS, timeframeLabel } from '@/lib/trading-timeframes';
 
 type StrategyId =
@@ -36,8 +47,11 @@ type StrategyId =
   | 'SIDEWAYS_BREAKOUT_V3'
   | 'SILVER_BULLET'
   | 'VOLATILITY_BREAKOUT'
+  | 'BREAKOUT_RETEST_FIB'
   | 'GOLD_SCALP'
-  | 'RANGE_TRADING';
+  | 'RANGE_TRADING'
+  | 'MTF_TREND_FOLLOWING'
+  | 'SMART_SR_BREAKOUT';
 
 /** One setting: what the engine does each ~45s cycle. */
 type EngineRunMode = 'off' | 'trade' | 'telegram' | 'both';
@@ -52,6 +66,7 @@ const RUN_MODE_LABELS: Record<EngineRunMode, string> = {
 type BrokerAccount = {
   id: string;
   platform: 'MT4' | 'MT5';
+  displayName?: string;
   brokerName: string;
   accountLogin: string;
   connectionStatus: string;
@@ -66,7 +81,7 @@ type AutoTradeSession = {
   volume: number;
   strategyId: StrategyId;
   telegramStrategyId?: StrategyId;
-  telegramWatchStrategies?: Array<{ strategyId: StrategyId; timeframe?: number }>;
+  telegramWatchStrategies?: Array<{ strategyId: StrategyId; timeframe?: number; alertsEnabled?: boolean }>;
   strategyParams?: Record<string, number>;
   timeframe?: number;
   telegramTimeframe?: number;
@@ -98,6 +113,8 @@ type AutoTradeSession = {
   telegramChatId?: string;
   telegramConfigured?: boolean;
   challengePlan?: {
+    tier?: ChallengeCapitalTier;
+    tierLabel?: string;
     startDateIst?: string;
     dayIndex: number;
     dailyProfitTargetUsd: number;
@@ -111,6 +128,7 @@ type AutoTradeSession = {
     stopLossPips: number;
     blockReason?: string;
   };
+  challengeTier?: ChallengeCapitalTier;
 };
 
 function flagsFromRunMode(mode: EngineRunMode) {
@@ -153,7 +171,7 @@ function strategyDisplayName(
   return catalog.find((item) => item.id === id)?.name ?? id.replaceAll('_', ' ');
 }
 
-type StrategyLaneStatus = 'off' | 'mt5' | 'telegram' | 'both' | 'addon';
+type StrategyLaneStatus = 'off' | 'mt5' | 'telegram' | 'both' | 'addon' | 'addon_paused';
 
 function strategyLaneStatus(
   session: AutoTradeSession | null,
@@ -171,7 +189,11 @@ function strategyLaneStatus(
     if (tgOn) return 'telegram';
     return 'off';
   }
-  if (inWatch) return 'addon';
+  if (inWatch) {
+    const row = watches.find((w) => w.strategyId === id);
+    if (row?.alertsEnabled === false) return 'addon_paused';
+    return 'addon';
+  }
   return 'off';
 }
 
@@ -185,6 +207,7 @@ const LANE_STATUS_LABELS: Record<StrategyLaneStatus, string> = {
   telegram: 'Telegram only',
   both: 'MT5 + Telegram',
   addon: 'Telegram add-on',
+  addon_paused: 'Add-on (alerts off)',
 };
 
 /** Same priority as the API bot: strategyParams (chart) win over legacy session fields. */
@@ -218,6 +241,7 @@ function defaultTimeframeForStrategy(id: StrategyId): string {
   if (id === 'GOLD_SCALP') return '16388';
   if (id === 'SMC_GOLD_PRO' || id === 'SMC_GOLD_CHALLENGE') return '15';
   if (id === 'MSM_SCALP') return '1';
+  if (id === 'BREAKOUT_RETEST_FIB') return '15';
   return '5';
 }
 
@@ -251,6 +275,8 @@ export function AutoTradeConsole() {
   const [catalog, setCatalog] = useState<StrategyDefinition[]>([]);
   const [accounts, setAccounts] = useState<BrokerAccount[]>([]);
   const [session, setSession] = useState<AutoTradeSession | null>(null);
+  const [sessions, setSessions] = useState<AutoTradeSession[]>([]);
+  const [busyAccountId, setBusyAccountId] = useState('');
   const [strategyId, setStrategyId] = useState<StrategyId>('GOLD_SCALP');
   const [accountId, setAccountId] = useState('');
   const [symbol, setSymbol] = useState('XAUUSD');
@@ -268,7 +294,8 @@ export function AutoTradeConsole() {
   const [closeOnOppositeSignal, setCloseOnOppositeSignal] = useState(false);
   const [engineRunMode, setEngineRunMode] = useState<EngineRunMode>('off');
   const [telegramChatId, setTelegramChatId] = useState('');
-  const [challengeStartDate, setChallengeStartDate] = useState(istTodayCalendar);
+  const [challengeStartDate, setChallengeStartDate] = useState(() => readChallengeStartDateIst());
+  const [challengeTier, setChallengeTier] = useState<ChallengeCapitalTier>(() => readChallengeTier());
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -330,6 +357,8 @@ export function AutoTradeConsole() {
     setEngineRunMode(runModeFromSession(row));
     setTelegramChatId(row.telegramChatId ?? '');
     if (row.challengePlan?.startDateIst) setChallengeStartDate(row.challengePlan.startDateIst);
+    if (row.challengeTier) setChallengeTier(row.challengeTier);
+    else if (row.challengePlan?.tier) setChallengeTier(row.challengePlan.tier);
     if (row.strategyParams) {
       const next: Record<string, string> = {};
       for (const [key, value] of Object.entries(row.strategyParams)) next[key] = String(value);
@@ -342,6 +371,7 @@ export function AutoTradeConsole() {
       const response = await fetch('/api/auto-trade', { cache: 'no-store' });
       const rows = (await response.json()) as AutoTradeSession[] | { message?: string };
       if (!response.ok || !Array.isArray(rows)) return;
+      setSessions(rows);
       const match = rows.find((row) => row.accountId === activeAccountId) ?? rows[0] ?? null;
       setSession(match);
       const hydrateKey = match ? `${match.id}:${match.accountId}` : '';
@@ -398,7 +428,15 @@ export function AutoTradeConsole() {
       });
     };
     refreshFromStore();
-    return subscribeStrategySetup(refreshFromStore);
+    const unsubChallenge = subscribeChallengePrefs(() => {
+      setChallengeTier(readChallengeTier());
+      setChallengeStartDate(readChallengeStartDateIst());
+    });
+    const unsubSetup = subscribeStrategySetup(refreshFromStore);
+    return () => {
+      unsubChallenge();
+      unsubSetup();
+    };
   }, [strategyId, selected, session?.enabled, session?.strategyId]);
 
   useEffect(() => {
@@ -419,6 +457,116 @@ export function AutoTradeConsole() {
   }, [activeAccountId, loadSession, engineActive]);
 
   type DeployOpts = { preserveRuntime?: boolean; activateTelegramOnly?: boolean };
+
+  async function preserveRuntimePatch(
+    extra: Record<string, unknown>,
+    busyKey = 'save',
+  ) {
+    if (!activeAccountId || !session) return;
+    setBusy(busyKey);
+    setError('');
+    try {
+      const response = await fetch('/api/auto-trade', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accountId: activeAccountId,
+          enabled: Boolean(session.enabled),
+          telegramAlertsEnabled: Boolean(session.telegramAlertsEnabled),
+          strategyId: session.strategyId,
+          symbol: session.symbol,
+          volume: session.volume,
+          timeframe: session.timeframe ?? 5,
+          preserveRuntime: true,
+          ...extra,
+        }),
+      });
+      const payload = (await response.json()) as AutoTradeSession & { message?: string | string[] };
+      if (!response.ok) {
+        setError(errorMessage(payload.message, 'Could not update Telegram alerts.'));
+        return;
+      }
+      setEngineRunMode(runModeFromSession(payload));
+      applySession(payload, { refreshForm: false });
+    } catch {
+      setError('Could not reach the auto-trade API.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  function selectAccountForSetup(targetId: string) {
+    setAccountId(targetId);
+    const row = sessions.find((s) => s.accountId === targetId) ?? null;
+    const catalogDefaults = catalog.find((item) => item.id === row?.strategyId)?.defaults;
+    applySession(row, { refreshForm: true, catalogDefaults });
+    hydratedSessionKeyRef.current = row ? `${row.id}:${row.accountId}` : '';
+  }
+
+  async function quickStartForAccount(targetId: string) {
+    const existing = sessions.find((s) => s.accountId === targetId);
+    const useForm = targetId === activeAccountId;
+    setBusyAccountId(targetId);
+    setError('');
+    try {
+      const response = await fetch('/api/auto-trade', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accountId: targetId,
+          enabled: true,
+          telegramAlertsEnabled: true,
+          strategyId: useForm ? strategyId : existing?.strategyId ?? 'GOLD_SCALP',
+          symbol: useForm ? symbol.trim() : existing?.symbol ?? 'XAUUSD',
+          volume: useForm ? Number(volume) : existing?.volume ?? 0.01,
+          timeframe: useForm ? Number(timeframe) : existing?.timeframe ?? 5,
+        }),
+      });
+      const payload = (await response.json()) as AutoTradeSession & { message?: string | string[] };
+      if (!response.ok) {
+        setError(errorMessage(payload.message, 'Could not start auto-trade for this account.'));
+        return;
+      }
+      if (targetId !== activeAccountId) setAccountId(targetId);
+      await loadSession();
+    } catch {
+      setError('Could not reach the auto-trade API.');
+    } finally {
+      setBusyAccountId('');
+    }
+  }
+
+  async function quickStopForAccount(targetId: string) {
+    const existing = sessions.find((s) => s.accountId === targetId);
+    if (!existing) return;
+    setBusyAccountId(targetId);
+    setError('');
+    try {
+      const response = await fetch('/api/auto-trade', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accountId: targetId,
+          enabled: false,
+          telegramAlertsEnabled: false,
+          strategyId: existing.strategyId,
+          symbol: existing.symbol,
+          volume: existing.volume,
+          timeframe: existing.timeframe ?? 5,
+        }),
+      });
+      const payload = (await response.json()) as AutoTradeSession & { message?: string | string[] };
+      if (!response.ok) {
+        setError(errorMessage(payload.message, 'Could not stop auto-trade for this account.'));
+        return;
+      }
+      await loadSession();
+    } catch {
+      setError('Could not reach the auto-trade API.');
+    } finally {
+      setBusyAccountId('');
+    }
+  }
 
   async function deployRunMode(
     mode: EngineRunMode,
@@ -486,7 +634,9 @@ export function AutoTradeConsole() {
           activateTelegramOnly: opts?.activateTelegramOnly,
           ...(telegramDraft ? { telegramStrategyId: strategyId } : {}),
           ...(telegramChatId.trim() ? { telegramChatId: telegramChatId.trim() } : {}),
-          ...(strategyId === 'SMC_GOLD_CHALLENGE' ? { challengeStartDateIst: challengeStartDate } : {}),
+          ...(strategyId === 'SMC_GOLD_CHALLENGE'
+            ? { challengeStartDateIst: challengeStartDate, challengeTier }
+            : {}),
         }),
       });
       const payload = (await response.json()) as AutoTradeSession & { message?: string | string[] };
@@ -509,6 +659,17 @@ export function AutoTradeConsole() {
 
   return (
     <div className="auto-trade-page">
+      <AutoTradeAccountCards
+        accounts={connected}
+        catalog={catalog}
+        sessions={sessions}
+        selectedAccountId={activeAccountId}
+        busyAccountId={busyAccountId || (busy ? activeAccountId : '')}
+        onSelect={selectAccountForSetup}
+        onStart={quickStartForAccount}
+        onStop={quickStopForAccount}
+      />
+
       <div className={`auto-trade-status-banner auto-trade-status-${statusMode}`} role="status">
         <div className="auto-trade-status-head">
           <span className="auto-trade-status-dot" aria-hidden />
@@ -561,12 +722,49 @@ export function AutoTradeConsole() {
               <div key={row.strategyId} className="auto-trade-lane auto-trade-lane-addon">
                 <div className="auto-trade-lane-top">
                   <span className="auto-trade-lane-kind">Add-on</span>
-                  <span className="auto-trade-badge auto-trade-badge-tg">Telegram</span>
+                  <span className={`auto-trade-badge ${row.alertsEnabled === false ? 'auto-trade-badge-muted' : 'auto-trade-badge-tg'}`}>
+                    {row.alertsEnabled === false ? 'Alerts off' : 'Telegram'}
+                  </span>
                 </div>
                 <strong className="auto-trade-lane-name">{strategyDisplayName(catalog, row.strategyId)}</strong>
                 <span className="auto-trade-lane-meta">
                   {row.timeframe ? timeframeLabel(row.timeframe) : '—'}
                 </span>
+                <div className="auto-trade-lane-actions">
+                  {row.alertsEnabled === false ? (
+                    <button
+                      type="button"
+                      className="lab-secondary-btn"
+                      disabled={!!busy}
+                      onClick={() => void preserveRuntimePatch({
+                        telegramWatchStrategyId: row.strategyId,
+                        telegramWatchAlertsEnabled: true,
+                      }, `tg-on-${row.strategyId}`)}
+                    >
+                      Enable alerts
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="lab-secondary-btn"
+                      disabled={!!busy}
+                      onClick={() => void preserveRuntimePatch({
+                        telegramWatchStrategyId: row.strategyId,
+                        telegramWatchAlertsEnabled: false,
+                      }, `tg-off-${row.strategyId}`)}
+                    >
+                      Disable alerts
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="lab-secondary-btn"
+                    disabled={!!busy}
+                    onClick={() => void preserveRuntimePatch({ removeTelegramStrategyId: row.strategyId }, `tg-rm-${row.strategyId}`)}
+                  >
+                    Remove
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -758,7 +956,7 @@ export function AutoTradeConsole() {
                   Broker account
                   <select value={activeAccountId} onChange={(e) => setAccountId(e.target.value)} disabled={connected.length === 0}>
                     {connected.map((account) => (
-                      <option key={account.id} value={account.id}>{account.brokerName} · {account.accountLogin}</option>
+                      <option key={account.id} value={account.id}>{brokerAccountLabel(account)}</option>
                     ))}
                   </select>
                 </label>
@@ -768,43 +966,27 @@ export function AutoTradeConsole() {
               {strategyId === 'SMC_GOLD_CHALLENGE' && (
                 <>
                   <p className="lab-strategy-desc">
-                    XAUUSD Smart Money + <strong>$100→$1000 challenge plan</strong>: SMC signals, compulsory 100-pip SL, daily profit target & lot from the table (IST day 1–20).
+                    XAUUSD Smart Money + capital challenge plan (3 tiers): SMC signals, 100-pip SL, IST daily target & lots.
                   </p>
-                  <label>
-                    Challenge day 1 (IST)
-                    <input
-                      type="date"
-                      value={challengeStartDate}
-                      onChange={(e) => setChallengeStartDate(e.target.value)}
-                    />
-                  </label>
-                  {(session?.challengePlan || strategyId === 'SMC_GOLD_CHALLENGE') && (
-                    <div className="lab-strategy-desc" style={{ marginTop: '0.5rem' }}>
-                      {session?.challengePlan ? (
-                        <>
-                          <strong>Day {session.challengePlan.dayIndex}</strong>
-                          {' · '}
-                          Lot <strong>{session.challengePlan.lotSize}</strong>
-                          {' · '}
-                          Today target <strong>${session.challengePlan.dailyProfitTargetUsd}</strong>
-                          {' · '}
-                          Closed today <strong>${session.challengePlan.realizedUsdToday.toFixed(2)}</strong>
-                          {' · '}
-                          Opens today {session.challengePlan.opensToday}
-                          {' · '}
-                          Plan balance <strong>${session.challengePlan.planBalanceUsd.toFixed(2)}</strong>
-                          {session.challengePlan.blockReason ? (
-                            <>
-                              <br />
-                              <span>{session.challengePlan.blockReason}</span>
-                            </>
-                          ) : null}
-                        </>
-                      ) : (
-                        <span>Start the robot to track challenge day, lots, and daily P/L.</span>
-                      )}
-                    </div>
-                  )}
+                  <ChallengePlanPanel
+                    variant="full"
+                    live={
+                      session?.challengePlan
+                        ? ({
+                            ...session.challengePlan,
+                            tier: session.challengePlan.tier ?? challengeTier,
+                          } satisfies ChallengeLiveSnapshot)
+                        : null
+                    }
+                    onTierChange={(tier) => {
+                      setChallengeTier(tier);
+                      writeChallengePrefs({ tier });
+                    }}
+                    onStartDateChange={(date) => {
+                      setChallengeStartDate(date);
+                      writeChallengePrefs({ startDateIst: date });
+                    }}
+                  />
                 </>
               )}
               {strategyId === 'SMC_GOLD_PRO' && (
@@ -834,6 +1016,11 @@ export function AutoTradeConsole() {
               {strategyId === 'VOLATILITY_BREAKOUT' && (
                 <p className="lab-strategy-desc">M5 or M15. Enters when a candle closes outside the 20-candle Donchian channel and ATR is rising. The order stop is 1.5 ATR and the target is 2R. The chart backtest trails the stop 2 ATR behind price.</p>
               )}
+              {strategyId === 'BREAKOUT_RETEST_FIB' && (
+                <p className="lab-strategy-desc">
+                  M15. Breakout of the prior 20-candle range, then retest entry. Fibonacci targets 38.2% / 61.8% / 100% of the breakout swing. Fixed stop 10 points.
+                </p>
+              )}
             </div>
 
             <div className="lab-section">
@@ -860,10 +1047,12 @@ export function AutoTradeConsole() {
                             ? 'Stop sits beyond the swept high or low. The target is twice that distance. The point fields below are not used.'
                             : strategyId === 'VOLATILITY_BREAKOUT'
                               ? 'The order uses a 1.5 ATR stop and a 2R target. The chart and backtest then trail the stop 2 ATR behind price.'
-                              : 'All strategies: SL max 10 pts from entry — strategy stop below 10 is kept, above 10 is capped. Max SL (pts) cannot exceed 10. TP1–TP3: 0 = strategy default; above 0 = points from entry.'}
+                              : strategyId === 'BREAKOUT_RETEST_FIB'
+                                ? 'Stop is 10 points from entry. TP1–TP3 are Fibonacci levels (38.2% / 61.8% / 100%) of the breakout swing — not the point fields below.'
+                                : 'All strategies: SL max 10 pts from entry — strategy stop below 10 is kept, above 10 is capped. Max SL (pts) cannot exceed 10. TP1–TP3: 0 = strategy default; above 0 = points from entry.'}
               </p>
               <div className="broker-form-grid strategy-form-grid">
-                {strategyId !== 'LIQUIDITY_SWEEP' && strategyId !== 'SIDEWAYS_BREAKOUT_V2' && strategyId !== 'SIDEWAYS_BREAKOUT_V3' && strategyId !== 'SILVER_BULLET' && strategyId !== 'VOLATILITY_BREAKOUT' && (
+                {strategyId !== 'LIQUIDITY_SWEEP' && strategyId !== 'SIDEWAYS_BREAKOUT_V2' && strategyId !== 'SIDEWAYS_BREAKOUT_V3' && strategyId !== 'SILVER_BULLET' && strategyId !== 'VOLATILITY_BREAKOUT' && strategyId !== 'BREAKOUT_RETEST_FIB' && (
                   <>
                     <label>Max SL (pts)<input value={stopLossPoints} onChange={(e) => setStopLossPoints(e.target.value)} inputMode="decimal" required /></label>
                     <label>Target 1 (pts, 0=strategy)<input value={takeProfitPoints} onChange={(e) => setTakeProfitPoints(e.target.value)} inputMode="decimal" required /></label>
@@ -898,10 +1087,25 @@ export function AutoTradeConsole() {
                 <h3 className="lab-section-title"><Radio size={14} /> Telegram alerts</h3>
                 <p className="lab-strategy-desc">
                   Turn Telegram on via <strong>Run mode</strong> above (Telegram only or MT5 + Telegram).
+                  Use <strong>Disable alerts</strong> on add-on lanes (or the toggle below) without stopping MT5.
                   TP1–TP3 and SL replies thread under each alert. <strong>Daily report image</strong> every day at <strong>12:00 AM IST</strong> (backtest-style summary; P&L at <strong>0.01 lots</strong>, not session volume).
                   Server needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in API .env.
                   Test in Telegram: <strong>/help</strong>, <strong>/test_buy</strong>, <strong>/report</strong>, <strong>/report_yesterday</strong>, <strong>/cycle</strong>.
                 </p>
+                {session?.enabled && (
+                  <label className="lab-toggle">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(session.telegramAlertsEnabled)}
+                      disabled={!!busy || !session}
+                      onChange={(e) => void preserveRuntimePatch(
+                        { telegramAlertsEnabled: e.target.checked },
+                        'tg-primary',
+                      )}
+                    />
+                    <span>Telegram alerts for primary strategy (MT5 keeps running)</span>
+                  </label>
+                )}
                 {!session?.telegramConfigured && session !== null && (
                   <p className="broker-alert" role="status">
                     <CircleAlert size={15} />

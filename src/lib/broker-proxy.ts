@@ -4,7 +4,7 @@ import { getApiUrl, getSessionToken } from './session';
 export async function proxyBrokerRequest(
   request: Request,
   path: string,
-  method: 'GET' | 'POST' | 'PATCH',
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
 ) {
   const token = await getSessionToken();
   if (!token) {
@@ -35,8 +35,12 @@ export async function proxyBrokerRequest(
       signal: AbortSignal.timeout(
         method === 'POST' && path.endsWith('/connect')
           ? 35_000
-          : method === 'POST' && path.endsWith('/orders')
-            ? 60_000
+          : method === 'POST' &&
+              (path.endsWith('/orders') ||
+                path.endsWith('/orders/bulk') ||
+                path.endsWith('/close-position') ||
+                path.endsWith('/close-positions/bulk'))
+            ? 90_000
             : 8_000,
       ),
     });

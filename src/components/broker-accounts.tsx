@@ -1,7 +1,8 @@
 'use client';
 
 import { FormEvent, useEffect, useState } from 'react';
-import { Activity, CircleAlert, LoaderCircle, Pencil, Plus, RefreshCw, ShieldCheck, Unplug, Wifi, X } from 'lucide-react';
+import { Activity, CircleAlert, LoaderCircle, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, Unplug, Wifi, X } from 'lucide-react';
+import { brokerAccountLabel, brokerAccountTitle } from '@/lib/broker-account-label';
 import { ManualTrade } from './manual-trade';
 
 type ConnectionStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'DEGRADED' | 'UNKNOWN';
@@ -9,6 +10,7 @@ type TradingMode = 'PAPER_TRADING' | 'LIVE';
 type BrokerAccount = {
   id: string;
   platform: 'MT4' | 'MT5';
+  displayName?: string;
   brokerName: string;
   serverName: string;
   accountLogin: string;
@@ -29,6 +31,7 @@ type BrokerAccount = {
 };
 
 type EditDraft = {
+  displayName: string;
   serverName: string;
   accountLogin: string;
   password: string;
@@ -64,6 +67,8 @@ export function BrokerAccounts() {
   const [serverSearchHits, setServerSearchHits] = useState<
     { company: string; servers: { name: string; hosts: string[] }[] }[]
   >([]);
+  const [removeTarget, setRemoveTarget] = useState<BrokerAccount | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
 
   function applyServerName(name: string, hostWithPort?: string) {
     const serverInput = document.querySelector<HTMLInputElement>('input[name="serverName"]');
@@ -105,6 +110,7 @@ export function BrokerAccounts() {
     setEditingId(account.id);
     setEditError('');
     setEditDraft({
+      displayName: account.displayName ?? '',
       serverName: account.serverName,
       accountLogin: account.accountLogin,
       password: '',
@@ -146,6 +152,7 @@ export function BrokerAccounts() {
     const values = new FormData(form);
     const body: Record<string, string | number> = {
       platform: String(values.get('platform')),
+      displayName: String(values.get('displayName')),
       brokerName: String(values.get('brokerName')),
       serverName: String(values.get('serverName')),
       accountLogin: String(values.get('accountLogin')),
@@ -197,6 +204,37 @@ export function BrokerAccounts() {
     }
   }
 
+  function askRemoveAccount(account: BrokerAccount) {
+    if (account.connectionStatus === 'CONNECTING') {
+      setListError('Wait until the connection attempt finishes, then remove this account.');
+      return;
+    }
+    setRemoveTarget(account);
+  }
+
+  async function confirmRemoveAccount() {
+    const account = removeTarget;
+    if (!account) return;
+    setRemoveBusy(true);
+    setListError('');
+    if (editingId === account.id) closeEdit();
+    try {
+      const response = await fetch(`/api/brokers/accounts/${account.id}`, { method: 'DELETE' });
+      const result = await readJson<{ ok?: boolean; message?: string | string[] }>(response);
+      if (!response.ok) {
+        setListError(errorMessage(result.message, 'Could not remove this broker account.'));
+        return;
+      }
+      setAccounts((current) => current.filter((item) => item.id !== account.id));
+      setRemoveTarget(null);
+    } catch {
+      setListError('Could not reach the broker API.');
+    } finally {
+      setRemoveBusy(false);
+      setBusyAccount(null);
+    }
+  }
+
   async function runAction(account: BrokerAccount, action: 'connect' | 'disconnect' | 'status') {
     setBusyAccount(account.id);
     setListError('');
@@ -224,6 +262,7 @@ export function BrokerAccounts() {
     setEditSaving(true);
 
     const body: Record<string, string | number> = {
+      displayName: editDraft.displayName.trim(),
       serverName: editDraft.serverName.trim(),
       accountLogin: editDraft.accountLogin.trim(),
       connectionMode: editDraft.connectionMode,
@@ -261,6 +300,8 @@ export function BrokerAccounts() {
 
   return (
     <div className="broker-page-layout">
+      <ManualTrade accounts={accounts} />
+
       <section className="section-panel broker-form-panel" id="account-form">
         <div className="panel-heading broker-form-heading">
           <div><span className="eyebrow">NEW CONNECTION</span><h2>Add broker account</h2></div>
@@ -270,7 +311,8 @@ export function BrokerAccounts() {
           <div className="broker-form-grid">
             <label>Platform<select name="platform" defaultValue="MT5"><option value="MT5">MetaTrader 5</option><option value="MT4">MetaTrader 4</option></select></label>
             <label>Connection type<select value={connectionMode} onChange={(event) => setConnectionMode(event.target.value as 'CLUSTER' | 'HOST')}><option value="CLUSTER">Broker server / cluster</option><option value="HOST">Host and port</option></select></label>
-            <label>Broker name<input name="brokerName" placeholder="Broker label" maxLength={120} required /></label>
+            <label>Account name<input name="displayName" placeholder="e.g. Main live, Prop #2" maxLength={80} required /></label>
+            <label>Broker company<input name="brokerName" placeholder="e.g. IC Markets" maxLength={120} required /></label>
             <label>{connectionMode === 'CLUSTER' ? 'Server / cluster name' : 'Host'}<input name="serverName" placeholder={connectionMode === 'CLUSTER' ? 'ECMarketsGroupLtd-Live01' : '183.36.36.88'} maxLength={180} required /></label>
             <label>Account number<input name="accountLogin" inputMode="numeric" autoComplete="off" pattern="[0-9]{1,20}" maxLength={20} required /></label>
             <label>Account password<input name="password" type="password" autoComplete="new-password" maxLength={256} required /></label>
@@ -322,8 +364,10 @@ export function BrokerAccounts() {
                 <div className="broker-account-row">
                   <span className={`platform-mark ${account.platform.toLowerCase()}`}>{account.platform}</span>
                   <div className="broker-account-details">
-                    <strong>{account.brokerName}</strong>
-                    <span>{account.accountLogin} <i>/</i> {account.serverName}</span>
+                    <strong>{brokerAccountTitle(account)}</strong>
+                    <span>
+                      {account.brokerName} · {account.accountLogin} <i>/</i> {account.serverName}
+                    </span>
                     <small>{account.connectionMode === 'HOST' ? 'Host connection' : 'Broker cluster'} · {account.tradingMode === 'LIVE' ? 'Live mode' : 'Paper'} · {account.enabled === false ? 'Disabled' : 'Enabled'} · {account.tradingAllowed ? 'Trading allowed' : 'Trading off'}{account.liveTradingEnabled ? ' · Live flag on' : ''}</small>
                     {account.currency && (account.balance !== undefined || account.equity !== undefined) && (
                       <small>Bal {account.balance ?? '—'} · Eq {account.equity ?? '—'} · Margin {account.margin ?? '—'} · Free {account.freeMargin ?? '—'} {account.currency}</small>
@@ -336,6 +380,16 @@ export function BrokerAccounts() {
                     <button type="button" className="row-action" onClick={() => (editingId === account.id ? closeEdit() : openEdit(account))} disabled={busyAccount === account.id || editSaving} title="Edit login details" aria-label={`Edit ${account.brokerName}`}><Pencil size={14} /></button>
                     <button type="button" className="row-action" onClick={() => void runAction(account, 'status')} disabled={busyAccount === account.id} title="Check terminal status" aria-label={`Check ${account.brokerName} status`}><RefreshCw size={14} /></button>
                     {(account.connectionStatus === 'DISCONNECTED' || account.connectionStatus === 'UNKNOWN') ? <button type="button" className="row-connect" onClick={() => void runAction(account, 'connect')} disabled={busyAccount === account.id} title="Connect terminal"><Wifi size={14} />{busyAccount === account.id ? 'Working...' : 'Connect'}</button> : account.connectionStatus === 'CONNECTING' ? <button type="button" className="row-action" disabled title="Connection attempt is in progress" aria-label="Connection attempt in progress"><LoaderCircle size={14} className="spin" /></button> : <button type="button" className="row-action disconnect-action" onClick={() => void runAction(account, 'disconnect')} disabled={busyAccount === account.id} title="Disconnect or reset terminal session" aria-label={`Disconnect ${account.brokerName}`}><Unplug size={14} /></button>}
+                    <button
+                      type="button"
+                      className="row-action remove-action"
+                      onClick={() => askRemoveAccount(account)}
+                      disabled={busyAccount === account.id}
+                      title="Remove broker account permanently"
+                      aria-label={`Remove ${account.brokerName}`}
+                    >
+                      <Trash2 size={14} />
+                    </button>
                   </div>
                 </div>
                 {account.lastConnectionError && editingId !== account.id && <p className="account-error">{account.lastConnectionError}</p>}
@@ -346,6 +400,15 @@ export function BrokerAccounts() {
                       <button type="button" className="row-action" onClick={closeEdit} aria-label="Close edit"><X size={14} /></button>
                     </div>
                     <div className="broker-form-grid broker-edit-grid">
+                      <label>
+                        Account name
+                        <input
+                          value={editDraft.displayName}
+                          onChange={(event) => setEditDraft({ ...editDraft, displayName: event.target.value })}
+                          maxLength={80}
+                          required
+                        />
+                      </label>
                       <label>
                         Connection type
                         <select
@@ -415,7 +478,62 @@ export function BrokerAccounts() {
         )}
       </section>
 
-      <ManualTrade accounts={accounts} />
+      {removeTarget && (
+        <div
+          className="confirm-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="remove-broker-title"
+          onClick={() => {
+            if (!removeBusy) setRemoveTarget(null);
+          }}
+        >
+          <div className="confirm-dialog confirm-dialog-premium" onClick={(e) => e.stopPropagation()}>
+            <div className="confirm-dialog-icon" aria-hidden="true">
+              <Trash2 size={22} strokeWidth={1.75} />
+            </div>
+            <header className="confirm-dialog-head">
+              <span className="eyebrow">REMOVE ACCOUNT</span>
+              <h2 id="remove-broker-title">Delete broker login?</h2>
+              <p className="confirm-dialog-subtitle">This action is permanent for this workspace.</p>
+            </header>
+            <article className="confirm-dialog-account-card">
+              <span className={`platform-mark ${removeTarget.platform.toLowerCase()}`}>{removeTarget.platform}</span>
+              <div className="confirm-dialog-account-meta">
+                <strong>{brokerAccountLabel(removeTarget)}</strong>
+                <span>
+                  {removeTarget.accountLogin} <i>/</i> {removeTarget.serverName}
+                </span>
+                <small>{removeTarget.connectionMode === 'HOST' ? 'Host connection' : 'Broker cluster'}</small>
+              </div>
+            </article>
+            <ul className="confirm-dialog-list">
+              <li>Disconnects the MetaRPC terminal session</li>
+              <li>Removes auto-trade and strategy assignments for this login</li>
+              <li>Deletes saved credentials permanently — this cannot be undone</li>
+            </ul>
+            <div className="confirm-dialog-actions">
+              <button
+                type="button"
+                className="confirm-btn-secondary"
+                disabled={removeBusy}
+                onClick={() => setRemoveTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="confirm-btn-danger"
+                disabled={removeBusy}
+                onClick={() => void confirmRemoveAccount()}
+              >
+                {removeBusy ? <LoaderCircle size={16} className="spin" /> : <Trash2 size={16} />}
+                <span>{removeBusy ? 'Removing…' : 'Remove account'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
