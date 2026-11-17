@@ -1,5 +1,35 @@
 const SKIP_HEADER = 'x-skip-api-loader';
 const SHOW_DELAY_MS = 220;
+const FIRST_VISIT_STORAGE_KEY = 'tradeai.global-api-loader.first-visit-done';
+const FINISH_IDLE_MS = 400;
+
+function firstVisitLoaderEnabled(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return sessionStorage.getItem(FIRST_VISIT_STORAGE_KEY) !== '1';
+  } catch {
+    return false;
+  }
+}
+
+function markFirstVisitLoaderDone() {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.setItem(FIRST_VISIT_STORAGE_KEY, '1');
+  } catch {
+    /* ignore */
+  }
+  if (showTimer !== null) {
+    clearTimeout(showTimer);
+    showTimer = null;
+  }
+  if (finishIdleTimer !== null) {
+    clearTimeout(finishIdleTimer);
+    finishIdleTimer = null;
+  }
+  visible = false;
+  notify();
+}
 
 /** Background GET polls — keep the top bar from flashing every few seconds. */
 const SILENT_GET_PATHS = new Set([
@@ -16,6 +46,7 @@ const listeners = new Set<Listener>();
 let activeCount = 0;
 let visible = false;
 let showTimer: ReturnType<typeof setTimeout> | null = null;
+let finishIdleTimer: ReturnType<typeof setTimeout> | null = null;
 let installed = false;
 
 function notify() {
@@ -33,7 +64,19 @@ function beginShowTimer() {
   }, SHOW_DELAY_MS);
 }
 
+function scheduleFirstVisitComplete() {
+  if (!firstVisitLoaderEnabled()) return;
+  if (finishIdleTimer !== null) clearTimeout(finishIdleTimer);
+  finishIdleTimer = setTimeout(() => {
+    finishIdleTimer = null;
+    if (activeCount > 0) return;
+    markFirstVisitLoaderDone();
+  }, FINISH_IDLE_MS);
+}
+
 function bump(delta: number) {
+  if (!firstVisitLoaderEnabled()) return;
+
   activeCount = Math.max(0, activeCount + delta);
   if (activeCount > 0) {
     beginShowTimer();
@@ -43,6 +86,7 @@ function bump(delta: number) {
       showTimer = null;
     }
     visible = false;
+    scheduleFirstVisitComplete();
   }
   notify();
 }
@@ -53,10 +97,12 @@ export function subscribeApiLoader(cb: Listener) {
 }
 
 export function getApiLoaderVisible() {
-  return visible;
+  return firstVisitLoaderEnabled() && visible;
 }
 
 function shouldTrack(input: RequestInfo | URL, init?: RequestInit): boolean {
+  if (!firstVisitLoaderEnabled()) return false;
+
   const url =
     typeof input === 'string'
       ? input

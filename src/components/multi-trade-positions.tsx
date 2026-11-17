@@ -7,6 +7,7 @@ import { brokerAccountTitle } from '@/lib/broker-account-label';
 import { parseCloseLotsInput, partialPercentOf } from '@/lib/close-volume';
 
 import type { OpenPositionRow } from './open-positions-panel';
+import { ModifyOrderDialog, type ModifyOrderTarget } from './modify-order-dialog';
 
 type BulkCloseOutcome = {
   accountId: string;
@@ -48,6 +49,7 @@ export function MultiTradePositions({
   const [closeLots, setCloseLots] = useState('');
   const [closeAllBusy, setCloseAllBusy] = useState(false);
   const [confirmAll, setConfirmAll] = useState(false);
+  const [modifyTarget, setModifyTarget] = useState<ModifyOrderTarget | null>(null);
 
   const filterSet = useMemo(() => (accountIds.length > 0 ? new Set(accountIds) : null), [accountIds]);
 
@@ -195,17 +197,41 @@ export function MultiTradePositions({
                     #{row.ticket} · {row.volume} lots · float {(row.profit ?? 0).toFixed(2)}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="refresh-button"
-                  disabled={closingTicket === row.ticket || closeAllBusy}
-                  onClick={() => {
-                    setCloseTarget(row);
-                    setCloseLots(String(row.volume));
-                  }}
-                >
-                  {closingTicket === row.ticket ? <LoaderCircle size={14} className="spin" /> : 'Exit'}
-                </button>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    className="refresh-button"
+                    disabled={closingTicket === row.ticket || closeAllBusy}
+                    onClick={() =>
+                      setModifyTarget({
+                        accountId: row.accountId,
+                        displayName: row.displayName,
+                        brokerName: row.brokerName,
+                        accountLogin: row.accountLogin,
+                        ticket: row.ticket,
+                        symbol: row.symbol,
+                        side: row.side,
+                        priceOpen: row.priceOpen,
+                        stopLoss: row.stopLoss,
+                        takeProfit: row.takeProfit,
+                        pending: false,
+                      })
+                    }
+                  >
+                    Modify
+                  </button>
+                  <button
+                    type="button"
+                    className="refresh-button"
+                    disabled={closingTicket === row.ticket || closeAllBusy}
+                    onClick={() => {
+                      setCloseTarget(row);
+                      setCloseLots(String(row.volume));
+                    }}
+                  >
+                    {closingTicket === row.ticket ? <LoaderCircle size={14} className="spin" /> : 'Exit'}
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -281,6 +307,15 @@ export function MultiTradePositions({
           </div>
         </div>
       ) : null}
+
+      <ModifyOrderDialog
+        target={modifyTarget}
+        onClose={() => setModifyTarget(null)}
+        onSaved={(msg) => {
+          setActionMsg(msg);
+          void load();
+        }}
+      />
 
       {confirmAll ? (
         <div

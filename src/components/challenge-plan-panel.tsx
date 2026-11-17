@@ -21,6 +21,8 @@ type Props = {
   live?: ChallengeLiveSnapshot | null;
   showStartDate?: boolean;
   showTable?: boolean;
+  /** When set (e.g. backtest From IST), used for day index instead of saved Day 1. */
+  startDateIst?: string;
   onTierChange?: (tier: ChallengeCapitalTier) => void;
   onStartDateChange?: (date: string) => void;
 };
@@ -30,6 +32,7 @@ export function ChallengePlanPanel({
   live,
   showStartDate = true,
   showTable = variant === 'full',
+  startDateIst,
   onTierChange,
   onStartDateChange,
 }: Props) {
@@ -41,7 +44,8 @@ export function ChallengePlanPanel({
     setStartDate(readChallengeStartDateIst());
   }), []);
 
-  const dayIndex = live?.dayIndex ?? challengeDayIndexFromStart(startDate);
+  const challengeStart = startDateIst ?? startDate;
+  const dayIndex = live?.dayIndex ?? challengeDayIndexFromStart(challengeStart);
   const activeTier = live?.tier ?? tier;
   const todayRow = live
     ? {
@@ -122,7 +126,11 @@ export function ChallengePlanPanel({
             {' — start the robot for live P/L.'}
           </p>
         ) : (
-          <p className="challenge-plan-hint">Capital tier syncs across Chart, Backtest, and Auto-trade.</p>
+          <p className="challenge-plan-hint">
+            {showStartDate
+              ? 'Capital tier syncs across Chart, Backtest, and Auto-trade.'
+              : 'Day 1 = From (IST) below. Capital tier syncs across Chart, Backtest, and Auto-trade.'}
+          </p>
         )}
       </div>
       {showTable ? (

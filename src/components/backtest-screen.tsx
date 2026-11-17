@@ -22,6 +22,7 @@ import {
   readChallengeTier,
   subscribeChallengePrefs,
   challengeTierLabel,
+  writeChallengePrefs,
   type ChallengeCapitalTier,
 } from '@/lib/challenge-plan';
 
@@ -262,6 +263,11 @@ export function BacktestScreen() {
   }), [strategyId]);
 
   useEffect(() => {
+    if (strategyId !== 'SMC_GOLD_CHALLENGE' || !fromDate) return;
+    writeChallengePrefs({ startDateIst: fromDate });
+  }, [strategyId, fromDate]);
+
+  useEffect(() => {
     const stored = readStrategySetup();
     if (stored?.timeframe && stored.strategyId === strategyId) {
       const match = TRADING_TIMEFRAME_OPTIONS.find((item) => item.value === stored.timeframe);
@@ -415,8 +421,9 @@ export function BacktestScreen() {
           <ChallengePlanPanel
             variant="compact"
             showTable={false}
+            showStartDate={false}
+            startDateIst={fromDate}
             onTierChange={setChallengeTier}
-            onStartDateChange={setFromDate}
           />
         ) : null}
         <div className="bt-form-grid">

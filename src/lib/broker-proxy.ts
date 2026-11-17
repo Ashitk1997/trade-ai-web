@@ -39,7 +39,8 @@ export async function proxyBrokerRequest(
               (path.endsWith('/orders') ||
                 path.endsWith('/orders/bulk') ||
                 path.endsWith('/close-position') ||
-                path.endsWith('/close-positions/bulk'))
+                path.endsWith('/close-positions/bulk') ||
+                path.endsWith('/modify-order'))
             ? 90_000
             : 8_000,
       ),

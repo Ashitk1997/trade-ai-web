@@ -49,6 +49,7 @@ type StrategyId =
   | 'VOLATILITY_BREAKOUT'
   | 'BREAKOUT_RETEST_FIB'
   | 'GOLD_SCALP'
+  | 'GOLD_SCALP_SWEEP'
   | 'RANGE_TRADING'
   | 'MTF_TREND_FOLLOWING'
   | 'SMART_SR_BREAKOUT';
@@ -94,6 +95,10 @@ type AutoTradeSession = {
   enablePyramidLayers?: boolean;
   pyramidSetup?: { layerCount?: number; side?: string; lastLayerEntryPrice?: number };
   takeProfitMoney?: number;
+  dailyProfitPointsTarget?: number;
+  enableProfitProtect?: boolean;
+  profitProtectMinPoints?: number;
+  realizedPointsToday?: number;
   closeOnOppositeSignal?: boolean;
   lastSignal?: 'BUY' | 'SELL' | 'HOLD';
   lastSignalAt?: string;
@@ -238,7 +243,7 @@ function istTodayCalendar(): string {
 }
 
 function defaultTimeframeForStrategy(id: StrategyId): string {
-  if (id === 'GOLD_SCALP') return '16388';
+  if (id === 'GOLD_SCALP' || id === 'GOLD_SCALP_SWEEP') return '16388';
   if (id === 'SMC_GOLD_PRO' || id === 'SMC_GOLD_CHALLENGE') return '15';
   if (id === 'MSM_SCALP') return '1';
   if (id === 'BREAKOUT_RETEST_FIB') return '15';
@@ -291,6 +296,9 @@ export function AutoTradeConsole() {
   const [enableTargetTrailing, setEnableTargetTrailing] = useState(true);
   const [enablePyramidLayers, setEnablePyramidLayers] = useState(false);
   const [takeProfitMoney, setTakeProfitMoney] = useState('0');
+  const [dailyProfitPointsTarget, setDailyProfitPointsTarget] = useState('10');
+  const [enableProfitProtect, setEnableProfitProtect] = useState(false);
+  const [profitProtectMinPoints, setProfitProtectMinPoints] = useState('10');
   const [closeOnOppositeSignal, setCloseOnOppositeSignal] = useState(false);
   const [engineRunMode, setEngineRunMode] = useState<EngineRunMode>('off');
   const [telegramChatId, setTelegramChatId] = useState('');
@@ -350,9 +358,12 @@ export function AutoTradeConsole() {
     setTakeProfit2Points(String(risk.takeProfit2Points));
     setTakeProfit3Points(String(risk.takeProfit3Points));
     setTrailBufferPoints(String(risk.trailBufferPoints));
-    if (row.enableTargetTrailing !== undefined) setEnableTargetTrailing(row.enableTargetTrailing);
+    setEnableTargetTrailing(row.enableTargetTrailing ?? true);
     if (row.enablePyramidLayers !== undefined) setEnablePyramidLayers(row.enablePyramidLayers);
     if (row.takeProfitMoney !== undefined) setTakeProfitMoney(String(row.takeProfitMoney));
+    if (row.dailyProfitPointsTarget !== undefined) setDailyProfitPointsTarget(String(row.dailyProfitPointsTarget));
+    if (row.enableProfitProtect !== undefined) setEnableProfitProtect(row.enableProfitProtect);
+    if (row.profitProtectMinPoints !== undefined) setProfitProtectMinPoints(String(row.profitProtectMinPoints));
     if (row.closeOnOppositeSignal !== undefined) setCloseOnOppositeSignal(row.closeOnOppositeSignal);
     setEngineRunMode(runModeFromSession(row));
     setTelegramChatId(row.telegramChatId ?? '');
@@ -628,6 +639,9 @@ export function AutoTradeConsole() {
           enableTargetTrailing,
           enablePyramidLayers,
           takeProfitMoney: enableTargetTrailing ? 0 : Number(takeProfitMoney),
+          dailyProfitPointsTarget: Number(dailyProfitPointsTarget),
+          enableProfitProtect,
+          profitProtectMinPoints: Number(profitProtectMinPoints),
           closeOnOppositeSignal: enableTargetTrailing ? false : closeOnOppositeSignal,
           telegramAlertsEnabled,
           preserveRuntime: opts?.preserveRuntime,
@@ -998,6 +1012,11 @@ export function AutoTradeConsole() {
               {strategyId === 'GOLD_SCALP' && (
                 <p className="lab-strategy-desc">H4 entry chart: red close → buy at next H4 open; green close → sell. TP1 = 50% of the signal H4 (mid). SL = last H1 inside that H4 ± buffer; if risk is wider than Max SL (default 10 points), the stop is capped at 10 points from entry (same idea as EMA cross).</p>
               )}
+              {strategyId === 'GOLD_SCALP_SWEEP' && (
+                <p className="lab-strategy-desc">
+                  H4 entry chart (sweep + reclaim): buy when signal H4 sweeps the prior lookback low and closes back above it; sell on high sweep + close below. Entry at next H4 open. Same H1 SL (10 pt cap) and mid-ladder TPs as Gold Scalping. Tune sweepLookback and minSweepPoints on Strategies.
+                </p>
+              )}
               {strategyId === 'LIQUIDITY_SWEEP' && (
                 <p className="lab-strategy-desc">Pick M15 or H1. MT5 gets sweep-based SL and strategy TP2 (15 pts on M15, 40 pts on H1).</p>
               )}
@@ -1033,7 +1052,7 @@ export function AutoTradeConsole() {
               <p className="lab-strategy-desc">
                 {strategyId === 'SMC_GOLD_PRO' || strategyId === 'SMC_GOLD_CHALLENGE'
                   ? 'Gold price distance: stop 10 points max, TP1 15 points, TP2 20 points. Trailing: SL to TP1, then buffer trail after TP2.'
-                  : strategyId === 'GOLD_SCALP'
+                  : strategyId === 'GOLD_SCALP' || strategyId === 'GOLD_SCALP_SWEEP'
                     ? 'SL = H1 structural stop; wider than 10 pts is capped at 10, tighter stop is kept. TP1–TP3 = 0 uses mid-ladder TPs from the signal H4.'
                   : strategyId === 'EMA_200_CROSS'
                     ? 'Stop is up to 10 points (tighter if strategy is closer). TP1–TP3 (entry → EMA 200) stay in the session DB only. Price at TP1 → SL to TP1; TP2 → SL to TP2; TP3 → SL to TP3; past TP3 the trail buffer trails SL.'
@@ -1062,14 +1081,37 @@ export function AutoTradeConsole() {
                   </>
                 )}
                 <label className="lab-toggle">
-                  <input type="checkbox" checked={enableTargetTrailing} onChange={(e) => setEnableTargetTrailing(e.target.checked)} />
-                  <span>SL to TP1, then buffer trail after TP2</span>
+                  <input
+                    type="checkbox"
+                    name="enableTargetTrailing"
+                    checked={enableTargetTrailing}
+                    onChange={(e) => setEnableTargetTrailing(e.target.checked)}
+                  />
+                  <span>Backtest exits — broker SL trails at 50% of peak profit (TP1→TP3 ladder)</span>
                 </label>
                 <label className="lab-toggle">
                   <input type="checkbox" checked={enablePyramidLayers} onChange={(e) => setEnablePyramidLayers(e.target.checked)} />
                   <span>
                     Layered entries (pyramid): L1 strategy SL · +3 pts → L2–L4 (0.03 / 0.02 / 0.02 / 0.01 lots, 3 pt SL) · shared TP1–3
                   </span>
+                </label>
+                <p className="lab-strategy-desc">
+                  With <strong>Backtest exits</strong> on, partial profit protect is off — only the trailed stop closes the trade (same as backtest ALL).
+                  {session?.realizedPointsToday !== undefined ? (
+                    <> Closed points today (IST): <strong>{session.realizedPointsToday}</strong></>
+                  ) : null}
+                </p>
+                <label className="lab-toggle">
+                  <input type="checkbox" checked={enableProfitProtect} onChange={(e) => setEnableProfitProtect(e.target.checked)} disabled={enableTargetTrailing} />
+                  <span>50% retrace partial close (only when Backtest exits is off)</span>
+                </label>
+                <label>
+                  Profit protect min (pts)
+                  <input value={profitProtectMinPoints} onChange={(e) => setProfitProtectMinPoints(e.target.value)} inputMode="decimal" disabled={!enableProfitProtect} />
+                </label>
+                <label>
+                  Daily closed pts cap (0 = off)
+                  <input value={dailyProfitPointsTarget} onChange={(e) => setDailyProfitPointsTarget(e.target.value)} inputMode="decimal" />
                 </label>
                 {!enableTargetTrailing && (
                   <>

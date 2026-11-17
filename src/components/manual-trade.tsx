@@ -12,6 +12,7 @@ import {
 import { VOLUME_LOT_PRESETS, VOLUME_PRESET_CUSTOM, volumePresetKey } from '@/lib/volume-lots';
 import { brokerAccountLabel, brokerAccountTitle } from '@/lib/broker-account-label';
 import { MultiTradePositions } from './multi-trade-positions';
+import { BrokerPendingHistory } from './broker-pending-history';
 
 type ConnectionStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'DEGRADED' | 'UNKNOWN';
 
@@ -447,6 +448,7 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
       </form>
     </section>
     <MultiTradePositions accountIds={targetIds} />
+    <BrokerPendingHistory accountIds={targetIds} />
     </>
   );
 }

@@ -30,6 +30,7 @@ export type StrategyId =
   | 'VOLATILITY_BREAKOUT'
   | 'BREAKOUT_RETEST_FIB'
   | 'GOLD_SCALP'
+  | 'GOLD_SCALP_SWEEP'
   | 'RANGE_TRADING'
   | 'MTF_TREND_FOLLOWING'
   | 'SMART_SR_BREAKOUT';
@@ -139,7 +140,8 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
         historyToDate = sessionStorage.getItem('tradeai.backtest.toDate') ?? undefined;
       }
     }
-    const payloadTf = strategyId === 'GOLD_SCALP' ? 16388 : Number(timeframe);
+    const payloadTf =
+      strategyId === 'GOLD_SCALP' || strategyId === 'GOLD_SCALP_SWEEP' ? 16388 : Number(timeframe);
     return {
       ...(activeAccountId ? { accountId: activeAccountId } : {}),
       strategyId,
@@ -289,11 +291,15 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
       profileSyncKeyRef.current = '';
       setChartViewLocked(false);
       setStrategyId(id);
-      if (id === 'GOLD_SCALP') setTimeframe('16388');
+      if (id === 'GOLD_SCALP' || id === 'GOLD_SCALP_SWEEP') setTimeframe('16388');
       else if (id === 'BREAKOUT_RETEST_FIB') setTimeframe('15');
       writeStrategySetup({
         strategyId: id,
-        ...(id === 'GOLD_SCALP' ? { timeframe: '16388' } : id === 'BREAKOUT_RETEST_FIB' ? { timeframe: '15' } : {}),
+        ...(id === 'GOLD_SCALP' || id === 'GOLD_SCALP_SWEEP'
+          ? { timeframe: '16388' }
+          : id === 'BREAKOUT_RETEST_FIB'
+            ? { timeframe: '15' }
+            : {}),
       }, { broadcast: true });
     },
     [strategyId],
