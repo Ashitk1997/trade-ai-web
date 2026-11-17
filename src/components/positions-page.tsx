@@ -14,35 +14,37 @@ export function PositionsPage({
 
   return (
     <div className="positions-page-layout">
-      <section className="section-panel positions-group-toolbar">
-        <span className="eyebrow">VIEW</span>
-        <div className="positions-group-toggle" role="tablist" aria-label="Group positions">
-          {(
-            [
-              { id: 'account' as const, label: 'By account' },
-              { id: 'strategy' as const, label: 'By strategy' },
-              { id: 'flat' as const, label: 'All rows' },
-            ] as const
-          ).map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              role="tab"
-              aria-selected={groupBy === opt.id}
-              className={groupBy === opt.id ? 'connect-button active-connect' : 'connect-button'}
-              onClick={() => setGroupBy(opt.id)}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </section>
-      <OpenPositionsPanel
-        pollMs={10_000}
-        groupBy={groupBy}
-        title="Open positions — all terminals"
-        onSummary={(summary) => onSummary?.(summary)}
-      />
+      <div className="positions-page-main">
+        <section className="section-panel positions-group-toolbar">
+          <span className="eyebrow">VIEW</span>
+          <div className="positions-group-toggle" role="tablist" aria-label="Group positions">
+            {(
+              [
+                { id: 'account' as const, label: 'By account' },
+                { id: 'strategy' as const, label: 'By strategy' },
+                { id: 'flat' as const, label: 'All rows' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                role="tab"
+                aria-selected={groupBy === opt.id}
+                className={groupBy === opt.id ? 'connect-button active-connect' : 'connect-button'}
+                onClick={() => setGroupBy(opt.id)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </section>
+        <OpenPositionsPanel
+          pollMs={10_000}
+          groupBy={groupBy}
+          title="Open positions — all terminals"
+          onSummary={(summary) => onSummary?.(summary)}
+        />
+      </div>
       <section className="section-panel positions-page-aside">
         <span className="eyebrow">TERMINALS</span>
         <h2>Manage execution</h2>
