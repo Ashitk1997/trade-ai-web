@@ -14,6 +14,7 @@ import {
   Target,
   Zap,
 } from 'lucide-react';
+import { BrokerTradeHistoryPanel } from './broker-trade-history-panel';
 import { OpenPositionsPanel } from './open-positions-panel';
 import { AutoTradeAccountCards } from './auto-trade-account-cards';
 import { ChallengePlanPanel } from './challenge-plan-panel';
@@ -92,12 +93,15 @@ type AutoTradeSession = {
   takeProfit3Points?: number;
   trailBufferPoints?: number;
   enableTargetTrailing?: boolean;
+  trailPeakLockPct?: number;
   enablePyramidLayers?: boolean;
   pyramidSetup?: { layerCount?: number; side?: string; lastLayerEntryPrice?: number };
   takeProfitMoney?: number;
   dailyProfitPointsTarget?: number;
   enableProfitProtect?: boolean;
   profitProtectMinPoints?: number;
+  profitProtectRetracePct?: number;
+  profitProtectBookPct?: number;
   realizedPointsToday?: number;
   closeOnOppositeSignal?: boolean;
   lastSignal?: 'BUY' | 'SELL' | 'HOLD';
@@ -294,11 +298,14 @@ export function AutoTradeConsole() {
   const [takeProfit3Points, setTakeProfit3Points] = useState('0');
   const [trailBufferPoints, setTrailBufferPoints] = useState('2');
   const [enableTargetTrailing, setEnableTargetTrailing] = useState(true);
+  const [trailPeakLockPct, setTrailPeakLockPct] = useState('50');
   const [enablePyramidLayers, setEnablePyramidLayers] = useState(false);
   const [takeProfitMoney, setTakeProfitMoney] = useState('0');
   const [dailyProfitPointsTarget, setDailyProfitPointsTarget] = useState('10');
   const [enableProfitProtect, setEnableProfitProtect] = useState(false);
   const [profitProtectMinPoints, setProfitProtectMinPoints] = useState('10');
+  const [profitProtectRetracePct, setProfitProtectRetracePct] = useState('50');
+  const [profitProtectBookPct, setProfitProtectBookPct] = useState('50');
   const [closeOnOppositeSignal, setCloseOnOppositeSignal] = useState(false);
   const [engineRunMode, setEngineRunMode] = useState<EngineRunMode>('off');
   const [telegramChatId, setTelegramChatId] = useState('');
@@ -359,11 +366,14 @@ export function AutoTradeConsole() {
     setTakeProfit3Points(String(risk.takeProfit3Points));
     setTrailBufferPoints(String(risk.trailBufferPoints));
     setEnableTargetTrailing(row.enableTargetTrailing ?? true);
+    if (row.trailPeakLockPct !== undefined) setTrailPeakLockPct(String(row.trailPeakLockPct));
     if (row.enablePyramidLayers !== undefined) setEnablePyramidLayers(row.enablePyramidLayers);
     if (row.takeProfitMoney !== undefined) setTakeProfitMoney(String(row.takeProfitMoney));
     if (row.dailyProfitPointsTarget !== undefined) setDailyProfitPointsTarget(String(row.dailyProfitPointsTarget));
     if (row.enableProfitProtect !== undefined) setEnableProfitProtect(row.enableProfitProtect);
     if (row.profitProtectMinPoints !== undefined) setProfitProtectMinPoints(String(row.profitProtectMinPoints));
+    if (row.profitProtectRetracePct !== undefined) setProfitProtectRetracePct(String(row.profitProtectRetracePct));
+    if (row.profitProtectBookPct !== undefined) setProfitProtectBookPct(String(row.profitProtectBookPct));
     if (row.closeOnOppositeSignal !== undefined) setCloseOnOppositeSignal(row.closeOnOppositeSignal);
     setEngineRunMode(runModeFromSession(row));
     setTelegramChatId(row.telegramChatId ?? '');
@@ -637,11 +647,14 @@ export function AutoTradeConsole() {
           takeProfit3Points: Number(takeProfit3Points),
           trailBufferPoints: Number(trailBufferPoints),
           enableTargetTrailing,
+          trailPeakLockPct: Number(trailPeakLockPct),
           enablePyramidLayers,
           takeProfitMoney: enableTargetTrailing ? 0 : Number(takeProfitMoney),
           dailyProfitPointsTarget: Number(dailyProfitPointsTarget),
           enableProfitProtect,
           profitProtectMinPoints: Number(profitProtectMinPoints),
+          profitProtectRetracePct: Number(profitProtectRetracePct),
+          profitProtectBookPct: Number(profitProtectBookPct),
           closeOnOppositeSignal: enableTargetTrailing ? false : closeOnOppositeSignal,
           telegramAlertsEnabled,
           preserveRuntime: opts?.preserveRuntime,
@@ -1087,7 +1100,19 @@ export function AutoTradeConsole() {
                     checked={enableTargetTrailing}
                     onChange={(e) => setEnableTargetTrailing(e.target.checked)}
                   />
-                  <span>Backtest exits — broker SL trails at 50% of peak profit (TP1→TP3 ladder)</span>
+                  <span>Backtest exits — broker SL trails at peak profit lock % (TP1→TP3 ladder)</span>
+                </label>
+                <label>
+                  Peak lock % (trail SL)
+                  <input
+                    value={trailPeakLockPct}
+                    onChange={(e) => setTrailPeakLockPct(e.target.value)}
+                    inputMode="numeric"
+                    min={1}
+                    max={99}
+                    disabled={!enableTargetTrailing}
+                    title="Locks this % of max open profit in the trailed stop (70 = tighter trail, 30 = looser)"
+                  />
                 </label>
                 <label className="lab-toggle">
                   <input type="checkbox" checked={enablePyramidLayers} onChange={(e) => setEnablePyramidLayers(e.target.checked)} />
@@ -1103,11 +1128,35 @@ export function AutoTradeConsole() {
                 </p>
                 <label className="lab-toggle">
                   <input type="checkbox" checked={enableProfitProtect} onChange={(e) => setEnableProfitProtect(e.target.checked)} disabled={enableTargetTrailing} />
-                  <span>50% retrace partial close (only when Backtest exits is off)</span>
+                  <span>Retrace partial close (only when Backtest exits is off)</span>
                 </label>
                 <label>
                   Profit protect min (pts)
                   <input value={profitProtectMinPoints} onChange={(e) => setProfitProtectMinPoints(e.target.value)} inputMode="decimal" disabled={!enableProfitProtect} />
+                </label>
+                <label>
+                  Retrace % (peak → book trigger)
+                  <input
+                    value={profitProtectRetracePct}
+                    onChange={(e) => setProfitProtectRetracePct(e.target.value)}
+                    inputMode="numeric"
+                    min={1}
+                    max={99}
+                    disabled={!enableProfitProtect}
+                    title="How much of the peak move must give back before booking (default 50 = halfway from peak to entry)"
+                  />
+                </label>
+                <label>
+                  Book % (lots to close)
+                  <input
+                    value={profitProtectBookPct}
+                    onChange={(e) => setProfitProtectBookPct(e.target.value)}
+                    inputMode="numeric"
+                    min={1}
+                    max={99}
+                    disabled={!enableProfitProtect}
+                    title="Percent of open volume to close at market on each profit-protect hit"
+                  />
                 </label>
                 <label>
                   Daily closed pts cap (0 = off)
@@ -1257,6 +1306,8 @@ export function AutoTradeConsole() {
               </ul>
             )}
           </section>
+
+          <BrokerTradeHistoryPanel pageSize={50} />
 
           <section className="section-panel auto-trade-info-panel">
             <div className="panel-heading strategy-panel-head">

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
+import { BrokerTradeHistoryPanel } from './broker-trade-history-panel';
 
 type Period = 'day' | 'week';
 type StrategyBucket = {
@@ -94,6 +95,7 @@ export function TradeReports() {
   }, [load]);
 
   return (
+    <>
     <section className="section-panel">
       <div className="panel-heading">
         <div>
@@ -182,5 +184,7 @@ export function TradeReports() {
         </>
       )}
     </section>
+    <BrokerTradeHistoryPanel pageSize={80} />
+    </>
   );
 }
