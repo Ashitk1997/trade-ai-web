@@ -4,14 +4,16 @@ export const STRATEGY_RISK_KEYS = [
   'takeProfit2Points',
   'takeProfit3Points',
   'trailBufferPoints',
+  'trailPeakLockPct',
 ] as const;
 
 export const STRATEGY_RISK_LABELS: Record<string, string> = {
-  stopLossPoints: 'Stop loss (pts)',
+  stopLossPoints: 'Max SL (pts)',
   takeProfitPoints: 'Target 1 (pts)',
   takeProfit2Points: 'Target 2 (pts)',
   takeProfit3Points: 'Target 3 (pts)',
   trailBufferPoints: 'Trail buffer (pts)',
+  trailPeakLockPct: 'Peak lock % (trail SL)',
 };
 
 export const TRAIL_AFTER_OPTIONS = [

@@ -1081,7 +1081,7 @@ export function AutoTradeConsole() {
                               ? 'The order uses a 1.5 ATR stop and a 2R target. The chart and backtest then trail the stop 2 ATR behind price.'
                               : strategyId === 'BREAKOUT_RETEST_FIB'
                                 ? 'Stop is 10 points from entry. TP1–TP3 are Fibonacci levels (38.2% / 61.8% / 100%) of the breakout swing — not the point fields below.'
-                                : 'All strategies: SL max 10 pts from entry — strategy stop below 10 is kept, above 10 is capped. Max SL (pts) cannot exceed 10. TP1–TP3: 0 = strategy default; above 0 = points from entry.'}
+                                : 'All strategies: wider structural SL is capped at Max SL (pts) from entry; tighter strategy stops are kept. Peak lock % matches backtest ladder / live trailing. TP1–TP3: 0 = strategy default; above 0 = points from entry.'}
               </p>
               <div className="broker-form-grid strategy-form-grid">
                 {strategyId !== 'LIQUIDITY_SWEEP' && strategyId !== 'SIDEWAYS_BREAKOUT_V2' && strategyId !== 'SIDEWAYS_BREAKOUT_V3' && strategyId !== 'SILVER_BULLET' && strategyId !== 'VOLATILITY_BREAKOUT' && strategyId !== 'BREAKOUT_RETEST_FIB' && (

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import {
   Activity, ArrowDownToLine, ArrowLeftRight, Bell, CandlestickChart, CreditCard, Crown, FlaskConical,
   CircleHelp, Command, Gauge, LayoutDashboard, LogOut, PanelLeftClose, PanelLeftOpen,
-  Search, Settings2, ShieldCheck, Sparkles, TrendingUp, WalletCards,
+  Radio, Search, Settings2, ShieldCheck, Sparkles, TrendingUp, WalletCards,
 } from 'lucide-react';
 import type { SessionUser } from '@/lib/session';
 import { AutoTradeConsole } from './auto-trade-console';
@@ -29,6 +29,7 @@ import { AdminDashboard } from './admin-dashboard';
 import { PlanUsageBanner } from './plan-usage-banner';
 import { MultiTradePage } from './multi-trade-page';
 import { SuitePageStrip } from './suite-page-strip';
+import { TelegramGroupSignalsPanel } from './telegram-group-signals-panel';
 
 type DashboardView =
   | 'overview'
@@ -44,7 +45,8 @@ type DashboardView =
   | 'ai-analysis'
   | 'settings'
   | 'billing'
-  | 'admin';
+  | 'admin'
+  | 'telegram-signals';
 type ApiStatus = 'checking' | 'online' | 'offline';
 
 const SIDEBAR_STORAGE_KEY = 'tradeai-sidebar-open';
@@ -71,6 +73,14 @@ const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: s
   settings: { crumb: 'Settings', eyebrow: 'SETTINGS', title: 'Workspace settings', subtitle: 'Profile, display, and local UI preferences.', footer: 'PREFERENCES', phase: 'SYSTEM' },
   billing: { crumb: 'Billing', eyebrow: 'SUBSCRIPTION', title: 'Plans & entitlements', subtitle: 'Choose Starter, Pro, or Nexus AI capacity tiers.', footer: 'BILLING', phase: 'COMMERCE' },
   admin: { crumb: 'Admin', eyebrow: 'ADMIN', title: 'Platform overview', subtitle: 'User, broker, and automation totals across the tenant.', footer: 'ADMIN CONSOLE', phase: 'OPS' },
+  'telegram-signals': {
+    crumb: 'TG signals',
+    eyebrow: 'GROUP READER',
+    title: 'Telegram group signals',
+    subtitle: 'Connect your Telegram account, pick groups, and read parsed trade signals (no auto-trade).',
+    footer: 'TELEGRAM INGEST',
+    phase: 'ALERTS',
+  },
 };
 
 export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view?: DashboardView }) {
@@ -172,6 +182,7 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
             <Sparkles size={17} /> AI auto trade
             {autoTradeLive && <span className="nav-run-dot" title="Auto trade running" />}
           </Link>
+          <Link className={`nav-item ${view === 'telegram-signals' ? 'active' : ''}`} href="/telegram-signals"><Radio size={17} /> TG group signals</Link>
           <Link className={`nav-item ${view === 'reports' ? 'active' : ''}`} href="/reports"><Activity size={17} /> Reports</Link>
           <Link className={`nav-item ${view === 'backtest' ? 'active' : ''}`} href="/backtest"><FlaskConical size={17} /> Backtest</Link>
           <span className="nav-section">SYSTEM</span>
@@ -291,6 +302,13 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
             <>
               <SuitePageStrip title="Smart execution" subtitle="Live MT5 auto-trade with SL, targets, and Telegram alerts." />
               <AutoTradeConsole />
+            </>
+          )}
+
+          {view === 'telegram-signals' && (
+            <>
+              <SuitePageStrip title="Intraday alerts" subtitle="Read signal groups with your Telegram user account — saved to the API." />
+              <TelegramGroupSignalsPanel />
             </>
           )}
 

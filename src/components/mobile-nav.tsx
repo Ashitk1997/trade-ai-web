@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   CreditCard,
   MoreHorizontal,
+  Radio,
   Sparkles,
   WalletCards,
   X,
@@ -32,6 +33,7 @@ const moreLinks = [
   { href: '/strategies', label: 'Strategies', icon: Gauge },
   { href: '/reports', label: 'Reports', icon: Activity },
   { href: '/backtest', label: 'Backtest', icon: FlaskConical },
+  { href: '/telegram-signals', label: 'TG signals', icon: Radio },
   { href: '/billing', label: 'Billing', icon: CreditCard },
 ] as const;
 

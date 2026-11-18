@@ -38,6 +38,8 @@ const SILENT_GET_PATHS = new Set([
   '/api/brokers/accounts/open-positions',
   '/api/strategies/chart-data',
   '/api/strategies/forward-test',
+  '/api/telegram-group-signals/status',
+  '/api/telegram-group-signals/signals',
 ]);
 
 type Listener = () => void;

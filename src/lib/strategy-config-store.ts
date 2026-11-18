@@ -130,6 +130,7 @@ export function paramsForStrategyFromStore(
 ): Record<string, string> {
   const stored = readStrategySetup();
   const base = Object.fromEntries(Object.entries(catalogDefaults).map(([k, v]) => [k, String(v)]));
+  if (base.trailPeakLockPct === undefined) base.trailPeakLockPct = '50';
   const saved = stored?.byStrategy?.[strategyId];
   if (!saved) return base;
   return { ...base, ...saved };
