@@ -50,6 +50,7 @@ type StrategyId =
   | 'VOLATILITY_BREAKOUT'
   | 'BREAKOUT_RETEST_FIB'
   | 'GOLD_SCALP'
+  | 'GOLD_SCALP_H1'
   | 'GOLD_SCALP_SWEEP'
   | 'RANGE_TRADING'
   | 'MTF_TREND_FOLLOWING'
@@ -248,6 +249,7 @@ function istTodayCalendar(): string {
 
 function defaultTimeframeForStrategy(id: StrategyId): string {
   if (id === 'GOLD_SCALP' || id === 'GOLD_SCALP_SWEEP') return '16388';
+  if (id === 'GOLD_SCALP_H1') return '16385';
   if (id === 'SMC_GOLD_PRO' || id === 'SMC_GOLD_CHALLENGE') return '15';
   if (id === 'MSM_SCALP') return '1';
   if (id === 'BREAKOUT_RETEST_FIB') return '15';
@@ -1025,6 +1027,9 @@ export function AutoTradeConsole() {
               {strategyId === 'GOLD_SCALP' && (
                 <p className="lab-strategy-desc">H4 entry chart: red close → buy at next H4 open; green close → sell. TP1 = 50% of the signal H4 (mid). SL = last H1 inside that H4 ± buffer; if risk is wider than Max SL (default 10 points), the stop is capped at 10 points from entry (same idea as EMA cross).</p>
               )}
+              {strategyId === 'GOLD_SCALP_H1' && (
+                <p className="lab-strategy-desc">H1 entry chart: red close → sell at next H1 open; green close → buy. TP1 = 50% of the signal H1 (mid). SL = last M15 inside that H1 ± buffer; if risk is wider than Max SL (default 10 points), the stop is capped at 10 points from entry.</p>
+              )}
               {strategyId === 'GOLD_SCALP_SWEEP' && (
                 <p className="lab-strategy-desc">
                   H4 entry chart (sweep + reclaim): buy when signal H4 sweeps the prior lookback low and closes back above it; sell on high sweep + close below. Entry at next H4 open. Same H1 SL (10 pt cap) and mid-ladder TPs as Gold Scalping. Tune sweepLookback and minSweepPoints on Strategies.
@@ -1067,6 +1072,8 @@ export function AutoTradeConsole() {
                   ? 'Gold price distance: stop 10 points max, TP1 15 points, TP2 20 points. Trailing: SL to TP1, then buffer trail after TP2.'
                   : strategyId === 'GOLD_SCALP' || strategyId === 'GOLD_SCALP_SWEEP'
                     ? 'SL = H1 structural stop; wider than 10 pts is capped at 10, tighter stop is kept. TP1–TP3 = 0 uses mid-ladder TPs from the signal H4.'
+                  : strategyId === 'GOLD_SCALP_H1'
+                    ? 'SL = M15 structural stop inside signal H1; wider than 10 pts is capped at 10. TP1–TP3 = 0 uses mid-ladder TPs from the signal H1.'
                   : strategyId === 'EMA_200_CROSS'
                     ? 'Stop is up to 10 points (tighter if strategy is closer). TP1–TP3 (entry → EMA 200) stay in the session DB only. Price at TP1 → SL to TP1; TP2 → SL to TP2; TP3 → SL to TP3; past TP3 the trail buffer trails SL.'
                     : strategyId === 'LIQUIDITY_SWEEP'

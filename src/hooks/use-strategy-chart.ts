@@ -30,6 +30,7 @@ export type StrategyId =
   | 'VOLATILITY_BREAKOUT'
   | 'BREAKOUT_RETEST_FIB'
   | 'GOLD_SCALP'
+  | 'GOLD_SCALP_H1'
   | 'GOLD_SCALP_SWEEP'
   | 'RANGE_TRADING'
   | 'MTF_TREND_FOLLOWING'
@@ -141,7 +142,11 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
       }
     }
     const payloadTf =
-      strategyId === 'GOLD_SCALP' || strategyId === 'GOLD_SCALP_SWEEP' ? 16388 : Number(timeframe);
+      strategyId === 'GOLD_SCALP' || strategyId === 'GOLD_SCALP_SWEEP'
+        ? 16388
+        : strategyId === 'GOLD_SCALP_H1'
+          ? 16385
+          : Number(timeframe);
     return {
       ...(activeAccountId ? { accountId: activeAccountId } : {}),
       strategyId,
@@ -292,11 +297,14 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
       setChartViewLocked(false);
       setStrategyId(id);
       if (id === 'GOLD_SCALP' || id === 'GOLD_SCALP_SWEEP') setTimeframe('16388');
+      else if (id === 'GOLD_SCALP_H1') setTimeframe('16385');
       else if (id === 'BREAKOUT_RETEST_FIB') setTimeframe('15');
       writeStrategySetup({
         strategyId: id,
         ...(id === 'GOLD_SCALP' || id === 'GOLD_SCALP_SWEEP'
           ? { timeframe: '16388' }
+          : id === 'GOLD_SCALP_H1'
+            ? { timeframe: '16385' }
           : id === 'BREAKOUT_RETEST_FIB'
             ? { timeframe: '15' }
             : {}),
