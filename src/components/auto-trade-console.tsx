@@ -51,6 +51,7 @@ type StrategyId =
   | 'BREAKOUT_RETEST_FIB'
   | 'GOLD_SCALP'
   | 'GOLD_SCALP_H1'
+  | 'GOLD_SCALP_M5'
   | 'GOLD_SCALP_SWEEP'
   | 'RANGE_TRADING'
   | 'MTF_TREND_FOLLOWING'
@@ -255,6 +256,7 @@ function istTodayCalendar(): string {
 function defaultTimeframeForStrategy(id: StrategyId): string {
   if (id === 'GOLD_SCALP' || id === 'GOLD_SCALP_SWEEP') return '16388';
   if (id === 'GOLD_SCALP_H1') return '16385';
+  if (id === 'GOLD_SCALP_M5') return '5';
   if (id === 'SMC_GOLD_PRO' || id === 'SMC_GOLD_CHALLENGE') return '15';
   if (id === 'MSM_SCALP') return '1';
   if (id === 'BREAKOUT_RETEST_FIB') return '15';
@@ -981,7 +983,11 @@ export function AutoTradeConsole() {
               <div className="broker-form-grid strategy-form-grid">
                 <label>
                   Strategy
-                  <select value={strategyId} onChange={(e) => setStrategyId(e.target.value as StrategyId)}>
+                  <select value={strategyId} onChange={(e) => {
+                    const nextId = e.target.value as StrategyId;
+                    setStrategyId(nextId);
+                    if (nextId === 'GOLD_SCALP_M5') setTimeframe('5');
+                  }}>
                     {catalog.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                   </select>
                   <span className={`auto-trade-form-lane auto-trade-form-lane-${selectedLaneStatus}`}>
@@ -1045,6 +1051,9 @@ export function AutoTradeConsole() {
               {strategyId === 'GOLD_SCALP_H1' && (
                 <p className="lab-strategy-desc">H1 entry chart: red close → sell at next H1 open; green close → buy. TP1 = 50% of the signal H1 (mid). SL = last M15 inside that H1 ± buffer; if risk is wider than Max SL (default 10 points), the stop is capped at 10 points from entry.</p>
               )}
+              {strategyId === 'GOLD_SCALP_M5' && (
+                <p className="lab-strategy-desc">M5 entry chart: red close → sell at next M5 open; green close → buy. Live can enter during the forming candle. TP1 = signal M5 midpoint; SL = last M1 wick inside that M5 ± buffer, capped at 10 points by default.</p>
+              )}
               {strategyId === 'GOLD_SCALP_SWEEP' && (
                 <p className="lab-strategy-desc">
                   H4 entry chart (sweep + reclaim): buy when signal H4 sweeps the prior lookback low and closes back above it; sell on high sweep + close below. Entry at next H4 open. Same H1 SL (10 pt cap) and mid-ladder TPs as Gold Scalping. Tune sweepLookback and minSweepPoints on Strategies.
@@ -1089,6 +1098,8 @@ export function AutoTradeConsole() {
                     ? 'SL = H1 structural stop; wider than 10 pts is capped at 10, tighter stop is kept. TP1–TP3 = 0 uses mid-ladder TPs from the signal H4.'
                   : strategyId === 'GOLD_SCALP_H1'
                     ? 'SL = M15 structural stop inside signal H1; wider than 10 pts is capped at 10. TP1–TP3 = 0 uses mid-ladder TPs from the signal H1.'
+                  : strategyId === 'GOLD_SCALP_M5'
+                    ? 'SL = M1 structural stop inside signal M5; wider than 10 pts is capped at 10. TP1–TP3 = 0 uses mid-ladder TPs from the signal M5.'
                   : strategyId === 'EMA_200_CROSS'
                     ? 'Stop is up to 10 points (tighter if strategy is closer). TP1–TP3 (entry → EMA 200) stay in the session DB only. Price at TP1 → SL to TP1; TP2 → SL to TP2; TP3 → SL to TP3; past TP3 the trail buffer trails SL.'
                     : strategyId === 'LIQUIDITY_SWEEP'
