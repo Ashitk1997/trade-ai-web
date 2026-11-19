@@ -306,7 +306,7 @@ export function AutoTradeConsole() {
   const [trailBufferPoints, setTrailBufferPoints] = useState('2');
   const [enableTargetTrailing, setEnableTargetTrailing] = useState(true);
   const [trailPeakLockPct, setTrailPeakLockPct] = useState('70');
-  const [trailMinProfitLockPoints, setTrailMinProfitLockPoints] = useState('1');
+  const [trailMinProfitLockPoints, setTrailMinProfitLockPoints] = useState('0');
   const [enablePyramidLayers, setEnablePyramidLayers] = useState(false);
   const [pyramidStepPoints, setPyramidStepPoints] = useState('3');
   const [takeProfitMoney, setTakeProfitMoney] = useState('0');
@@ -1122,7 +1122,7 @@ export function AutoTradeConsole() {
                     checked={enableTargetTrailing}
                     onChange={(e) => setEnableTargetTrailing(e.target.checked)}
                   />
-                  <span>Backtest exits — wick high % trail; min pts book on retrace</span>
+                  <span>Backtest exits — SL trails wick high by lock % only</span>
                 </label>
                 <label>
                   Wick high — lock % of peak move
@@ -1137,13 +1137,13 @@ export function AutoTradeConsole() {
                   />
                 </label>
                 <label>
-                  Min profit lock (pts)
+                  Min book (pts, 0 = off)
                   <input
                     value={trailMinProfitLockPoints}
                     onChange={(e) => setTrailMinProfitLockPoints(e.target.value)}
                     inputMode="decimal"
                     disabled={!enableTargetTrailing}
-                    title="After peak +2 pts internal gate: on retrace, SL books at least this many pts (e.g. 1)."
+                    title="0 = wick % only. 1+ = % trail AND at least this many pts booked once wick high reaches that (tighter SL wins)."
                   />
                 </label>
                 <label className="lab-toggle">
