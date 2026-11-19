@@ -95,7 +95,12 @@ type AutoTradeSession = {
   trailBufferPoints?: number;
   enableTargetTrailing?: boolean;
   trailPeakLockPct?: number;
+  trailStepTriggerPoints?: number;
+  trailStepSlPoints?: number;
+  trailMinProfitLockPoints?: number;
+  trailMinProfitLockPeakPoints?: number;
   enablePyramidLayers?: boolean;
+  pyramidStepPoints?: number;
   pyramidSetup?: { layerCount?: number; side?: string; lastLayerEntryPrice?: number };
   takeProfitMoney?: number;
   dailyProfitPointsTarget?: number;
@@ -300,8 +305,10 @@ export function AutoTradeConsole() {
   const [takeProfit3Points, setTakeProfit3Points] = useState('0');
   const [trailBufferPoints, setTrailBufferPoints] = useState('2');
   const [enableTargetTrailing, setEnableTargetTrailing] = useState(true);
-  const [trailPeakLockPct, setTrailPeakLockPct] = useState('50');
+  const [trailPeakLockPct, setTrailPeakLockPct] = useState('70');
+  const [trailMinProfitLockPoints, setTrailMinProfitLockPoints] = useState('1');
   const [enablePyramidLayers, setEnablePyramidLayers] = useState(false);
+  const [pyramidStepPoints, setPyramidStepPoints] = useState('3');
   const [takeProfitMoney, setTakeProfitMoney] = useState('0');
   const [dailyProfitPointsTarget, setDailyProfitPointsTarget] = useState('10');
   const [enableProfitProtect, setEnableProfitProtect] = useState(false);
@@ -369,7 +376,11 @@ export function AutoTradeConsole() {
     setTrailBufferPoints(String(risk.trailBufferPoints));
     setEnableTargetTrailing(row.enableTargetTrailing ?? true);
     if (row.trailPeakLockPct !== undefined) setTrailPeakLockPct(String(row.trailPeakLockPct));
+    if (row.trailMinProfitLockPoints !== undefined) {
+      setTrailMinProfitLockPoints(String(row.trailMinProfitLockPoints));
+    }
     if (row.enablePyramidLayers !== undefined) setEnablePyramidLayers(row.enablePyramidLayers);
+    if (row.pyramidStepPoints !== undefined) setPyramidStepPoints(String(row.pyramidStepPoints));
     if (row.takeProfitMoney !== undefined) setTakeProfitMoney(String(row.takeProfitMoney));
     if (row.dailyProfitPointsTarget !== undefined) setDailyProfitPointsTarget(String(row.dailyProfitPointsTarget));
     if (row.enableProfitProtect !== undefined) setEnableProfitProtect(row.enableProfitProtect);
@@ -649,8 +660,12 @@ export function AutoTradeConsole() {
           takeProfit3Points: Number(takeProfit3Points),
           trailBufferPoints: Number(trailBufferPoints),
           enableTargetTrailing,
-          trailPeakLockPct: Number(trailPeakLockPct),
+          trailPeakLockPct: Number(trailPeakLockPct) || 70,
+          trailStepTriggerPoints: 0,
+          trailStepSlPoints: 0,
+          trailMinProfitLockPoints: Number(trailMinProfitLockPoints),
           enablePyramidLayers,
+          pyramidStepPoints: Number(pyramidStepPoints) || 3,
           takeProfitMoney: enableTargetTrailing ? 0 : Number(takeProfitMoney),
           dailyProfitPointsTarget: Number(dailyProfitPointsTarget),
           enableProfitProtect,
@@ -1107,10 +1122,10 @@ export function AutoTradeConsole() {
                     checked={enableTargetTrailing}
                     onChange={(e) => setEnableTargetTrailing(e.target.checked)}
                   />
-                  <span>Backtest exits — broker SL trails at peak profit lock % (TP1→TP3 ladder)</span>
+                  <span>Backtest exits — wick high % trail; min pts book on retrace</span>
                 </label>
                 <label>
-                  Peak lock % (trail SL)
+                  Wick high — lock % of peak move
                   <input
                     value={trailPeakLockPct}
                     onChange={(e) => setTrailPeakLockPct(e.target.value)}
@@ -1118,14 +1133,34 @@ export function AutoTradeConsole() {
                     min={1}
                     max={99}
                     disabled={!enableTargetTrailing}
-                    title="Locks this % of max open profit in the trailed stop (70 = tighter trail, 30 = looser)"
+                    title="Tracks session wick high; SL locks this % of entry→peak profit (e.g. 70)."
+                  />
+                </label>
+                <label>
+                  Min profit lock (pts)
+                  <input
+                    value={trailMinProfitLockPoints}
+                    onChange={(e) => setTrailMinProfitLockPoints(e.target.value)}
+                    inputMode="decimal"
+                    disabled={!enableTargetTrailing}
+                    title="After peak +2 pts internal gate: on retrace, SL books at least this many pts (e.g. 1)."
                   />
                 </label>
                 <label className="lab-toggle">
                   <input type="checkbox" checked={enablePyramidLayers} onChange={(e) => setEnablePyramidLayers(e.target.checked)} />
                   <span>
-                    Layered entries (pyramid): L1 strategy SL · +3 pts → L2–L4 (0.03 / 0.02 / 0.02 / 0.01 lots, 3 pt SL) · shared TP1–3
+                    Pyramid layers L1–L4 (0.03 / 0.02 / 0.02 / 0.01 lots) · L1 strategy SL · L2–L4 tight 3 pt SL · shared TP1–3
                   </span>
+                </label>
+                <label>
+                  Pyramid — add next layer after (pts)
+                  <input
+                    value={pyramidStepPoints}
+                    onChange={(e) => setPyramidStepPoints(e.target.value)}
+                    inputMode="decimal"
+                    disabled={!enablePyramidLayers}
+                    title="Each new layer when price moves this many pts in favor from the last layer entry (e.g. 3)."
+                  />
                 </label>
                 <p className="lab-strategy-desc">
                   With <strong>Backtest exits</strong> on, partial profit protect is off — only the trailed stop closes the trade (same as backtest ALL).
