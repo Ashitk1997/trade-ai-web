@@ -101,6 +101,7 @@ type AutoTradeSession = {
   trailMinProfitLockPoints?: number;
   trailMinProfitLockPeakPoints?: number;
   enablePyramidLayers?: boolean;
+  pyramidMaxLayers?: number;
   pyramidStepPoints?: number;
   pyramidSetup?: { layerCount?: number; side?: string; lastLayerEntryPrice?: number };
   takeProfitMoney?: number;
@@ -310,6 +311,7 @@ export function AutoTradeConsole() {
   const [trailPeakLockPct, setTrailPeakLockPct] = useState('70');
   const [trailMinProfitLockPoints, setTrailMinProfitLockPoints] = useState('0');
   const [enablePyramidLayers, setEnablePyramidLayers] = useState(false);
+  const [pyramidMaxLayers, setPyramidMaxLayers] = useState('10');
   const [pyramidStepPoints, setPyramidStepPoints] = useState('3');
   const [takeProfitMoney, setTakeProfitMoney] = useState('0');
   const [dailyProfitPointsTarget, setDailyProfitPointsTarget] = useState('10');
@@ -381,8 +383,9 @@ export function AutoTradeConsole() {
     if (row.trailMinProfitLockPoints !== undefined) {
       setTrailMinProfitLockPoints(String(row.trailMinProfitLockPoints));
     }
-    if (row.enablePyramidLayers !== undefined) setEnablePyramidLayers(row.enablePyramidLayers);
-    if (row.pyramidStepPoints !== undefined) setPyramidStepPoints(String(row.pyramidStepPoints));
+    setEnablePyramidLayers(row.enablePyramidLayers ?? false);
+    setPyramidMaxLayers(String(row.pyramidMaxLayers ?? 10));
+    setPyramidStepPoints(String(row.pyramidStepPoints ?? 3));
     if (row.takeProfitMoney !== undefined) setTakeProfitMoney(String(row.takeProfitMoney));
     if (row.dailyProfitPointsTarget !== undefined) setDailyProfitPointsTarget(String(row.dailyProfitPointsTarget));
     if (row.enableProfitProtect !== undefined) setEnableProfitProtect(row.enableProfitProtect);
@@ -667,6 +670,7 @@ export function AutoTradeConsole() {
           trailStepSlPoints: 0,
           trailMinProfitLockPoints: Number(trailMinProfitLockPoints),
           enablePyramidLayers,
+          pyramidMaxLayers: Math.max(1, Math.min(10, Math.floor(Number(pyramidMaxLayers) || 10))),
           pyramidStepPoints: Number(pyramidStepPoints) || 3,
           takeProfitMoney: enableTargetTrailing ? 0 : Number(takeProfitMoney),
           dailyProfitPointsTarget: Number(dailyProfitPointsTarget),
@@ -1160,8 +1164,20 @@ export function AutoTradeConsole() {
                 <label className="lab-toggle">
                   <input type="checkbox" checked={enablePyramidLayers} onChange={(e) => setEnablePyramidLayers(e.target.checked)} />
                   <span>
-                    Pyramid L1–L10 · L1 uses Volume above; each add-on decreases by broker lot step to its minimum · L1 strategy SL · L2–L10 tight 3 pt SL · shared TP1–3
+                    Pyramid L1–L{pyramidMaxLayers} · L1 uses Volume above; each add-on decreases by broker lot step to its minimum · L1 strategy SL · add-ons use tight 3 pt SL · shared TP1–3
                   </span>
+                </label>
+                <label>
+                  Maximum pyramid layers (including first entry)
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    step={1}
+                    value={pyramidMaxLayers}
+                    onChange={(e) => setPyramidMaxLayers(e.target.value)}
+                    disabled={!enablePyramidLayers}
+                  />
                 </label>
                 <label>
                   Pyramid — add next layer after (pts)
