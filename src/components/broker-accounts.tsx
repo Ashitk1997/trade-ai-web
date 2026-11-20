@@ -40,6 +40,10 @@ type EditDraft = {
 };
 
 type ApiResult<T> = T & { message?: string | string[] };
+type AccountPosition = { ticket: number; profit?: number };
+type AccountPendingOrder = { ticket: number; symbol: string };
+type BulkCloseResult = { outcomes?: Array<{ ok: boolean }> };
+type PendingCancelResult = { requested: number; canceled: number; outcomes: Array<{ ok: boolean; message?: string }> };
 
 async function readJson<T>(response: Response): Promise<ApiResult<T>> {
   return response.json() as Promise<ApiResult<T>>;
@@ -56,6 +60,7 @@ export function BrokerAccounts() {
   const [busyAccount, setBusyAccount] = useState<string | null>(null);
   const [formError, setFormError] = useState('');
   const [listError, setListError] = useState('');
+  const [accountActionNotice, setAccountActionNotice] = useState('');
   const [connectionMode, setConnectionMode] = useState<'CLUSTER' | 'HOST'>('CLUSTER');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
@@ -255,6 +260,81 @@ export function BrokerAccounts() {
     }
   }
 
+  async function runAccountTradeAction(
+    account: BrokerAccount,
+    action: 'close-all' | 'close-profitable' | 'close-losing' | 'delete-pending',
+  ) {
+    if (account.platform !== 'MT5' || account.connectionStatus !== 'CONNECTED') {
+      setListError('Connect this MT5 account before managing its trades.');
+      return;
+    }
+    setBusyAccount(account.id);
+    setListError('');
+    setAccountActionNotice('');
+    try {
+      if (action === 'delete-pending') {
+        const previewResponse = await fetch(`/api/brokers/accounts/${account.id}/pending-orders`, { cache: 'no-store' });
+        const preview = await readJson<{ orders?: AccountPendingOrder[] }>(previewResponse);
+        if (!previewResponse.ok) {
+          setListError(errorMessage(preview.message, 'Could not load this account’s pending orders.'));
+          return;
+        }
+        const orders = preview.orders ?? [];
+        if (orders.length === 0) {
+          setAccountActionNotice(`${brokerAccountLabel(account)}: no pending orders.`);
+          return;
+        }
+        if (!window.confirm(`Delete ${orders.length} pending order(s) on ${brokerAccountLabel(account)}?`)) return;
+        const response = await fetch(`/api/brokers/accounts/${account.id}/pending-orders`, { method: 'DELETE' });
+        const result = await readJson<PendingCancelResult>(response);
+        if (!response.ok) {
+          setListError(errorMessage(result.message, 'Could not delete pending orders.'));
+          return;
+        }
+        const failed = result.requested - result.canceled;
+        setAccountActionNotice(`${brokerAccountLabel(account)}: deleted ${result.canceled}/${result.requested} pending order(s)${failed ? `; ${failed} failed` : ''}.`);
+        return;
+      }
+
+      const positionsResponse = await fetch(`/api/brokers/accounts/${account.id}/positions`, { cache: 'no-store' });
+      const positionPayload = await readJson<{ positions?: AccountPosition[] }>(positionsResponse);
+      if (!positionsResponse.ok) {
+        setListError(errorMessage(positionPayload.message, 'Could not load this account’s positions.'));
+        return;
+      }
+      const allPositions = positionPayload.positions ?? [];
+      const positions = action === 'close-profitable'
+        ? allPositions.filter((row) => (row.profit ?? 0) > 0)
+        : action === 'close-losing'
+          ? allPositions.filter((row) => (row.profit ?? 0) < 0)
+          : allPositions;
+      if (positions.length === 0) {
+        setAccountActionNotice(`${brokerAccountLabel(account)}: no matching open positions.`);
+        return;
+      }
+      const label = action === 'close-profitable' ? 'profitable' : action === 'close-losing' ? 'losing' : 'open';
+      if (!window.confirm(`Close ${positions.length} ${label} position(s) on ${brokerAccountLabel(account)} at market?`)) return;
+
+      const response = await fetch('/api/brokers/accounts/close-positions/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountIds: [account.id], tickets: positions.map((row) => row.ticket), slippage: 30 }),
+      });
+      const result = await readJson<BulkCloseResult>(response);
+      if (!response.ok) {
+        setListError(errorMessage(result.message, 'Could not close the selected positions.'));
+        return;
+      }
+      const outcomes = result.outcomes ?? [];
+      const closed = outcomes.filter((row) => row.ok).length;
+      setAccountActionNotice(`${brokerAccountLabel(account)}: closed ${closed}/${positions.length} ${label} position(s).`);
+    } catch {
+      setListError('The broker API did not confirm the requested account action. Refresh positions before retrying.');
+    } finally {
+      setBusyAccount(null);
+    }
+  }
+
   async function updateAccount(event: FormEvent<HTMLFormElement>, accountId: string) {
     event.preventDefault();
     if (!editDraft) return;
@@ -357,6 +437,7 @@ export function BrokerAccounts() {
       <section className="section-panel broker-list-panel">
         <div className="panel-heading"><div><span className="eyebrow">SAVED TERMINALS</span><h2>Broker accounts <span className="count-badge">{accounts.length}</span></h2></div><button className="refresh-button" onClick={() => void loadAccounts()} disabled={loading} aria-label="Refresh accounts" title="Refresh accounts"><RefreshCw size={15} /></button></div>
         {listError && <p className="broker-alert" role="alert"><CircleAlert size={15} />{listError}</p>}
+        {accountActionNotice && <p className="broker-alert broker-action-notice" role="status">{accountActionNotice}</p>}
         {loading ? <div className="broker-empty"><LoaderCircle size={18} className="spin" /><span>Loading accounts...</span></div> : accounts.length === 0 ? <div className="broker-empty"><span className="broker-empty-icon"><Activity size={18} /></span><strong>No broker accounts added</strong><p>Add an MT4 or MT5 account to manage its terminal connection.</p></div> : (
           <div className="broker-account-list">
             {accounts.map((account) => (
@@ -391,6 +472,14 @@ export function BrokerAccounts() {
                       <Trash2 size={14} />
                     </button>
                   </div>
+                </div>
+                <div className="broker-account-trade-actions" aria-label={`Trade actions for ${brokerAccountLabel(account)}`}>
+                  <button type="button" className="row-connect destructive-trade-action" onClick={() => void runAccountTradeAction(account, 'close-all')} disabled={busyAccount === account.id || account.platform !== 'MT5' || account.connectionStatus !== 'CONNECTED'}>
+                    {busyAccount === account.id ? <LoaderCircle size={13} className="spin" /> : null}Close All Positions
+                  </button>
+                  <button type="button" className="row-connect" onClick={() => void runAccountTradeAction(account, 'close-profitable')} disabled={busyAccount === account.id || account.platform !== 'MT5' || account.connectionStatus !== 'CONNECTED'}>Close Profitable Positions</button>
+                  <button type="button" className="row-connect" onClick={() => void runAccountTradeAction(account, 'close-losing')} disabled={busyAccount === account.id || account.platform !== 'MT5' || account.connectionStatus !== 'CONNECTED'}>Close Losing Positions</button>
+                  <button type="button" className="row-connect destructive-trade-action" onClick={() => void runAccountTradeAction(account, 'delete-pending')} disabled={busyAccount === account.id || account.platform !== 'MT5' || account.connectionStatus !== 'CONNECTED'}>Delete Pending Orders</button>
                 </div>
                 {account.lastConnectionError && editingId !== account.id && <p className="account-error">{account.lastConnectionError}</p>}
                 {editingId === account.id && editDraft && (

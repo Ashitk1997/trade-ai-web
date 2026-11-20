@@ -1309,6 +1309,11 @@ a { color: inherit; text-decoration: none; }
 .broker-account-details { grid-area: details; }
 .connection-badge { grid-area: status; }
 .broker-row-actions { grid-area: actions; }
+.broker-account-trade-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 12px 49px; }
+.broker-account-trade-actions .row-connect { min-height: 32px; }
+.destructive-trade-action { color: #e2a295; border-color: #5a3d3d; background: #2a1c1c; }
+.destructive-trade-action:hover { color: #f0b8ae; border-color: #7a4f4f; }
+.broker-action-notice { color: var(--mint); }
 .broker-edit-form { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--line-soft); border-radius: 10px; background: rgba(0, 0, 0, 0.18); }
 .broker-edit-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; color: #c5cfc8; font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 .broker-edit-grid { margin-top: 0; }

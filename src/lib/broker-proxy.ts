@@ -33,14 +33,14 @@ export async function proxyBrokerRequest(
       body,
       cache: 'no-store',
       signal: AbortSignal.timeout(
-        method === 'POST' && path.endsWith('/connect')
+        (method === 'POST' && path.endsWith('/connect'))
           ? 35_000
-          : method === 'POST' &&
-              (path.endsWith('/orders') ||
+          : ((method === 'DELETE' && path.endsWith('/pending-orders')) ||
+              (method === 'POST' && (path.endsWith('/orders') ||
                 path.endsWith('/orders/bulk') ||
                 path.endsWith('/close-position') ||
                 path.endsWith('/close-positions/bulk') ||
-                path.endsWith('/modify-order'))
+                path.endsWith('/modify-order'))))
             ? 90_000
             : 8_000,
       ),
