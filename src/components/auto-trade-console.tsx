@@ -1011,7 +1011,7 @@ export function AutoTradeConsole() {
                   </select>
                 </label>
                 <label>Symbol<input value={symbol} onChange={(e) => setSymbol(e.target.value)} required maxLength={32} /></label>
-                <label>Volume (lots)<input value={volume} onChange={(e) => setVolume(e.target.value)} inputMode="decimal" required /></label>
+                <label>Volume (lots; pyramid base)<input value={volume} onChange={(e) => setVolume(e.target.value)} inputMode="decimal" required /></label>
               </div>
               {strategyId === 'SMC_GOLD_CHALLENGE' && (
                 <>
@@ -1160,7 +1160,7 @@ export function AutoTradeConsole() {
                 <label className="lab-toggle">
                   <input type="checkbox" checked={enablePyramidLayers} onChange={(e) => setEnablePyramidLayers(e.target.checked)} />
                   <span>
-                    Pyramid layers L1–L4 (0.03 / 0.02 / 0.02 / 0.01 lots) · L1 strategy SL · L2–L4 tight 3 pt SL · shared TP1–3
+                    Pyramid L1–L10 · L1 uses Volume above; each add-on decreases by broker lot step to its minimum · L1 strategy SL · L2–L10 tight 3 pt SL · shared TP1–3
                   </span>
                 </label>
                 <label>
