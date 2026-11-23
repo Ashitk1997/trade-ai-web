@@ -38,6 +38,10 @@ type SignalRow = {
   status: string;
   ingestKind: string;
   rejectReason?: string;
+  tradeTicket?: number;
+  tradePending?: boolean;
+  tradeExecutions?: Array<{ accountId: string; tradeTicket: number; tradePending?: boolean }>;
+  tradeExecutionError?: string;
   rawMessage?: string;
   signal: {
     symbol: string;
@@ -109,7 +113,7 @@ export function TelegramGroupSignalsPanel() {
   }, []);
 
   const loadSignals = useCallback(async () => {
-    const { ok, payload } = await tgFetchJson('signals?limit=30');
+    const { ok, payload } = await tgFetchJson('signals?limit=80&today=true');
     if (!ok) throw new Error(tgApiMessage(payload, 'Could not load signals.'));
     setSignals(Array.isArray(payload) ? (payload as SignalRow[]) : []);
   }, []);
@@ -479,7 +483,9 @@ export function TelegramGroupSignalsPanel() {
                   onChange={(e) => void saveAutoTrade(e.target.checked)}
                   disabled={!!busy}
                 />
-                <span>Place orders on live signals</span>
+                  <span>
+                    Place orders on live signals (independent of main Auto-Trade engine — same MT5 account OK)
+                  </span>
               </label>
               <div className="tg-form-stack tg-auto-trade-form">
                 {mt5Accounts.length === 0 ? (
@@ -625,14 +631,16 @@ export function TelegramGroupSignalsPanel() {
           ) : null}
 
           <section className="section-panel tg-card tg-feed-col">
-            <h3 className="tg-card-title">Recent signals</h3>
+            <h3 className="tg-card-title">Today&apos;s signals (IST)</h3>
             <ul className="tg-signal-feed tg-signal-feed-scroll">
               {signals.map((row) => (
                 <li key={row.id} className="tg-signal-feed-row">
                   <SignalSummary row={row} />
                 </li>
               ))}
-              {signals.length === 0 ? <li className="zone-copy tg-signal-empty">No signals yet.</li> : null}
+              {signals.length === 0 ? (
+                <li className="zone-copy tg-signal-empty">No signals today yet (IST calendar day).</li>
+              ) : null}
             </ul>
           </section>
         </div>
@@ -644,6 +652,12 @@ export function TelegramGroupSignalsPanel() {
 function SignalSummary({ row }: { row: SignalRow }) {
   const tps = row.signal.targets?.map((t) => `TP${t.target} ${t.price}`).join(' · ') ?? '';
   const raw = row.rawMessage?.replace(/\s+/g, ' ').trim() ?? '';
+  const ticket =
+    row.tradeTicket
+    ?? row.tradeExecutions?.find((ex) => ex.tradeTicket > 0)?.tradeTicket;
+  const pending =
+    row.tradePending
+    ?? row.tradeExecutions?.some((ex) => ex.tradePending);
   return (
     <article className="tg-signal-item">
       <div className="tg-signal-head">
@@ -656,6 +670,15 @@ function SignalSummary({ row }: { row: SignalRow }) {
           >
             {row.status}
           </span>
+          {ticket ? (
+            <span className="auto-trade-badge" title="MT5 order from channel auto-trade">
+              {pending ? `Pending #${ticket}` : `MT5 #${ticket}`}
+            </span>
+          ) : row.status === 'NOTIFIED' && !row.tradeExecutionError ? (
+            <span className="auto-trade-badge auto-trade-badge-muted" title="Parsed only; no broker ticket stored">
+              No MT5 ticket
+            </span>
+          ) : null}
           <span className="tg-signal-kind">{row.ingestKind}</span>
         </div>
       </div>
@@ -664,6 +687,7 @@ function SignalSummary({ row }: { row: SignalRow }) {
         {tps ? <> · {tps}</> : null}
         {row.signal.source?.groupName ? <> · {row.signal.source.groupName}</> : null}
       </p>
+      {row.tradeExecutionError ? <p className="tg-signal-reason">{row.tradeExecutionError}</p> : null}
       {row.rejectReason ? <p className="tg-signal-reason">{row.rejectReason}</p> : null}
       {(row.status === 'REJECTED' || row.status === 'CANCELLED') && raw ? (
         <p className="tg-signal-raw">

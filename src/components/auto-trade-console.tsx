@@ -146,6 +146,20 @@ type AutoTradeSession = {
     blockReason?: string;
   };
   challengeTier?: ChallengeCapitalTier;
+  enableCapitalGrowthMode?: boolean;
+  capitalGrowthMinProfitUsd?: number;
+  capitalGrowthMaxOpen?: number;
+  capitalGrowthBaseLot?: number;
+  capitalGrowthEquityLotTiers?: boolean;
+  capitalGrowthContinuousEntry?: boolean;
+  capitalGrowthAutoFlip?: boolean;
+  capitalGrowthPlan?: {
+    minProfitUsd: number;
+    maxOpen: number;
+    baseLot: number;
+    lotSize: number;
+    equityUsd?: number;
+  };
 };
 
 function flagsFromRunMode(mode: EngineRunMode) {
@@ -314,6 +328,13 @@ export function AutoTradeConsole() {
   const [pyramidMaxLayers, setPyramidMaxLayers] = useState('10');
   const [pyramidStepPoints, setPyramidStepPoints] = useState('3');
   const [takeProfitMoney, setTakeProfitMoney] = useState('0');
+  const [enableCapitalGrowthMode, setEnableCapitalGrowthMode] = useState(false);
+  const [capitalGrowthMinProfitUsd, setCapitalGrowthMinProfitUsd] = useState('1');
+  const [capitalGrowthMaxOpen, setCapitalGrowthMaxOpen] = useState('5');
+  const [capitalGrowthBaseLot, setCapitalGrowthBaseLot] = useState('0.01');
+  const [capitalGrowthEquityLotTiers, setCapitalGrowthEquityLotTiers] = useState(false);
+  const [capitalGrowthContinuousEntry, setCapitalGrowthContinuousEntry] = useState(true);
+  const [capitalGrowthAutoFlip, setCapitalGrowthAutoFlip] = useState(true);
   const [dailyProfitPointsTarget, setDailyProfitPointsTarget] = useState('10');
   const [enableProfitProtect, setEnableProfitProtect] = useState(false);
   const [profitProtectMinPoints, setProfitProtectMinPoints] = useState('10');
@@ -387,6 +408,13 @@ export function AutoTradeConsole() {
     setPyramidMaxLayers(String(row.pyramidMaxLayers ?? 10));
     setPyramidStepPoints(String(row.pyramidStepPoints ?? 3));
     if (row.takeProfitMoney !== undefined) setTakeProfitMoney(String(row.takeProfitMoney));
+    if (row.enableCapitalGrowthMode !== undefined) setEnableCapitalGrowthMode(row.enableCapitalGrowthMode);
+    if (row.capitalGrowthMinProfitUsd !== undefined) setCapitalGrowthMinProfitUsd(String(row.capitalGrowthMinProfitUsd));
+    if (row.capitalGrowthMaxOpen !== undefined) setCapitalGrowthMaxOpen(String(row.capitalGrowthMaxOpen));
+    if (row.capitalGrowthBaseLot !== undefined) setCapitalGrowthBaseLot(String(row.capitalGrowthBaseLot));
+    if (row.capitalGrowthEquityLotTiers !== undefined) setCapitalGrowthEquityLotTiers(row.capitalGrowthEquityLotTiers);
+    if (row.capitalGrowthContinuousEntry !== undefined) setCapitalGrowthContinuousEntry(row.capitalGrowthContinuousEntry);
+    if (row.capitalGrowthAutoFlip !== undefined) setCapitalGrowthAutoFlip(row.capitalGrowthAutoFlip);
     if (row.dailyProfitPointsTarget !== undefined) setDailyProfitPointsTarget(String(row.dailyProfitPointsTarget));
     if (row.enableProfitProtect !== undefined) setEnableProfitProtect(row.enableProfitProtect);
     if (row.profitProtectMinPoints !== undefined) setProfitProtectMinPoints(String(row.profitProtectMinPoints));
@@ -495,7 +523,11 @@ export function AutoTradeConsole() {
     return () => clearInterval(timer);
   }, [activeAccountId, loadSession, engineActive]);
 
-  type DeployOpts = { preserveRuntime?: boolean; activateTelegramOnly?: boolean };
+  type DeployOpts = {
+    preserveRuntime?: boolean;
+    activateTelegramOnly?: boolean;
+    growthModeOverride?: boolean;
+  };
 
   async function preserveRuntimePatch(
     extra: Record<string, unknown>,
@@ -648,6 +680,7 @@ export function AutoTradeConsole() {
         takeProfit3Points: Number(takeProfit3Points),
         trailBufferPoints: Number(trailBufferPoints),
       };
+      const growthOn = opts?.growthModeOverride ?? enableCapitalGrowthMode;
       const response = await fetch('/api/auto-trade', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -664,15 +697,24 @@ export function AutoTradeConsole() {
           takeProfit2Points: Number(takeProfit2Points),
           takeProfit3Points: Number(takeProfit3Points),
           trailBufferPoints: Number(trailBufferPoints),
-          enableTargetTrailing,
+          enableTargetTrailing: growthOn ? false : enableTargetTrailing,
           trailPeakLockPct: Number(trailPeakLockPct) || 70,
           trailStepTriggerPoints: 0,
           trailStepSlPoints: 0,
           trailMinProfitLockPoints: Number(trailMinProfitLockPoints),
-          enablePyramidLayers,
+          enablePyramidLayers: growthOn ? false : enablePyramidLayers,
           pyramidMaxLayers: Math.max(1, Math.min(10, Math.floor(Number(pyramidMaxLayers) || 10))),
           pyramidStepPoints: Number(pyramidStepPoints) || 3,
-          takeProfitMoney: enableTargetTrailing ? 0 : Number(takeProfitMoney),
+          takeProfitMoney: growthOn
+            ? Number(capitalGrowthMinProfitUsd) || Number(takeProfitMoney) || 1
+            : enableTargetTrailing ? 0 : Number(takeProfitMoney),
+          enableCapitalGrowthMode: growthOn,
+          capitalGrowthMinProfitUsd: Number(capitalGrowthMinProfitUsd) || 1,
+          capitalGrowthMaxOpen: Math.max(1, Math.min(20, Math.floor(Number(capitalGrowthMaxOpen) || 5))),
+          capitalGrowthBaseLot: Number(capitalGrowthBaseLot) || 0.01,
+          capitalGrowthEquityLotTiers,
+          capitalGrowthContinuousEntry,
+          capitalGrowthAutoFlip,
           dailyProfitPointsTarget: Number(dailyProfitPointsTarget),
           enableProfitProtect,
           profitProtectMinPoints: Number(profitProtectMinPoints),
@@ -991,6 +1033,12 @@ export function AutoTradeConsole() {
                     const nextId = e.target.value as StrategyId;
                     setStrategyId(nextId);
                     if (nextId === 'GOLD_SCALP_M5') setTimeframe('5');
+                    if (nextId === 'XAUUSD_MRPC_SCALP') {
+                      setEnableCapitalGrowthMode(true);
+                      setEnableTargetTrailing(false);
+                      setCapitalGrowthMinProfitUsd('1');
+                      setTakeProfitMoney('1');
+                    }
                   }}>
                     {catalog.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                   </select>
@@ -1015,7 +1063,138 @@ export function AutoTradeConsole() {
                   </select>
                 </label>
                 <label>Symbol<input value={symbol} onChange={(e) => setSymbol(e.target.value)} required maxLength={32} /></label>
-                <label>Volume (lots; pyramid base)<input value={volume} onChange={(e) => setVolume(e.target.value)} inputMode="decimal" required /></label>
+                <label>
+                  Volume (lots; pyramid base)
+                  <input
+                    value={volume}
+                    onChange={(e) => setVolume(e.target.value)}
+                    inputMode="decimal"
+                    required
+                    disabled={enableCapitalGrowthMode}
+                    title={enableCapitalGrowthMode ? 'Growth mode sets lot each cycle from account equity.' : undefined}
+                  />
+                </label>
+              </div>
+              <div className="lab-section">
+                <h3 className="lab-section-title">Capital growth mode</h3>
+                <p className="lab-strategy-desc">
+                  Parallel entries (max open), min <strong>$</strong> profit per trade. Order lot = <strong>base lot</strong> (default 0.01).
+                  Optional: scale lot from broker equity (challenge table). Default <strong>ON</strong> for MRPC Scalp.
+                  Turn <strong>Backtest exits</strong> off for clean $ exits, or leave on — growth still books at min $ when floating profit hits.
+                </p>
+                {session?.enableCapitalGrowthMode && session?.capitalGrowthPlan && (
+                  <p className="lab-strategy-desc">
+                    <strong>Applied on server</strong>
+                    {' · '}min $<strong>{session.capitalGrowthMinProfitUsd ?? 1}</strong>
+                    {' · '}Live equity <strong>${session.capitalGrowthPlan.equityUsd?.toFixed(2) ?? '—'}</strong>
+                    {' · '}lot <strong>{session.capitalGrowthPlan.lotSize}</strong>
+                    {' · '}open <strong>{openCount}</strong> / <strong>{session.capitalGrowthMaxOpen ?? 5}</strong>
+                    {' · '}$ exit at <strong>${session.takeProfitMoney ?? 1}</strong> (trail off)
+                  </p>
+                )}
+                {enableCapitalGrowthMode !== Boolean(session?.enableCapitalGrowthMode) && (
+                  <p className="broker-alert" role="status">
+                    Growth settings changed — click <strong>Save settings</strong> (or Start) to apply on the bot.
+                  </p>
+                )}
+                <label className="lab-toggle">
+                  <input
+                    type="checkbox"
+                    checked={enableCapitalGrowthMode}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      setEnableCapitalGrowthMode(on);
+                      if (on) {
+                        setEnableTargetTrailing(false);
+                        setEnablePyramidLayers(false);
+                        setTakeProfitMoney(capitalGrowthMinProfitUsd || '1');
+                      }
+                      if (session?.enabled) {
+                        void deployRunMode(engineRunMode, undefined, 'save', {
+                          preserveRuntime: true,
+                          growthModeOverride: on,
+                        });
+                      }
+                    }}
+                  />
+                  <span>Enable capital growth mode on this session</span>
+                </label>
+                <div className="broker-form-grid strategy-form-grid">
+                  <label>
+                    Min profit / trade ($)
+                    <input
+                      value={capitalGrowthMinProfitUsd}
+                      onBlur={() => {
+                        if (enableCapitalGrowthMode && session?.enabled) {
+                          void deployRunMode(engineRunMode, undefined, 'save', { preserveRuntime: true });
+                        }
+                      }}
+                      onChange={(e) => {
+                        setCapitalGrowthMinProfitUsd(e.target.value);
+                        if (enableCapitalGrowthMode) setTakeProfitMoney(e.target.value);
+                      }}
+                      inputMode="decimal"
+                      disabled={!enableCapitalGrowthMode}
+                    />
+                  </label>
+                  <label>
+                    Max parallel entries
+                    <input
+                      value={capitalGrowthMaxOpen}
+                      onBlur={() => {
+                        if (enableCapitalGrowthMode && session?.enabled) {
+                          void deployRunMode(engineRunMode, undefined, 'save', { preserveRuntime: true });
+                        }
+                      }}
+                      onChange={(e) => setCapitalGrowthMaxOpen(e.target.value)}
+                      inputMode="numeric"
+                      min={1}
+                      max={20}
+                      disabled={!enableCapitalGrowthMode}
+                    />
+                  </label>
+                  <label>
+                    Base lot (before equity tiers)
+                    <input
+                      value={capitalGrowthBaseLot}
+                      onChange={(e) => setCapitalGrowthBaseLot(e.target.value)}
+                      inputMode="decimal"
+                      disabled={!enableCapitalGrowthMode}
+                    />
+                  </label>
+                </div>
+                <label className="lab-toggle">
+                  <input
+                    type="checkbox"
+                    checked={capitalGrowthEquityLotTiers}
+                    onChange={(e) => setCapitalGrowthEquityLotTiers(e.target.checked)}
+                    disabled={!enableCapitalGrowthMode}
+                  />
+                  <span>Scale lot from broker equity (off = always base lot, e.g. 0.01)</span>
+                </label>
+                <label className="lab-toggle">
+                  <input
+                    type="checkbox"
+                    checked={capitalGrowthContinuousEntry}
+                    onChange={(e) => {
+                      setCapitalGrowthContinuousEntry(e.target.checked);
+                      if (session?.enabled) {
+                        void deployRunMode(engineRunMode, undefined, 'save', { preserveRuntime: true });
+                      }
+                    }}
+                    disabled={!enableCapitalGrowthMode}
+                  />
+                  <span>Continuous algo entries (refill flat slots ~12s, M5 momentum robot)</span>
+                </label>
+                <label className="lab-toggle">
+                  <input
+                    type="checkbox"
+                    checked={capitalGrowthAutoFlip}
+                    onChange={(e) => setCapitalGrowthAutoFlip(e.target.checked)}
+                    disabled={!enableCapitalGrowthMode}
+                  />
+                  <span>Auto flip basket when live M5 turns opposite (~18s confirm, then close all legs)</span>
+                </label>
               </div>
               {strategyId === 'SMC_GOLD_CHALLENGE' && (
                 <>
@@ -1384,7 +1563,7 @@ export function AutoTradeConsole() {
               <span className="secure-note"><Sparkles size={14} /> MT5 only</span>
             </div>
             <ul className="auto-trade-rules">
-              <li>One open position per symbol; 3 min cooldown between entries.</li>
+              <li>Cooldown between entries: MRPC growth = immediate re-entry after close; MRPC otherwise ~15s; other scalps ~30s; default 3 min.</li>
               <li>Max 20 auto trades per day per account.</li>
               <li>Every entry sends broker <b>SL</b> and <b>TP</b> from point distance.</li>
               <li>Closes early if floating profit ≥ $ target or strategy flips signal.</li>
