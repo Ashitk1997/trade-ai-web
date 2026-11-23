@@ -10,6 +10,8 @@ import {
   tgFetchJson,
 } from '@/lib/telegram-group-signals-fetch';
 
+type AutoTradeAccountRow = { accountId: string; volume: number };
+
 type ConnectionStatus = {
   status: string;
   phoneNumberMasked?: string;
@@ -17,6 +19,7 @@ type ConnectionStatus = {
   autoTradeEnabled?: boolean;
   autoTradeAccountId?: string;
   autoTradeVolume?: number;
+  autoTradeAccounts?: AutoTradeAccountRow[];
   autoTradeEntryTolerancePoints?: number;
   enabledGroups?: number;
   lastError?: string;
@@ -65,8 +68,9 @@ export function TelegramGroupSignalsPanel() {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
-  const [autoAccountId, setAutoAccountId] = useState('');
-  const [autoVolume, setAutoVolume] = useState('0.01');
+  const [pickedAccounts, setPickedAccounts] = useState<Record<string, boolean>>({});
+  const [volumesByAccount, setVolumesByAccount] = useState<Record<string, string>>({});
+  const [defaultVolume, setDefaultVolume] = useState('0.01');
   const [entryTol, setEntryTol] = useState('3');
   const [brokerAccounts, setBrokerAccounts] = useState<BrokerPick[]>([]);
   const [groupQuery, setGroupQuery] = useState('');
@@ -77,8 +81,22 @@ export function TelegramGroupSignalsPanel() {
     if (!ok) throw new Error(tgApiMessage(payload, 'Could not load status.'));
     const row = payload as ConnectionStatus;
     setStatus(row);
-    if (row.autoTradeAccountId) setAutoAccountId(row.autoTradeAccountId);
-    if (row.autoTradeVolume) setAutoVolume(String(row.autoTradeVolume));
+    const configured = row.autoTradeAccounts?.length
+      ? row.autoTradeAccounts
+      : row.autoTradeAccountId
+        ? [{ accountId: row.autoTradeAccountId, volume: row.autoTradeVolume ?? 0.01 }]
+        : [];
+    if (configured.length > 0) {
+      const picked: Record<string, boolean> = {};
+      const vols: Record<string, string> = {};
+      for (const item of configured) {
+        picked[item.accountId] = true;
+        vols[item.accountId] = String(item.volume);
+      }
+      setPickedAccounts(picked);
+      setVolumesByAccount(vols);
+      setDefaultVolume(String(configured[0]?.volume ?? 0.01));
+    }
     if (row.autoTradeEntryTolerancePoints != null) {
       setEntryTol(String(row.autoTradeEntryTolerancePoints));
     }
@@ -128,6 +146,38 @@ export function TelegramGroupSignalsPanel() {
     () => brokerAccounts.filter((row) => row.platform === 'MT5'),
     [brokerAccounts],
   );
+
+  useEffect(() => {
+    setVolumesByAccount((prev) => {
+      const next = { ...prev };
+      for (const account of mt5Accounts) {
+        if (next[account.id] === undefined) next[account.id] = defaultVolume;
+      }
+      return next;
+    });
+  }, [mt5Accounts, defaultVolume]);
+
+  function toggleAutoAccount(accountId: string) {
+    setPickedAccounts((prev) => ({ ...prev, [accountId]: !prev[accountId] }));
+  }
+
+  function parseAccountVolume(accountId: string): number | undefined {
+    const raw = (volumesByAccount[accountId] ?? defaultVolume).trim();
+    const volume = Number.parseFloat(raw);
+    if (!Number.isFinite(volume) || volume < 0.01) return undefined;
+    return volume;
+  }
+
+  function buildAccountVolumes(): AutoTradeAccountRow[] | undefined {
+    const rows: AutoTradeAccountRow[] = [];
+    for (const account of mt5Accounts) {
+      if (!pickedAccounts[account.id]) continue;
+      const volume = parseAccountVolume(account.id);
+      if (volume === undefined) return undefined;
+      rows.push({ accountId: account.id, volume });
+    }
+    return rows;
+  }
 
   const enabledGroupCount = useMemo(
     () => displayGroups.filter((row) => row.enabled).length,
@@ -294,21 +344,28 @@ export function TelegramGroupSignalsPanel() {
   async function saveAutoTrade(enabled: boolean) {
     setBusy('auto-trade');
     setError('');
-    if (enabled && !autoAccountId.trim()) {
-      setError('Pick an MT5 broker account for auto-trade.');
+    const accountVolumes = buildAccountVolumes();
+    if (enabled && (accountVolumes === undefined || accountVolumes.length === 0)) {
+      setError(
+        accountVolumes === undefined
+          ? 'Each selected account needs lots ≥ 0.01.'
+          : 'Select at least one MT5 account for auto-trade.',
+      );
       setBusy('');
       return;
     }
     try {
-      const volume = Number.parseFloat(autoVolume);
       const tol = Number.parseFloat(entryTol);
       await patchJson('settings/auto-trade', {
         enabled,
-        accountId: autoAccountId.trim() || undefined,
-        volume: Number.isFinite(volume) ? volume : 0.01,
+        accountVolumes: accountVolumes ?? [],
         entryTolerancePoints: Number.isFinite(tol) ? tol : 3,
       });
-      setInfo(enabled ? 'MT5 auto-trade enabled for live signals.' : 'MT5 auto-trade disabled.');
+      setInfo(
+        enabled
+          ? `MT5 auto-trade on ${accountVolumes?.length ?? 0} account(s) — per-account lots saved.`
+          : 'MT5 auto-trade disabled.',
+      );
       await loadStatus();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update auto-trade.');
@@ -363,109 +420,142 @@ export function TelegramGroupSignalsPanel() {
       {info ? <p className="trade-success tg-signals-banner" role="status">{info}</p> : null}
       {error ? <p className="broker-alert tg-signals-banner" role="alert">{error}</p> : null}
 
-      <div className="tg-signals-grid">
-        <aside className="tg-signals-col">
-          <section className="section-panel tg-card">
+      <div className="tg-signals-body">
+        {!connected ? (
+          <section className="section-panel tg-card tg-connect-card">
             <h3 className="tg-card-title"><Radio size={14} /> Connection</h3>
-            {!connected ? (
-              <div className="tg-form-stack">
-                <label>Phone number <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+919876543210" /></label>
-                <p className="zone-copy">Same as in the Telegram app (+ country code).</p>
-                <button type="button" className="lab-primary-btn" disabled={!!busy} onClick={() => void sendPhone()}>
-                  {busy === 'phone' ? <LoaderCircle size={14} className="spin" /> : null} Send OTP
-                </button>
-                <label>OTP <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="12345" /></label>
-                <button type="button" className="lab-secondary-btn" disabled={!!busy} onClick={() => void sendCode()}>Verify code</button>
-                {status?.status === 'awaiting_password' ? (
-                  <>
-                    <label>2FA <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-                    <button type="button" className="lab-secondary-btn" disabled={!!busy} onClick={() => void sendPassword()}>Verify password</button>
-                  </>
-                ) : null}
-              </div>
-            ) : (
+            <div className="tg-form-stack">
+              <label>Phone number <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+919876543210" /></label>
+              <p className="zone-copy">Same as in the Telegram app (+ country code).</p>
+              <button type="button" className="lab-primary-btn" disabled={!!busy} onClick={() => void sendPhone()}>
+                {busy === 'phone' ? <LoaderCircle size={14} className="spin" /> : null} Send OTP
+              </button>
+              <label>OTP <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="12345" /></label>
+              <button type="button" className="lab-secondary-btn" disabled={!!busy} onClick={() => void sendCode()}>Verify code</button>
+              {status?.status === 'awaiting_password' ? (
+                <>
+                  <label>2FA <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+                  <button type="button" className="lab-secondary-btn" disabled={!!busy} onClick={() => void sendPassword()}>Verify password</button>
+                </>
+              ) : null}
+            </div>
+          </section>
+        ) : (
+          <div className="tg-row-2up tg-connected-strip">
+            <section className="section-panel tg-card">
+              <h3 className="tg-card-title"><Radio size={14} /> Connection</h3>
               <button type="button" className="lab-secondary-btn" disabled={!!busy} onClick={() => void disconnect()}>
                 <Unplug size={14} /> Disconnect Telegram
               </button>
-            )}
-          </section>
-
-          {connected ? (
-            <>
-              <section className="section-panel tg-card">
-                <h3 className="tg-card-title">Bot alerts</h3>
-                <label className="lab-inline-check">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(status?.notifyLiveSignals)}
-                    onChange={(e) => void toggleNotify(e.target.checked)}
-                  />
-                  Mirror live signals to your bot chat
-                </label>
-              </section>
-
-              <section className="section-panel tg-card tg-card-accent">
-                <h3 className="tg-card-title"><Wifi size={14} /> MT5 auto-trade</h3>
-                <p className="zone-copy tg-card-hint">
-                  Limit/stop or market · SL + TP3/TP1 · delete message cancels/closes ticket.
-                </p>
-                <label className="lab-inline-check tg-card-check">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(status?.autoTradeEnabled)}
-                    onChange={(e) => void saveAutoTrade(e.target.checked)}
-                    disabled={!!busy}
-                  />
-                  Place orders on live signals
-                </label>
-                <div className="tg-form-stack">
-                  <label>
-                    Broker account
-                    <select
-                      value={autoAccountId}
-                      onChange={(e) => setAutoAccountId(e.target.value)}
-                      className="tg-select"
-                    >
-                      <option value="">Select MT5 account…</option>
-                      {mt5Accounts.map((account) => (
-                        <option
-                          key={account.id}
-                          value={account.id}
-                          disabled={account.connectionStatus !== 'CONNECTED'}
-                        >
-                          {brokerAccountLabel(account)} · {account.connectionStatus}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {mt5Accounts.length === 0 ? (
-                    <p className="zone-copy">Add and connect an MT5 account under Broker accounts first.</p>
-                  ) : null}
-                  <label>
-                    Lot size
-                    <input value={autoVolume} onChange={(e) => setAutoVolume(e.target.value)} placeholder="0.01" />
-                  </label>
-                  <label>
-                    Entry tolerance (pts)
-                    <input value={entryTol} onChange={(e) => setEntryTol(e.target.value)} placeholder="3" />
-                  </label>
-                  <button
-                    type="button"
-                    className="lab-primary-btn"
-                    disabled={!!busy}
-                    onClick={() => void saveAutoTrade(Boolean(status?.autoTradeEnabled))}
-                  >
-                    Save trade settings
-                  </button>
-                </div>
-              </section>
-            </>
-          ) : null}
-        </aside>
-
-        <main className="tg-signals-col tg-signals-main">
-          {connected ? (
+            </section>
             <section className="section-panel tg-card">
+              <h3 className="tg-card-title">Bot alerts</h3>
+              <label className="lab-inline-check tg-wrap-check">
+                <input
+                  type="checkbox"
+                  checked={Boolean(status?.notifyLiveSignals)}
+                  onChange={(e) => void toggleNotify(e.target.checked)}
+                />
+                <span>Mirror live signals to your bot chat</span>
+              </label>
+            </section>
+          </div>
+        )}
+
+        {connected ? (
+            <section className="section-panel tg-card tg-card-accent tg-auto-trade-card">
+              <h3 className="tg-card-title"><Wifi size={14} /> MT5 auto-trade</h3>
+              <div className="tg-auto-trade-hints zone-copy">
+                <div className="tg-hint-row tg-hint-row-duo">
+                  <p>Market or pending entry · SL + TP from signal</p>
+                  <p>Deleted signal message closes tickets</p>
+                </div>
+                <p className="tg-hint-row tg-hint-row-solo">Per-account lot size below</p>
+              </div>
+              <label className="lab-inline-check tg-card-check">
+                <input
+                  type="checkbox"
+                  checked={Boolean(status?.autoTradeEnabled)}
+                  onChange={(e) => void saveAutoTrade(e.target.checked)}
+                  disabled={!!busy}
+                />
+                <span>Place orders on live signals</span>
+              </label>
+              <div className="tg-form-stack tg-auto-trade-form">
+                {mt5Accounts.length === 0 ? (
+                  <p className="zone-copy">Add and connect an MT5 account under Broker accounts first.</p>
+                ) : (
+                  <>
+                    <div className="tg-auto-trade-default">
+                      <label>
+                        Default lots
+                        <input
+                          value={defaultVolume}
+                          onChange={(e) => setDefaultVolume(e.target.value)}
+                          placeholder="0.01"
+                          inputMode="decimal"
+                        />
+                      </label>
+                      <label>
+                        Entry tolerance (pts)
+                        <input value={entryTol} onChange={(e) => setEntryTol(e.target.value)} placeholder="3" />
+                      </label>
+                    </div>
+                    <div className="tg-acct-list" role="list" aria-label="Auto-trade accounts">
+                      {mt5Accounts.map((account) => {
+                        const on = Boolean(pickedAccounts[account.id]);
+                        return (
+                          <div
+                            key={account.id}
+                            className={`tg-acct-row${on ? ' is-on' : ''}`}
+                            role="listitem"
+                          >
+                            <label className="tg-acct-pick">
+                              <input
+                                type="checkbox"
+                                checked={on}
+                                onChange={() => toggleAutoAccount(account.id)}
+                                aria-label={`Auto-trade on ${brokerAccountLabel(account)}`}
+                              />
+                            </label>
+                            <div className="tg-acct-meta">
+                              <strong title={brokerAccountLabel(account)}>{brokerAccountLabel(account)}</strong>
+                              <span className={`manual-trade-status-badge ${account.connectionStatus.toLowerCase()}`}>
+                                {account.connectionStatus}
+                              </span>
+                            </div>
+                            <label className="tg-acct-lots">
+                              <span className="tg-acct-lots-label">Lots</span>
+                              <input
+                                value={volumesByAccount[account.id] ?? defaultVolume}
+                                onChange={(e) =>
+                                  setVolumesByAccount((prev) => ({ ...prev, [account.id]: e.target.value }))
+                                }
+                                inputMode="decimal"
+                                aria-label={`Lots for ${account.accountLogin}`}
+                              />
+                            </label>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="lab-primary-btn"
+                  disabled={!!busy}
+                  onClick={() => void saveAutoTrade(Boolean(status?.autoTradeEnabled))}
+                >
+                  Save trade settings
+                </button>
+              </div>
+            </section>
+        ) : null}
+
+        <div className={`tg-row-2up tg-feed-split${connected ? '' : ' tg-feed-split-solo'}`}>
+          {connected ? (
+            <section className="section-panel tg-card tg-feed-col">
               <div className="tg-card-head">
                 <h3 className="tg-card-title">Signal sources</h3>
                 <button type="button" className="lab-primary-btn" disabled={!!busy} onClick={() => void discoverGroups()}>
@@ -483,20 +573,21 @@ export function TelegramGroupSignalsPanel() {
                     aria-label="Search chats"
                   />
                 </span>
-                <label className="lab-inline-check">
+                <label className="lab-inline-check tg-wrap-check">
                   <input
                     type="checkbox"
                     checked={groupsOnlyEnabled}
                     onChange={(e) => setGroupsOnlyEnabled(e.target.checked)}
                   />
-                  Listening only
+                  <span>Listening only</span>
                 </label>
               </div>
               <div className="tg-group-scroll">
                 {filteredGroups.map((row) => (
                   <article key={row.chatId} className={`tg-group-row${row.enabled ? ' is-active' : ''}`}>
-                    <div className="tg-group-main" title={row.chatId}>
-                      <strong>{row.title}</strong>
+                    <div className="tg-group-main">
+                      <strong title={row.title}>{row.title}</strong>
+                      <span className="tg-group-id" title={row.chatId}>{row.chatId}</span>
                     </div>
                     <div className="lab-toolbar tg-group-actions">
                       <label className="lab-inline-check tg-toggle">
@@ -533,9 +624,9 @@ export function TelegramGroupSignalsPanel() {
             </section>
           ) : null}
 
-          <section className="section-panel tg-card">
+          <section className="section-panel tg-card tg-feed-col">
             <h3 className="tg-card-title">Recent signals</h3>
-            <ul className="tg-signal-feed">
+            <ul className="tg-signal-feed tg-signal-feed-scroll">
               {signals.map((row) => (
                 <li key={row.id} className="tg-signal-feed-row">
                   <SignalSummary row={row} />
@@ -544,7 +635,7 @@ export function TelegramGroupSignalsPanel() {
               {signals.length === 0 ? <li className="zone-copy tg-signal-empty">No signals yet.</li> : null}
             </ul>
           </section>
-        </main>
+        </div>
       </div>
     </div>
   );
@@ -559,12 +650,14 @@ function SignalSummary({ row }: { row: SignalRow }) {
         <strong>
           {row.signal.symbol} {row.signal.direction}
         </strong>
-        <span
-          className={`auto-trade-badge${row.status === 'REJECTED' || row.status === 'CANCELLED' ? ' auto-trade-badge-muted' : ''}`}
-        >
-          {row.status}
-        </span>
-        <span className="tg-signal-kind">{row.ingestKind}</span>
+        <div className="tg-signal-badges">
+          <span
+            className={`auto-trade-badge${row.status === 'REJECTED' || row.status === 'CANCELLED' ? ' auto-trade-badge-muted' : ''}`}
+          >
+            {row.status}
+          </span>
+          <span className="tg-signal-kind">{row.ingestKind}</span>
+        </div>
       </div>
       <p className="tg-signal-meta">
         SL {row.signal.stopLoss}

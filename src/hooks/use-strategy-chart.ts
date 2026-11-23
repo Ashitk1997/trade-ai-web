@@ -5,12 +5,15 @@ import type { ChartPayload, LiveTick, TradingChartHandle } from '@/components/tr
 import {
   type ChartParamsMode,
   paramsForStrategyFromStore,
+  readChartLoadMode,
   readChartParamsMode,
   readStrategySetup,
   recordsEqual,
   subscribeStrategySetup,
+  writeChartLoadMode,
   writeChartParamsMode,
   writeStrategySetup,
+  type ChartLoadMode,
 } from '@/lib/strategy-config-store';
 
 export type StrategyId =
@@ -67,10 +70,19 @@ export { timeframeLabel } from '@/lib/trading-timeframes';
 type StrategyChartOptions = {
   /** When false, skips live chart fetch, refresh, and tick stream (Strategies setup page). */
   loadChart?: boolean;
+  /** When false, chart/tick APIs run only after manual loadChart (Chart screen). */
+  autoLoadChart?: boolean;
+  /** Chart page: read/write Auto vs Manual load preference (localStorage). */
+  chartLoadModeControl?: boolean;
 };
 
 export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => void, options?: StrategyChartOptions) {
   const chartLoads = options?.loadChart !== false;
+  const chartLoadModeControl = options?.chartLoadModeControl === true;
+  const [chartLoadMode, setChartLoadModeState] = useState<ChartLoadMode>('manual');
+  const autoLoadChart = chartLoadModeControl
+    ? chartLoadMode === 'auto'
+    : options?.autoLoadChart !== false;
   const [catalog, setCatalog] = useState<StrategyDefinition[]>([]);
   const [accounts, setAccounts] = useState<BrokerAccount[]>([]);
   const [strategyId, setStrategyId] = useState<StrategyId>('GOLD_SCALP');
@@ -100,6 +112,11 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
   const setParamsMode = useCallback((mode: ChartParamsMode) => {
     setParamsModeState(mode);
     writeChartParamsMode(mode);
+  }, []);
+
+  const setChartLoadMode = useCallback((mode: ChartLoadMode) => {
+    setChartLoadModeState(mode);
+    writeChartLoadMode(mode);
   }, []);
 
   const connected = useMemo(
@@ -215,6 +232,7 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
   useEffect(() => {
     const stored = readStrategySetup();
     const mode = readChartParamsMode();
+    if (chartLoadModeControl) setChartLoadModeState(readChartLoadMode());
     setParamsModeState(mode);
     if (stored) {
       if (stored.strategyId) setStrategyId(stored.strategyId);
@@ -223,7 +241,7 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
       if (stored.accountId) setAccountId(stored.accountId);
     }
     setSetupHydrated(true);
-  }, []);
+  }, [chartLoadModeControl]);
 
   useEffect(() => {
     void Promise.all([
@@ -392,18 +410,19 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
   }, [strategyId, symbol, timeframe, activeAccountId, params, setupHydrated, chartLoads, paramsMode]);
 
   useEffect(() => {
-    if (!chartLoads || !setupHydrated) return;
+    if (!chartLoads || !setupHydrated || !autoLoadChart) return;
     void loadChart();
-  }, [chartLoads, setupHydrated, loadChart]);
+  }, [chartLoads, setupHydrated, autoLoadChart, loadChart]);
 
   useEffect(() => {
     if (!chartLoads || !activeAccountId || !setupHydrated || !selected) return;
+    if (!autoLoadChart && !chartSessionActive) return;
     if (chartViewLocked && chartSessionActive) return;
     const timer = window.setTimeout(() => {
       void loadChart(chartSessionActive ? { silent: true } : undefined);
     }, chartSessionActive ? 350 : 0);
     return () => window.clearTimeout(timer);
-  }, [chartConfigKey, chartSessionActive, loadChart, setupHydrated, selected, chartLoads, chartViewLocked]);
+  }, [chartConfigKey, chartSessionActive, loadChart, setupHydrated, selected, chartLoads, chartViewLocked, autoLoadChart]);
 
   useEffect(() => {
     if (!chartLoads || !liveChart || !chartSessionActive || !activeAccountId || chartViewLocked) return;
@@ -413,7 +432,7 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
   }, [liveChart, chartSessionActive, activeAccountId, chartConfigKey, loadChart, tickStreamConnected, chartViewLocked, chartLoads]);
 
   useEffect(() => {
-    if (!chartLoads || !liveChart || !activeAccountId || !symbol.trim()) {
+    if (!chartLoads || !liveChart || !chartSessionActive || !activeAccountId || !symbol.trim()) {
       setLiveTick(null);
       setTickStreamConnected(false);
       return;
@@ -484,7 +503,7 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
       setTickStreamConnected(false);
       source?.close();
     };
-  }, [liveChart, activeAccountId, symbol, chartLoads]);
+  }, [liveChart, chartSessionActive, activeAccountId, symbol, chartLoads]);
 
   return {
     catalog,
@@ -518,6 +537,9 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
     loadChart,
     buildPayload,
     chartSessionActive,
+    chartLoadMode,
+    setChartLoadMode,
+    chartLoadModeControl,
     paramsMode,
     setParamsMode,
     selectionKey,

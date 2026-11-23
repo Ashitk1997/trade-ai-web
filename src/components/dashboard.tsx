@@ -5,7 +5,7 @@ import Link from 'next/link';
 import {
   Activity, ArrowDownToLine, ArrowLeftRight, Bell, CandlestickChart, CreditCard, Crown, FlaskConical,
   CircleHelp, Command, Gauge, LayoutDashboard, LogOut, PanelLeftClose, PanelLeftOpen,
-  Radio, Search, Settings2, ShieldCheck, Sparkles, TrendingUp, WalletCards,
+  Radio, Newspaper, Search, Settings2, ShieldCheck, Sparkles, TrendingUp, WalletCards,
 } from 'lucide-react';
 import type { SessionUser } from '@/lib/session';
 import { AutoTradeConsole } from './auto-trade-console';
@@ -30,6 +30,7 @@ import { PlanUsageBanner } from './plan-usage-banner';
 import { MultiTradePage } from './multi-trade-page';
 import { SuitePageStrip } from './suite-page-strip';
 import { TelegramGroupSignalsPanel } from './telegram-group-signals-panel';
+import { EconomicNewsPanel } from './economic-news-panel';
 
 type DashboardView =
   | 'overview'
@@ -46,7 +47,8 @@ type DashboardView =
   | 'settings'
   | 'billing'
   | 'admin'
-  | 'telegram-signals';
+  | 'telegram-signals'
+  | 'news';
 type ApiStatus = 'checking' | 'online' | 'offline';
 
 const SIDEBAR_STORAGE_KEY = 'tradeai-sidebar-open';
@@ -80,6 +82,14 @@ const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: s
     subtitle: 'Connect your Telegram account, pick groups, and read parsed trade signals (no auto-trade).',
     footer: 'TELEGRAM INGEST',
     phase: 'ALERTS',
+  },
+  news: {
+    crumb: 'Economic news',
+    eyebrow: 'USD CALENDAR',
+    title: 'Economic news calendar',
+    subtitle: 'US macro releases, news risk windows, and auto-trade protection for XAUUSD.',
+    footer: 'NEWS RISK',
+    phase: 'PHASE 10',
   },
 };
 
@@ -171,6 +181,7 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
           <Link className={`nav-item ${view === 'overview' ? 'active' : ''}`} href="/"><LayoutDashboard size={17} /> Dashboard</Link>
           <span className="nav-section">MARKETS</span>
           <Link className={`nav-item ${view === 'market-watch' ? 'active' : ''}`} href="/market-watch"><CandlestickChart size={17} /> Market watch</Link>
+          <Link className={`nav-item ${view === 'news' ? 'active' : ''}`} href="/news"><Newspaper size={17} /> Economic news</Link>
           <Link className={`nav-item ${view === 'ai-analysis' ? 'active' : ''}`} href="/ai-analysis"><Sparkles size={17} /> AI analysis</Link>
           <span className="nav-section">TRADING</span>
           <Link className={`nav-item ${view === 'accounts' ? 'active' : ''}`} href="/brokers/accounts"><WalletCards size={17} /> Broker accounts</Link>
@@ -244,6 +255,12 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
               <Link className="connect-button active-connect" href="/chart"><CandlestickChart size={16} /> Full chart</Link>
             ) : view === 'auto-trade' ? (
               <Link className="connect-button active-connect" href="/chart"><CandlestickChart size={16} /> Chart</Link>
+            ) : view === 'ai-analysis' && hasLiveAccount ? (
+              <span className="connect-button muted-connect" aria-live="polite">
+                <ShieldCheck size={16} /> MT5 session ready
+              </span>
+            ) : view === 'ai-analysis' ? (
+              <Link className="connect-button active-connect" href="/brokers/accounts"><ArrowDownToLine size={16} /> Connect MT5</Link>
             ) : (
               <Link className="connect-button active-connect" href="/brokers/accounts"><ArrowDownToLine size={16} /> Connect account</Link>
             )}
@@ -255,7 +272,7 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
 
           {view === 'positions' && (
             <>
-              <SuitePageStrip title="Live positions" subtitle="Refreshes every 10s from MetaRPC — all connected MT5 accounts." />
+              <SuitePageStrip title="Live positions" subtitle="Hybrid P/L: 5s MetaRPC sync + live ticks between refreshes." />
               <PositionsPage onSummary={handleOverviewSummary} />
             </>
           )}
@@ -330,6 +347,12 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
             <>
               <SuitePageStrip title="Market watch" subtitle="Symbols from auto-trade and default majors." />
               <MarketWatchPanel />
+            </>
+          )}
+          {view === 'news' && (
+            <>
+              <SuitePageStrip title="Macro calendar" subtitle="USD releases in IST — risk filter applies before auto XAUUSD orders." />
+              <EconomicNewsPanel isAdmin={user.role === 'admin' || user.role === 'super_admin'} />
             </>
           )}
           {view === 'ai-analysis' && (

@@ -220,6 +220,26 @@ export function ChartWorkspace({
           </div>
 
           <div className="tv-topbar-right">
+            {chart.chartLoadModeControl ? (
+              <div className="tv-params-strip" role="group" aria-label="Chart load mode">
+                <button
+                  type="button"
+                  className={`tv-tf-pill${chart.chartLoadMode === 'auto' ? ' active' : ''}`}
+                  title="Load chart automatically when you open the page or change settings"
+                  onClick={() => chart.setChartLoadMode('auto')}
+                >
+                  Auto load
+                </button>
+                <button
+                  type="button"
+                  className={`tv-tf-pill${chart.chartLoadMode === 'manual' ? ' active' : ''}`}
+                  title="Load chart only when you press Load chart"
+                  onClick={() => chart.setChartLoadMode('manual')}
+                >
+                  Manual
+                </button>
+              </div>
+            ) : null}
             <button
               type="button"
               className={`tv-topbar-btn${chart.liveChart ? ' live' : ''}`}
@@ -229,12 +249,19 @@ export function ChartWorkspace({
             </button>
             <button
               type="button"
-              className="tv-topbar-btn"
+              className={`tv-topbar-btn${chart.chartSessionActive || chart.chartLoadMode === 'auto' ? '' : ' accent'}`}
               disabled={!!chart.busy}
               onClick={() => void chart.loadChart()}
+              title={
+                chart.chartSessionActive
+                  ? 'Reload chart from API'
+                  : chart.chartLoadMode === 'manual'
+                    ? 'Load chart data (manual mode — no fetch until you click)'
+                    : 'Load chart now'
+              }
             >
               {chart.busy === 'chart' ? <LoaderCircle size={14} className="spin" /> : <LineChart size={14} />}
-              Refresh
+              {chart.chartSessionActive ? 'Refresh' : 'Load chart'}
             </button>
             <Link className="tv-topbar-btn accent" href="/auto-trade">
               <Sparkles size={14} /> Trade
@@ -248,6 +275,18 @@ export function ChartWorkspace({
         {showChallenge ? (
           <ChallengePlanPanel variant="chart" live={challengeLive} showTable showStartDate />
         ) : null}
+
+        {!chart.chartSessionActive && !chart.busy && chart.chartLoadMode === 'manual' && (
+          <div className="chart-load-hint" role="status">
+            <p>Chart data is not loaded yet (manual mode).</p>
+            <p className="chart-load-hint-quiet">
+              Pick strategy, symbol, and account, then press <strong>Load chart</strong>. Switch to <strong>Auto load</strong> in the toolbar to fetch on page open.
+            </p>
+            <button type="button" className="tv-topbar-btn accent" onClick={() => void chart.loadChart()}>
+              <LineChart size={14} /> Load chart
+            </button>
+          </div>
+        )}
 
         <TradingChart
           key={chart.selectionKey}

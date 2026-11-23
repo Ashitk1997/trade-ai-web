@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, WalletCards } from 'lucide-react';
+import { POSITIONS_POLL_MS } from '@/lib/positions-poll';
 import { OpenPositionsPanel, type OpenPositionsSnapshot, type PositionsGroupBy } from './open-positions-panel';
 
 export function PositionsPage({
@@ -39,7 +40,7 @@ export function PositionsPage({
           </div>
         </section>
         <OpenPositionsPanel
-          pollMs={10_000}
+          pollMs={POSITIONS_POLL_MS}
           groupBy={groupBy}
           title="Open positions — all terminals"
           onSummary={(summary) => onSummary?.(summary)}
@@ -49,7 +50,7 @@ export function PositionsPage({
         <span className="eyebrow">TERMINALS</span>
         <h2>Manage execution</h2>
         <p className="zone-copy">
-          Positions refresh from connected MT5 accounts via MetaRPC. Disconnect or add brokers from the accounts workspace.
+          Positions sync every 5s; floating P/L updates live from tick streams between syncs. Manage terminals under Broker accounts.
         </p>
         <div className="positions-page-links">
           <Link className="submit-button compact-submit" href="/brokers/accounts">

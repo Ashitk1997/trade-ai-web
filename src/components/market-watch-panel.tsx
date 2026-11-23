@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, CandlestickChart, RefreshCw } from 'lucide-react';
+import { countConnectedBrokerSessions } from '@/lib/broker-connection';
 
 type AccountRow = {
   id: string;
@@ -61,7 +62,7 @@ export function MarketWatchPanel() {
     return [...map.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
   }, [autoRows]);
 
-  const connected = accounts.filter((a) => a.connectionStatus === 'connected').length;
+  const connected = countConnectedBrokerSessions(accounts);
 
   return (
     <div className="market-watch-layout">

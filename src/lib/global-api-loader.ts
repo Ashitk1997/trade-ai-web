@@ -38,6 +38,7 @@ const SILENT_GET_PATHS = new Set([
   '/api/brokers/accounts/open-positions',
   '/api/strategies/chart-data',
   '/api/strategies/forward-test',
+  '/api/strategies/tick-stream',
   '/api/telegram-group-signals/status',
   '/api/telegram-group-signals/signals',
 ]);
@@ -128,7 +129,13 @@ function shouldTrack(input: RequestInfo | URL, init?: RequestInit): boolean {
   if (headers.get(SKIP_HEADER) === '1') return false;
 
   const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
-  if (method === 'GET' && SILENT_GET_PATHS.has(pathname)) return false;
+  if (
+    method === 'GET'
+    && (SILENT_GET_PATHS.has(pathname)
+      || (pathname.startsWith('/api/brokers/accounts/') && pathname.endsWith('/positions')))
+  ) {
+    return false;
+  }
 
   return true;
 }

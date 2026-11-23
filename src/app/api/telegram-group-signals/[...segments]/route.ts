@@ -37,7 +37,13 @@ async function proxy(request: NextRequest, method: string, segments: string[]) {
       },
       body,
       cache: 'no-store',
-      signal: AbortSignal.timeout(method === 'GET' ? 25_000 : 45_000),
+      signal: AbortSignal.timeout(
+        method === 'GET'
+          ? 25_000
+          : segments.includes('import-history')
+            ? 120_000
+            : 45_000,
+      ),
     });
     const payload = await response.json().catch(() => ({ message: 'Telegram group signals request failed.' }));
     return NextResponse.json(payload, { status: response.status });

@@ -6,6 +6,8 @@ import {
   Brain, Crown, LineChart, Shield, Sparkles, TrendingUp, WalletCards, Zap,
 } from 'lucide-react';
 import { brokerAccountTitle } from '@/lib/broker-account-label';
+import { POSITIONS_STRUCTURE_POLL_MS } from '@/lib/positions-poll';
+import { pickStrategyLabAccountId } from '@/lib/broker-connection';
 import type { SessionUser } from '@/lib/session';
 import type { OpenPositionRow, OpenPositionsSnapshot } from './open-positions-panel';
 import { SuiteEquityChart } from './suite-equity-chart';
@@ -14,7 +16,9 @@ type BrokerAccount = {
   id: string;
   displayName?: string;
   brokerName: string;
+  platform?: string;
   connectionStatus: string;
+  terminalId?: string | null;
 };
 
 type AutoSession = {
@@ -85,7 +89,7 @@ export function NexusOverviewDashboard({
 
   useEffect(() => {
     void refreshPositionSummary();
-    const id = window.setInterval(() => void refreshPositionSummary(), 15_000);
+    const id = window.setInterval(() => void refreshPositionSummary(), POSITIONS_STRUCTURE_POLL_MS);
     return () => window.clearInterval(id);
   }, [refreshPositionSummary]);
 
@@ -104,8 +108,7 @@ export function NexusOverviewDashboard({
   }, []);
 
   useEffect(() => {
-    const accountId =
-      accounts.find((a) => a.connectionStatus === 'connected')?.id ?? accounts[0]?.id;
+    const accountId = pickStrategyLabAccountId(accounts);
     if (!accountId) return;
     fetch('/api/strategies/forward-test', {
       method: 'POST',
@@ -119,7 +122,10 @@ export function NexusOverviewDashboard({
     })
       .then((r) => r.json())
       .then((payload) => {
-        const c = payload?.lastSignal?.confidence ?? payload?.confidence;
+        const c =
+          payload?.signal === 'BUY' || payload?.signal === 'SELL'
+            ? 0.72
+            : undefined;
         if (typeof c === 'number') setAiConfidence(Math.round(Math.min(99, Math.max(40, c * 100))));
         else if (autoTradeLive) setAiConfidence(88);
       })

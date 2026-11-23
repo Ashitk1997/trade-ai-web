@@ -99,8 +99,9 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
   const canPlace = connected.length > 0;
 
   const [symbol, setSymbol] = useState('XAUUSD');
-  const [volume, setVolume] = useState('0.01');
+  const [defaultVolume, setDefaultVolume] = useState('0.01');
   const [volumePreset, setVolumePreset] = useState('0.01');
+  const [volumesByAccount, setVolumesByAccount] = useState<Record<string, string>>({});
   const [orderType, setOrderType] = useState<Mt5OrderTypeValue>('MARKET_BUY');
   const [entryPrice, setEntryPrice] = useState('');
   const [stopLimitPrice, setStopLimitPrice] = useState('');
@@ -126,6 +127,13 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
       }
       return next;
     });
+    setVolumesByAccount((prev) => {
+      const next = { ...prev };
+      for (const account of connected) {
+        if (next[account.id] === undefined) next[account.id] = defaultVolume;
+      }
+      return next;
+    });
   }, [connected]);
 
   const targetIds = useMemo(() => {
@@ -139,27 +147,45 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
 
   function onVolumePresetChange(preset: string) {
     setVolumePreset(preset);
-    if (preset !== VOLUME_PRESET_CUSTOM) setVolume(preset);
+    if (preset !== VOLUME_PRESET_CUSTOM) setDefaultVolume(preset);
   }
 
-  function onVolumeInputChange(next: string) {
-    setVolume(next);
+  function onDefaultVolumeChange(next: string) {
+    setDefaultVolume(next);
     setVolumePreset(volumePresetKey(next));
   }
 
-  async function submitOrder(event: FormEvent) {
-    event.preventDefault();
+  function setAccountVolume(accountId: string, lots: string) {
+    setVolumesByAccount((prev) => ({ ...prev, [accountId]: lots }));
+  }
+
+  function applyDefaultVolumeToAll() {
+    const d = defaultVolume.trim();
+    if (!d) return;
+    setVolumesByAccount((prev) => {
+      const next = { ...prev };
+      for (const account of connected) next[account.id] = d;
+      return next;
+    });
+  }
+
+  function parseVolumeForAccount(accountId: string): number | undefined {
+    const raw = (volumesByAccount[accountId] ?? defaultVolume).trim();
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0.01) return undefined;
+    return n;
+  }
+
+  async function submitOrder(event?: FormEvent, quickOrderType?: Mt5OrderTypeValue) {
+    event?.preventDefault();
 
     setBusy(true);
     setError('');
     setOutcomes([]);
 
-    const parsedVolume = Number(volume);
-    if (!Number.isFinite(parsedVolume) || parsedVolume < 0.01) {
-      setError('Volume must be at least 0.01 lots.');
-      setBusy(false);
-      return;
-    }
+    const activeOrderType = quickOrderType ?? orderType;
+    const needsPriceQuick = orderNeedsEntryPrice(activeOrderType);
+    const needsStopLimitQuick = orderNeedsStopLimitPrice(activeOrderType);
 
     const sym = symbol.trim();
     if (!sym) {
@@ -174,14 +200,26 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
       return;
     }
 
+    const accountVolumes: Array<{ accountId: string; volume: number }> = [];
+    for (const id of targetIds) {
+      const vol = parseVolumeForAccount(id);
+      if (vol === undefined) {
+        setError(`Volume for account must be at least 0.01 lots.`);
+        setBusy(false);
+        return;
+      }
+      accountVolumes.push({ accountId: id, volume: vol });
+    }
+    const fallbackVolume = accountVolumes[0]?.volume ?? Number(defaultVolume);
+
     const entry = parseOptionalPrice(entryPrice);
     const stopLimit = parseOptionalPrice(stopLimitPrice);
-    if (needsPrice && entry === undefined) {
+    if (needsPriceQuick && entry === undefined) {
       setError('Entry / trigger price is required for this order type.');
       setBusy(false);
       return;
     }
-    if (needsStopLimit && stopLimit === undefined) {
+    if (needsStopLimitQuick && stopLimit === undefined) {
       setError('Stop-limit price is required for stop-limit orders.');
       setBusy(false);
       return;
@@ -189,8 +227,8 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
 
     const sl = parseOptionalPrice(stopLoss);
     const tp = parseOptionalPrice(takeProfit);
-    if (stopLoss.trim() && sl === undefined) {
-      setError('Stop loss must be a positive number or empty.');
+    if (sl === undefined) {
+      setError('Stop loss is required (positive price level).');
       setBusy(false);
       return;
     }
@@ -200,10 +238,15 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
       return;
     }
 
-    const body: Record<string, unknown> = { symbol: sym, orderType, volume: parsedVolume };
+    const body: Record<string, unknown> = {
+      symbol: sym,
+      orderType: activeOrderType,
+      volume: fallbackVolume,
+      accountVolumes,
+    };
     if (entry !== undefined) body.price = entry;
     if (stopLimit !== undefined) body.stopLimitPrice = stopLimit;
-    if (sl !== undefined) body.stopLoss = sl;
+    body.stopLoss = sl;
     if (tp !== undefined) body.takeProfit = tp;
     if (!allConnected) body.accountIds = targetIds;
 
@@ -254,8 +297,9 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
         </span>
       </div>
       <p className="manual-trade-note">
-        Market, limit, stop, and stop-limit — one form sent to every connected account (or selected). Symbol must match
-        the broker (XAUUSD / XAUUSDm). Manual orders are <strong>not</strong> closed by AI auto trade.
+        Set <strong>lots per account</strong>, then one click places the same symbol/SL/TP on every selected MT5 in parallel.
+        Pick <strong>order type</strong> and <strong>stop loss</strong> (required), then one button sends to every selected account. Symbol must match the broker
+        (XAUUSD / XAUUSDm). Manual orders are <strong>not</strong> closed by AI auto trade.
       </p>
       {mt5Accounts.length === 0 ? (
         <p className="broker-alert" role="status">
@@ -273,23 +317,11 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
         </p>
       ) : null}
 
-      <form className="broker-form" onSubmit={(event) => event.preventDefault()}>
+      <form className="broker-form" onSubmit={(event) => void submitOrder(event)}>
         <fieldset className="manual-trade-accounts">
           <legend>
             MT5 accounts · {connected.length} connected / {mt5Accounts.length} saved
           </legend>
-          {mt5Accounts.length > 0 && (
-            <ul className="manual-trade-status-list">
-              {mt5Accounts.map((account) => (
-                <li key={account.id} className={`manual-trade-status-item ${account.connectionStatus.toLowerCase()}`}>
-                  <span>
-                    {brokerAccountLabel(account)}
-                  </span>
-                  <span className="manual-trade-status-badge">{account.connectionStatus}</span>
-                </li>
-              ))}
-            </ul>
-          )}
           <label className="manual-trade-check auto-trade-check">
             <input
               type="checkbox"
@@ -297,33 +329,96 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
               disabled={!canPlace}
               onChange={(event) => setAllConnected(event.target.checked)}
             />
-            Place on all connected accounts
+            Include every connected account on submit
           </label>
-          {!allConnected ? (
-            <ul className="manual-trade-account-list">
-              {connected.map((account) => (
-                <li key={account.id}>
-                  <label className="manual-trade-check auto-trade-check">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(picked[account.id])}
-                      onChange={() => toggleAccount(account.id)}
-                    />
-                    <span>
-                      {brokerAccountTitle(account)} · <span className="manual-trade-login">{account.accountLogin}</span>
-                    </span>
-                  </label>
-                </li>
-              ))}
-              {connected.length === 0 ? (
-                <li className="manual-trade-target-hint">Connect at least one terminal to pick accounts.</li>
-              ) : null}
-            </ul>
+          <div className="manual-trade-default-volume">
+            <label>
+              Default lots
+              <div className="manual-trade-volume-row">
+                <select
+                  value={volumePreset}
+                  onChange={(event) => onVolumePresetChange(event.target.value)}
+                  aria-label="Quick volume preset"
+                  disabled={!canPlace}
+                >
+                  {VOLUME_LOT_PRESETS.map((preset) => (
+                    <option key={preset} value={preset}>
+                      {preset}
+                    </option>
+                  ))}
+                  <option value={VOLUME_PRESET_CUSTOM}>Custom</option>
+                </select>
+                <input
+                  value={defaultVolume}
+                  onChange={(event) => onDefaultVolumeChange(event.target.value)}
+                  inputMode="decimal"
+                  placeholder="0.01"
+                  disabled={!canPlace}
+                  aria-label="Default volume in lots"
+                />
+              </div>
+            </label>
+            <button
+              type="button"
+              className="text-action"
+              disabled={!canPlace}
+              onClick={applyDefaultVolumeToAll}
+            >
+              Apply default to all rows
+            </button>
+          </div>
+          {connected.length === 0 ? (
+            <p className="manual-trade-target-hint">Connect at least one terminal to set per-account lots.</p>
           ) : (
-            <p className="manual-trade-target-hint">
-              Will send to {connected.length} account{connected.length === 1 ? '' : 's'} on submit.
-            </p>
+            <table className="watch-table manual-trade-volume-table" aria-label="Per-account volume">
+              <thead>
+                <tr>
+                  {!allConnected ? <th>Inc.</th> : null}
+                  <th>Account</th>
+                  <th>Lots</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {connected.map((account) => {
+                  const included = allConnected || Boolean(picked[account.id]);
+                  return (
+                    <tr key={account.id} data-included={included ? '1' : '0'}>
+                      {!allConnected ? (
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={Boolean(picked[account.id])}
+                            onChange={() => toggleAccount(account.id)}
+                            aria-label={`Include ${brokerAccountTitle(account)}`}
+                          />
+                        </td>
+                      ) : null}
+                      <td>{brokerAccountLabel(account)}</td>
+                      <td>
+                        <input
+                          className="manual-trade-row-volume"
+                          value={volumesByAccount[account.id] ?? defaultVolume}
+                          onChange={(e) => setAccountVolume(account.id, e.target.value)}
+                          inputMode="decimal"
+                          disabled={!canPlace}
+                          aria-label={`Lots for ${account.accountLogin}`}
+                        />
+                      </td>
+                      <td>
+                        <span className={`manual-trade-status-badge ${account.connectionStatus.toLowerCase()}`}>
+                          {account.connectionStatus}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           )}
+          <p className="manual-trade-target-hint">
+            One click will send to {targetIds.length} account{targetIds.length === 1 ? '' : 's'} with the lots above.
+          </p>
         </fieldset>
 
         <div className="manual-trade-order-grid">
@@ -335,31 +430,6 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
               maxLength={32}
               required
             />
-          </label>
-          <label>
-            Volume (lots)
-            <div className="manual-trade-volume-row">
-              <select
-                value={volumePreset}
-                onChange={(event) => onVolumePresetChange(event.target.value)}
-                aria-label="Quick volume preset"
-              >
-                {VOLUME_LOT_PRESETS.map((preset) => (
-                  <option key={preset} value={preset}>
-                    {preset}
-                  </option>
-                ))}
-                <option value={VOLUME_PRESET_CUSTOM}>Custom</option>
-              </select>
-              <input
-                value={volume}
-                onChange={(event) => onVolumeInputChange(event.target.value)}
-                inputMode="decimal"
-                placeholder="Lots"
-                required
-                aria-label="Volume in lots"
-              />
-            </div>
           </label>
           <label>
             Order type
@@ -385,8 +455,14 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
             />
           </label>
           <label>
-            Stop loss (optional)
-            <input value={stopLoss} onChange={(event) => setStopLoss(event.target.value)} inputMode="decimal" />
+            Stop loss (required)
+            <input
+              value={stopLoss}
+              onChange={(event) => setStopLoss(event.target.value)}
+              inputMode="decimal"
+              required
+              placeholder="Required"
+            />
           </label>
           <label>
             Take profit (optional)
@@ -412,21 +488,23 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
           </p>
         )}
 
-        <p className="manual-trade-target-hint">
-          Targets: {targetIds.length} account{targetIds.length === 1 ? '' : 's'}
-        </p>
-
         <div className="manual-trade-actions">
           <button
-            type="button"
-            className="submit-button trade-buy manual-trade-submit"
-            disabled={busy || !canPlace}
+            type="submit"
+            className={`submit-button manual-trade-submit${
+              orderType === 'MARKET_BUY' ? ' trade-buy' : orderType === 'MARKET_SELL' ? ' trade-sell' : ''
+            }`}
+            disabled={busy || !canPlace || targetIds.length === 0}
             onClick={(event) => void submitOrder(event)}
           >
             {busy ? <LoaderCircle size={15} className="spin" /> : <Send size={15} />}
-            Place order
+            Place on all accounts
           </button>
         </div>
+        <p className="manual-trade-target-hint">
+          Uses <strong>{orderType.replace(/_/g, ' ')}</strong> · {targetIds.length} terminal
+          {targetIds.length === 1 ? '' : 's'} · per-account lots above
+        </p>
 
         {lastElapsedMs != null && outcomes.length > 0 ? (
           <p className="trade-success" role="status">

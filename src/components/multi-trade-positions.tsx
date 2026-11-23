@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { LoaderCircle, LogOut, RefreshCw } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import { LoaderCircle, LogOut, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { BulkModifySlDialog } from './bulk-modify-sl-dialog';
 import { shortAccountId } from '@/lib/account-id';
 import { brokerAccountTitle } from '@/lib/broker-account-label';
 import { parseCloseLotsInput, partialPercentOf } from '@/lib/close-volume';
-
+import { useHybridOpenPositions } from '@/hooks/use-hybrid-open-positions';
 import type { OpenPositionRow } from './open-positions-panel';
 import { ModifyOrderDialog, type ModifyOrderTarget } from './modify-order-dialog';
 
@@ -39,10 +40,18 @@ export function MultiTradePositions({
   accountIds: string[];
   label?: string;
 }) {
-  const [rows, setRows] = useState<OpenPositionRow[]>([]);
-  const [ownerEmail, setOwnerEmail] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const {
+    rows,
+    summary,
+    loading,
+    error,
+    updatedAt,
+    tickLive,
+    ownerEmail,
+    reload,
+  } = useHybridOpenPositions({
+    filterAccountIds: accountIds.length > 0 ? accountIds : undefined,
+  });
   const [actionMsg, setActionMsg] = useState('');
   const [closingTicket, setClosingTicket] = useState<number | null>(null);
   const [closeTarget, setCloseTarget] = useState<OpenPositionRow | null>(null);
@@ -50,41 +59,10 @@ export function MultiTradePositions({
   const [closeAllBusy, setCloseAllBusy] = useState(false);
   const [confirmAll, setConfirmAll] = useState(false);
   const [modifyTarget, setModifyTarget] = useState<ModifyOrderTarget | null>(null);
+  const [bulkModifyOpen, setBulkModifyOpen] = useState(false);
 
-  const filterSet = useMemo(() => (accountIds.length > 0 ? new Set(accountIds) : null), [accountIds]);
-
-  const visible = useMemo(() => {
-    if (!filterSet) return rows;
-    return rows.filter((r) => filterSet.has(r.accountId));
-  }, [rows, filterSet]);
-
-  const load = useCallback(async () => {
-    setError('');
-    try {
-      const response = await fetch('/api/brokers/accounts/open-positions', { cache: 'no-store' });
-      const payload = (await response.json()) as {
-        positions?: OpenPositionRow[];
-        summary?: { ownerEmail?: string };
-        message?: string;
-      };
-      if (!response.ok) {
-        setError(typeof payload.message === 'string' ? payload.message : 'Could not load positions.');
-        return;
-      }
-      setRows(Array.isArray(payload.positions) ? payload.positions : []);
-      setOwnerEmail(payload.summary?.ownerEmail ?? '');
-    } catch {
-      setError('Position sync failed.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-    const t = window.setInterval(() => void load(), 12_000);
-    return () => window.clearInterval(t);
-  }, [load]);
+  const visible = rows;
+  const totalFloating = summary.totalFloatingProfit;
 
   async function confirmCloseOne() {
     if (!closeTarget) return;
@@ -113,7 +91,7 @@ export function MultiTradePositions({
           : `Closed ${volume} lots on #${row.ticket}.`,
       );
       setCloseTarget(null);
-      await load();
+      await reload(true);
     } catch {
       setActionMsg('Close request failed.');
     } finally {
@@ -145,7 +123,7 @@ export function MultiTradePositions({
           : `Closed ${ok} position${ok === 1 ? '' : 's'} in ${(payload.elapsedMs / 1000).toFixed(2)}s`,
       );
       setConfirmAll(false);
-      await load();
+      await reload(true);
     } catch {
       setActionMsg('Bulk close request failed.');
     } finally {
@@ -160,7 +138,7 @@ export function MultiTradePositions({
           <span className="eyebrow">MANUAL EXIT</span>
           <h2>{label}</h2>
         </div>
-        <button type="button" className="refresh-button" onClick={() => void load()} disabled={loading} title="Refresh">
+        <button type="button" className="refresh-button" onClick={() => void reload(true)} disabled={loading} title="Refresh">
           <RefreshCw size={14} />
         </button>
       </div>
@@ -171,6 +149,21 @@ export function MultiTradePositions({
       ) : null}
       {error ? <p className="broker-alert" role="alert">{error}</p> : null}
       {actionMsg ? <p className="trade-success" role="status">{actionMsg}</p> : null}
+      {visible.length > 0 ? (
+        <p className="open-positions-meta" style={{ marginBottom: 8 }}>
+          <span className="position-count">
+            {visible.length} LIVE POSITION{visible.length === 1 ? '' : 'S'}
+          </span>
+          <span className={`open-positions-pnl ${totalFloating >= 0 ? 'pos' : 'neg'}`}>
+            Floating P/L {totalFloating >= 0 ? '+' : ''}
+            {totalFloating.toFixed(2)}
+          </span>
+          {tickLive ? <span className="open-positions-time">Live P/L</span> : null}
+          {updatedAt ? (
+            <span className="open-positions-time">Updated {updatedAt.toLocaleTimeString()}</span>
+          ) : null}
+        </p>
+      ) : null}
       {ownerEmail ? (
         <p className="manual-trade-target-hint">Workspace · {ownerEmail}</p>
       ) : null}
@@ -237,6 +230,15 @@ export function MultiTradePositions({
           </ul>
           {visible.length > 0 ? (
             <div className="manual-trade-actions">
+              <button
+                type="button"
+                className="submit-button manual-trade-submit"
+                disabled={closeAllBusy || closingTicket !== null}
+                onClick={() => setBulkModifyOpen(true)}
+              >
+                <SlidersHorizontal size={15} />
+                Set all SL ({visible.length})
+              </button>
               <button
                 type="button"
                 className="submit-button trade-sell manual-trade-submit"
@@ -313,7 +315,17 @@ export function MultiTradePositions({
         onClose={() => setModifyTarget(null)}
         onSaved={(msg) => {
           setActionMsg(msg);
-          void load();
+          void reload(true);
+        }}
+      />
+      <BulkModifySlDialog
+        open={bulkModifyOpen}
+        positionCount={visible.length}
+        accountIds={accountIds.length > 0 ? accountIds : undefined}
+        onClose={() => setBulkModifyOpen(false)}
+        onDone={(msg) => {
+          setActionMsg(msg);
+          void reload(true);
         }}
       />
 

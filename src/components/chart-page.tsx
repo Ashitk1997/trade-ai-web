@@ -16,7 +16,7 @@ export function ChartPage({
   onToggleSidebar?: () => void;
   sidebarOpen?: boolean;
 }) {
-  const chart = useStrategyChart();
+  const chart = useStrategyChart(undefined, { chartLoadModeControl: true });
   return (
     <ChartWorkspace
       chart={chart}

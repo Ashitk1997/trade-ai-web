@@ -1,9 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CandlestickChart, LoaderCircle, LogOut, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CandlestickChart, LoaderCircle, LogOut, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { BulkModifySlDialog } from './bulk-modify-sl-dialog';
+import { ModifyOrderDialog, type ModifyOrderTarget } from './modify-order-dialog';
 import { brokerAccountLabel, brokerAccountTitle } from '@/lib/broker-account-label';
 import { parseCloseLotsInput, partialPercentOf } from '@/lib/close-volume';
+import { POSITIONS_STRUCTURE_POLL_MS } from '@/lib/positions-poll';
+import { useHybridOpenPositions } from '@/hooks/use-hybrid-open-positions';
 
 export type OpenPositionRow = {
   accountId: string;
@@ -62,6 +66,7 @@ function PositionTable({
   allowManualClose,
   closingTicket,
   onRequestClose,
+  onRequestModify,
 }: {
   rows: OpenPositionRow[];
   compact: boolean;
@@ -70,6 +75,7 @@ function PositionTable({
   allowManualClose: boolean;
   closingTicket: number | null;
   onRequestClose: (row: OpenPositionRow) => void;
+  onRequestModify: (row: OpenPositionRow) => void;
 }) {
   return (
     <table className="open-positions-table">
@@ -109,6 +115,15 @@ function PositionTable({
             </td>
             {allowManualClose && (
               <td>
+                <div className="open-positions-actions" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="open-positions-exit-btn"
+                  disabled={closingTicket !== null}
+                  onClick={() => onRequestModify(row)}
+                >
+                  <SlidersHorizontal size={12} /> Modify
+                </button>
                 <button
                   type="button"
                   className="open-positions-exit-btn"
@@ -124,6 +139,7 @@ function PositionTable({
                     </>
                   )}
                 </button>
+                </div>
               </td>
             )}
           </tr>
@@ -135,7 +151,7 @@ function PositionTable({
 
 export function OpenPositionsPanel({
   accountId,
-  pollMs = 15_000,
+  pollMs = POSITIONS_STRUCTURE_POLL_MS,
   compact = false,
   title = 'Open positions',
   groupBy = 'flat',
@@ -150,22 +166,20 @@ export function OpenPositionsPanel({
   allowManualClose?: boolean;
   onSummary?: (summary: OpenPositionsSnapshot, rows: OpenPositionRow[]) => void;
 }) {
-  const [rows, setRows] = useState<OpenPositionRow[]>([]);
-  const [summary, setSummary] = useState({ totalPositions: 0, totalFloatingProfit: 0 });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const { rows, summary, loading, error, updatedAt, tickLive, reload } = useHybridOpenPositions({
+    accountId,
+    pollMs,
+    onSummary,
+  });
   const [actionMsg, setActionMsg] = useState('');
-  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [strategyForAccount, setStrategyForAccount] = useState<Record<string, string>>({});
   const [closeTarget, setCloseTarget] = useState<OpenPositionRow | null>(null);
   const [closeLots, setCloseLots] = useState('');
   const [confirmCloseAll, setConfirmCloseAll] = useState(false);
   const [closingAll, setClosingAll] = useState(false);
   const [closingTicket, setClosingTicket] = useState<number | null>(null);
-  const rowsRef = useRef(rows);
-  rowsRef.current = rows;
-  const onSummaryRef = useRef(onSummary);
-  onSummaryRef.current = onSummary;
+  const [modifyTarget, setModifyTarget] = useState<ModifyOrderTarget | null>(null);
+  const [bulkModifyOpen, setBulkModifyOpen] = useState(false);
 
   const loadSessions = useCallback(async () => {
     try {
@@ -182,37 +196,25 @@ export function OpenPositionsPanel({
     }
   }, []);
 
-  const load = useCallback(async (background = false) => {
-    if (!background && rowsRef.current.length === 0) setLoading(true);
-    try {
-      const path = accountId
-        ? `/api/brokers/accounts/${encodeURIComponent(accountId)}/positions`
-        : '/api/brokers/accounts/open-positions';
-      const response = await fetch(path, { cache: 'no-store' });
-      const payload = (await response.json()) as OpenPositionsResponse & { message?: string };
-      if (!response.ok) {
-        setError(typeof payload.message === 'string' ? payload.message : 'Could not load positions.');
-        onSummaryRef.current?.({ totalPositions: 0, totalFloatingProfit: 0 }, []);
-        return;
-      }
-      const nextRows = Array.isArray(payload.positions) ? payload.positions : [];
-      const nextSummary = payload.summary ?? { totalPositions: 0, totalFloatingProfit: 0 };
-      setRows(nextRows);
-      setSummary(nextSummary);
-      onSummaryRef.current?.(nextSummary, nextRows);
-      setError('');
-      setUpdatedAt(new Date());
-    } catch {
-      setError('Position sync failed.');
-      onSummaryRef.current?.({ totalPositions: 0, totalFloatingProfit: 0 }, []);
-    } finally {
-      setLoading(false);
-    }
-  }, [accountId]);
-
   const requestClose = useCallback((row: OpenPositionRow) => {
     setCloseTarget(row);
     setCloseLots(String(row.volume));
+  }, []);
+
+  const requestModify = useCallback((row: OpenPositionRow) => {
+    setModifyTarget({
+      accountId: row.accountId,
+      displayName: row.displayName,
+      brokerName: row.brokerName,
+      accountLogin: row.accountLogin,
+      ticket: row.ticket,
+      symbol: row.symbol,
+      side: row.side,
+      priceOpen: row.priceOpen,
+      stopLoss: row.stopLoss,
+      takeProfit: row.takeProfit,
+      pending: false,
+    });
   }, []);
 
   const confirmClosePosition = useCallback(async () => {
@@ -240,13 +242,13 @@ export function OpenPositionsPanel({
       setActionMsg(
         volume === 0 ? `Position #${row.ticket} fully closed at market.` : `Closed ${volume} lots on #${row.ticket}.`,
       );
-      await load(true);
+      await reload(true);
     } catch {
       setActionMsg('Close request failed.');
     } finally {
       setClosingTicket(null);
     }
-  }, [closeLots, closeTarget, load]);
+  }, [closeLots, closeTarget, reload]);
 
   const confirmCloseAllPositions = useCallback(async () => {
     if (rows.length === 0) return;
@@ -268,24 +270,19 @@ export function OpenPositionsPanel({
       const ok = payload.outcomes?.filter((o) => o.ok).length ?? 0;
       setConfirmCloseAll(false);
       setActionMsg(`Closed ${ok} position${ok === 1 ? '' : 's'} at market.`);
-      await load(true);
+      await reload(true);
     } catch {
       setActionMsg('Bulk close request failed.');
     } finally {
       setClosingAll(false);
     }
-  }, [accountId, load, rows.length]);
+  }, [accountId, reload, rows.length]);
 
   useEffect(() => {
     void loadSessions();
-    void load(false);
-    if (pollMs <= 0) return;
-    const timer = window.setInterval(() => {
-      void load(true);
-      void loadSessions();
-    }, pollMs);
+    const timer = window.setInterval(() => void loadSessions(), pollMs);
     return () => window.clearInterval(timer);
-  }, [load, loadSessions, pollMs]);
+  }, [loadSessions, pollMs]);
 
   const groups = useMemo(() => {
     if (groupBy === 'flat') {
@@ -354,19 +351,35 @@ export function OpenPositionsPanel({
           Floating P/L {summary.totalFloatingProfit >= 0 ? '+' : ''}
           {summary.totalFloatingProfit.toFixed(2)}
         </span>
-        <button type="button" className="tv-chart-btn" onClick={() => void load(true)} title="Refresh positions">
+        {tickLive ? (
+          <span className="open-positions-time" title="P/L updates from live ticks between MetaRPC syncs">
+            Live P/L
+          </span>
+        ) : null}
+        <button type="button" className="tv-chart-btn" onClick={() => void reload(true)} title="Refresh positions">
           <RefreshCw size={12} /> Refresh
         </button>
         {allowManualClose && rows.length > 0 ? (
-          <button
-            type="button"
-            className="tv-chart-btn tv-chart-btn-danger"
-            disabled={closingAll || closingTicket !== null}
-            onClick={() => setConfirmCloseAll(true)}
-            title="Close every open position at market"
-          >
-            <LogOut size={12} /> Close all
-          </button>
+          <>
+            <button
+              type="button"
+              className="tv-chart-btn"
+              disabled={closingAll || closingTicket !== null}
+              onClick={() => setBulkModifyOpen(true)}
+              title="Set the same SL/TP on every open position"
+            >
+              <SlidersHorizontal size={12} /> Set all SL
+            </button>
+            <button
+              type="button"
+              className="tv-chart-btn tv-chart-btn-danger"
+              disabled={closingAll || closingTicket !== null}
+              onClick={() => setConfirmCloseAll(true)}
+              title="Close every open position at market"
+            >
+              <LogOut size={12} /> Close all
+            </button>
+          </>
         ) : null}
         {updatedAt && <span className="open-positions-time">Updated {updatedAt.toLocaleTimeString()}</span>}
         {actionMsg && (
@@ -391,14 +404,15 @@ export function OpenPositionsPanel({
               allowManualClose={allowManualClose}
               closingTicket={closingTicket}
               onRequestClose={requestClose}
+              onRequestModify={requestModify}
             />
           </div>
         </div>
       ))}
       {!compact && (
         <p className="open-positions-hint">
-          Strategy column reflects the <strong>auto-trade session</strong> on each account (manual trades show —). Use{' '}
-          <strong>Exit</strong> to close a position at market on MT5 (same as mobile).
+          Positions resync every few seconds; P/L between syncs is estimated from live ticks. Strategy column reflects the{' '}
+          <strong>auto-trade session</strong> on each account. Use <strong>Modify</strong> per row or <strong>Set all SL</strong> for bulk changes.
         </p>
       )}
       {closeTarget && (
@@ -484,6 +498,24 @@ export function OpenPositionsPanel({
           </div>
         </div>
       )}
+      <ModifyOrderDialog
+        target={modifyTarget}
+        onClose={() => setModifyTarget(null)}
+        onSaved={(msg) => {
+          setActionMsg(msg);
+          void reload(true);
+        }}
+      />
+      <BulkModifySlDialog
+        open={bulkModifyOpen}
+        positionCount={rows.length}
+        accountIds={accountId ? [accountId] : undefined}
+        onClose={() => setBulkModifyOpen(false)}
+        onDone={(msg) => {
+          setActionMsg(msg);
+          void reload(true);
+        }}
+      />
       {confirmCloseAll && (
         <div
           className="confirm-overlay"

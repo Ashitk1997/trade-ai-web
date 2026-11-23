@@ -908,7 +908,7 @@ export function AutoTradeConsole() {
         )}
         {activeAccountId && (
           <div className="auto-trade-open-positions">
-            <OpenPositionsPanel accountId={activeAccountId} pollMs={10_000} compact />
+            <OpenPositionsPanel accountId={activeAccountId} compact />
           </div>
         )}
         {session && (

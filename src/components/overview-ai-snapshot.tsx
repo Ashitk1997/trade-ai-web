@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Radio, Sparkles } from 'lucide-react';
+import { pickStrategyLabAccountId } from '@/lib/broker-connection';
 
 type ForwardSignal = {
-  side?: 'BUY' | 'SELL' | 'NONE';
+  side?: 'BUY' | 'SELL' | 'HOLD' | 'NONE';
   note?: string;
   confidence?: number;
 };
@@ -22,9 +23,9 @@ export function OverviewAiSnapshot({ hasLiveAccount, autoTradeLive }: { hasLiveA
     setBusy(true);
     fetch('/api/brokers/accounts', { cache: 'no-store' })
       .then((r) => r.json())
-      .then((accounts: Array<{ id: string; connectionStatus?: string }>) => {
+      .then((accounts: Array<{ id: string; platform?: string; connectionStatus?: string; terminalId?: string | null }>) => {
         if (!active) return;
-        const accountId = accounts.find((a) => a.connectionStatus === 'connected')?.id ?? accounts[0]?.id;
+        const accountId = pickStrategyLabAccountId(accounts);
         if (!accountId) throw new Error('No account');
         return fetch('/api/strategies/forward-test', {
           method: 'POST',
@@ -44,12 +45,13 @@ export function OverviewAiSnapshot({ hasLiveAccount, autoTradeLive }: { hasLiveA
       })
       .then((payload) => {
         if (!active || !payload) return;
-        const last = payload?.signals?.[payload.signals.length - 1] ?? payload?.lastSignal;
-        if (last) {
+        const side = typeof payload?.signal === 'string' ? payload.signal : undefined;
+        if (side) {
           setSignal({
-            side: last.side,
-            note: last.reason ?? last.note ?? 'Rule engine evaluated latest bar.',
-            confidence: typeof last.confidence === 'number' ? last.confidence : undefined,
+            side: side as ForwardSignal['side'],
+            note:
+              (typeof payload.note === 'string' ? payload.note : undefined) ??
+              (side === 'HOLD' ? 'No setup on the latest bar.' : 'Rule engine evaluated latest bar.'),
           });
         } else {
           setSignal({ side: 'NONE', note: 'No actionable signal on the latest bar.' });

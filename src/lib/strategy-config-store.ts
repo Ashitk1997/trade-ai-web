@@ -3,9 +3,11 @@ import type { ChallengeCapitalTier } from '@/lib/challenge-plan';
 
 const SETUP_KEY = 'tradeai.strategySetup';
 const CHART_MODE_KEY = 'tradeai.chartParamsMode';
+const CHART_LOAD_MODE_KEY = 'tradeai.chartLoadMode';
 const SETUP_EVENT = 'tradeai-strategy-setup';
 
 export type ChartParamsMode = 'setup' | 'builtin';
+export type ChartLoadMode = 'auto' | 'manual';
 
 export type StoredStrategySetup = {
   version: 1;
@@ -60,6 +62,24 @@ export function readChartParamsMode(): ChartParamsMode {
 export function writeChartParamsMode(mode: ChartParamsMode) {
   try {
     window.localStorage.setItem(CHART_MODE_KEY, mode);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function readChartLoadMode(): ChartLoadMode {
+  if (typeof window === 'undefined') return 'manual';
+  try {
+    const raw = window.localStorage.getItem(CHART_LOAD_MODE_KEY);
+    return raw === 'auto' ? 'auto' : 'manual';
+  } catch {
+    return 'manual';
+  }
+}
+
+export function writeChartLoadMode(mode: ChartLoadMode) {
+  try {
+    window.localStorage.setItem(CHART_LOAD_MODE_KEY, mode);
   } catch {
     /* ignore */
   }
