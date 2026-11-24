@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  Activity, ArrowDownToLine, ArrowLeftRight, Bell, CandlestickChart, CreditCard, Crown, FlaskConical,
+  Activity, ArrowDownToLine, ArrowLeftRight, ArrowUpRight, Bell, CandlestickChart, CreditCard, Crown, FlaskConical,
   CircleHelp, Command, Gauge, LayoutDashboard, LogOut, PanelLeftClose, PanelLeftOpen,
   Radio, Newspaper, Search, Settings2, ShieldCheck, Sparkles, TrendingUp, WalletCards,
 } from 'lucide-react';
@@ -272,7 +272,20 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
 
           {view === 'positions' && (
             <>
-              <SuitePageStrip title="Live positions" subtitle="Hybrid P/L: 5s MetaRPC sync + live ticks between refreshes." />
+              <SuitePageStrip
+                title="Live positions"
+                subtitle="Hybrid P/L: 5s MetaRPC sync + live ticks between refreshes."
+                actions={
+                  <>
+                    <Link className="submit-button compact-submit" href="/brokers/accounts">
+                      <WalletCards size={16} /> Broker accounts
+                    </Link>
+                    <Link className="connect-button" href="/auto-trade">
+                      Auto-trade <ArrowUpRight size={14} />
+                    </Link>
+                  </>
+                }
+              />
               <PositionsPage onSummary={handleOverviewSummary} />
             </>
           )}

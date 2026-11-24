@@ -22,6 +22,10 @@ export type OpenPositionRow = {
   stopLoss?: number;
   takeProfit?: number;
   profit?: number;
+  /** Filled from tick stream — exit mark for this side (bid if BUY, ask if SELL). */
+  liveMark?: number;
+  liveBid?: number;
+  liveAsk?: number;
 };
 
 type OpenPositionsResponse = {
@@ -58,27 +62,64 @@ function strategyLabel(id: string) {
   return id.replaceAll('_', ' ');
 }
 
+type PositionGroup = {
+  id: string;
+  title: string;
+  rows: OpenPositionRow[];
+  accountId?: string;
+  floatingProfit: number;
+};
+
+function sumFloatingProfit(rows: OpenPositionRow[]) {
+  return rows.reduce((total, row) => total + (row.profit ?? 0), 0);
+}
+
+function FloatingPnlChip({
+  value,
+  size = 'md',
+  label,
+}: {
+  value: number;
+  size?: 'lg' | 'md';
+  label?: string;
+}) {
+  const tone = value >= 0 ? 'pos' : 'neg';
+  const amount = `${value >= 0 ? '+' : ''}${value.toFixed(2)}`;
+  return (
+    <span className={`open-positions-pnl-chip open-positions-pnl-chip-${size} ${tone}`}>
+      {label ? <span className="open-positions-pnl-chip-label">{label}</span> : null}
+      <strong>{amount}</strong>
+    </span>
+  );
+}
+
 function PositionTable({
   rows,
   compact,
+  wideTable,
   showStrategy,
   strategyForAccount,
   allowManualClose,
   closingTicket,
+  tickLive,
   onRequestClose,
   onRequestModify,
 }: {
   rows: OpenPositionRow[];
   compact: boolean;
+  wideTable: boolean;
   showStrategy: boolean;
   strategyForAccount: Record<string, string | undefined>;
   allowManualClose: boolean;
   closingTicket: number | null;
+  tickLive: boolean;
   onRequestClose: (row: OpenPositionRow) => void;
   onRequestModify: (row: OpenPositionRow) => void;
 }) {
   return (
-    <table className="open-positions-table">
+    <table
+      className={`open-positions-table${showStrategy ? ' has-strategy-col' : ''}${wideTable ? ' open-positions-table-wide' : ''}`}
+    >
       <thead>
         <tr>
           {showStrategy && <th>Strategy</th>}
@@ -88,6 +129,7 @@ function PositionTable({
           <th>Side</th>
           <th>Vol</th>
           <th>Entry</th>
+          <th>Live</th>
           <th>SL</th>
           <th>TP</th>
           <th>P/L</th>
@@ -100,7 +142,9 @@ function PositionTable({
             {showStrategy && (
               <td>{strategyForAccount[row.accountId] ? strategyLabel(strategyForAccount[row.accountId]!) : '—'}</td>
             )}
-            <td>{compact ? row.accountLogin : brokerAccountLabel(row)}</td>
+            <td className="open-positions-account-cell">
+              {compact ? row.accountLogin : brokerAccountLabel(row)}
+            </td>
             <td>{row.ticket}</td>
             <td>
               <strong>{row.symbol}</strong>
@@ -108,10 +152,35 @@ function PositionTable({
             <td className={row.side === 'BUY' ? 'pos' : 'neg'}>{row.side}</td>
             <td>{row.volume}</td>
             <td>{formatPrice(row.priceOpen)}</td>
+            <td className="open-positions-live-cell">
+              {row.liveMark !== undefined ? (
+                <span className={`open-positions-live-mark${tickLive ? ' is-streaming' : ''}`} title="Live mark (bid for BUY, ask for SELL)">
+                  {formatPrice(row.liveMark)}
+                  {!compact && row.liveBid !== undefined && row.liveAsk !== undefined ? (
+                    <small className="open-positions-live-bidask">
+                      {formatPrice(row.liveBid)} / {formatPrice(row.liveAsk)}
+                    </small>
+                  ) : null}
+                </span>
+              ) : (
+                '—'
+              )}
+            </td>
             <td>{row.stopLoss ? formatPrice(row.stopLoss) : '—'}</td>
             <td>{row.takeProfit ? formatPrice(row.takeProfit) : '—'}</td>
-            <td className={(row.profit ?? 0) >= 0 ? 'pos' : 'neg'}>
-              {row.profit !== undefined ? row.profit.toFixed(2) : '—'}
+            <td className="open-positions-pl-cell">
+              {row.profit !== undefined ? (
+                compact ? (
+                  <span className={`open-positions-pl-plain ${row.profit >= 0 ? 'pos' : 'neg'}`}>
+                    {row.profit >= 0 ? '+' : ''}
+                    {row.profit.toFixed(2)}
+                  </span>
+                ) : (
+                  <FloatingPnlChip value={row.profit} size="md" />
+                )
+              ) : (
+                '—'
+              )}
             </td>
             {allowManualClose && (
               <td>
@@ -155,6 +224,7 @@ export function OpenPositionsPanel({
   compact = false,
   title = 'Open positions',
   groupBy = 'flat',
+  wideTable = false,
   allowManualClose = true,
   onSummary,
 }: {
@@ -163,10 +233,11 @@ export function OpenPositionsPanel({
   compact?: boolean;
   title?: string;
   groupBy?: PositionsGroupBy;
+  wideTable?: boolean;
   allowManualClose?: boolean;
   onSummary?: (summary: OpenPositionsSnapshot, rows: OpenPositionRow[]) => void;
 }) {
-  const { rows, summary, loading, error, updatedAt, tickLive, reload } = useHybridOpenPositions({
+  const { rows, summary, loading, refreshing, error, updatedAt, tickLive, reload } = useHybridOpenPositions({
     accountId,
     pollMs,
     onSummary,
@@ -176,7 +247,13 @@ export function OpenPositionsPanel({
   const [closeTarget, setCloseTarget] = useState<OpenPositionRow | null>(null);
   const [closeLots, setCloseLots] = useState('');
   const [confirmCloseAll, setConfirmCloseAll] = useState(false);
+  const [confirmCloseAccount, setConfirmCloseAccount] = useState<{
+    accountId: string;
+    title: string;
+    count: number;
+  } | null>(null);
   const [closingAll, setClosingAll] = useState(false);
+  const [closingAccountId, setClosingAccountId] = useState<string | null>(null);
   const [closingTicket, setClosingTicket] = useState<number | null>(null);
   const [modifyTarget, setModifyTarget] = useState<ModifyOrderTarget | null>(null);
   const [bulkModifyOpen, setBulkModifyOpen] = useState(false);
@@ -278,63 +355,108 @@ export function OpenPositionsPanel({
     }
   }, [accountId, reload, rows.length]);
 
+  const confirmCloseAccountPositions = useCallback(async () => {
+    if (!confirmCloseAccount) return;
+    setClosingAccountId(confirmCloseAccount.accountId);
+    setActionMsg('');
+    try {
+      const response = await fetch('/api/brokers/accounts/close-positions/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountIds: [confirmCloseAccount.accountId] }),
+      });
+      const payload = (await response.json()) as { message?: string; outcomes?: { ok: boolean }[] };
+      if (!response.ok) {
+        setActionMsg(typeof payload.message === 'string' ? payload.message : 'Could not close account positions.');
+        return;
+      }
+      const ok = payload.outcomes?.filter((o) => o.ok).length ?? 0;
+      setConfirmCloseAccount(null);
+      setActionMsg(
+        `Closed ${ok} position${ok === 1 ? '' : 's'} on ${confirmCloseAccount.title} at market.`,
+      );
+      await reload(true);
+    } catch {
+      setActionMsg('Account exit failed.');
+    } finally {
+      setClosingAccountId(null);
+    }
+  }, [confirmCloseAccount, reload]);
+
   useEffect(() => {
     void loadSessions();
     const timer = window.setInterval(() => void loadSessions(), pollMs);
     return () => window.clearInterval(timer);
   }, [loadSessions, pollMs]);
 
-  const groups = useMemo(() => {
+  const groups = useMemo((): PositionGroup[] => {
     if (groupBy === 'flat') {
-      return [{ id: 'all', title: '', rows }];
+      const accountIds = new Set(rows.map((row) => row.accountId));
+      if (!compact && accountIds.size > 1) {
+        const map = new Map<string, PositionGroup>();
+        for (const row of rows) {
+          const id = row.accountId;
+          const title = brokerAccountLabel(row);
+          const bucket = map.get(id) ?? { id, title, rows: [], accountId: id, floatingProfit: 0 };
+          bucket.rows.push(row);
+          map.set(id, bucket);
+        }
+        return [...map.values()]
+          .sort((a, b) => a.title.localeCompare(b.title))
+          .map((group) => ({ ...group, floatingProfit: sumFloatingProfit(group.rows) }));
+      }
+      const soleAccount = accountIds.size === 1 ? rows[0]?.accountId : undefined;
+      return [
+        {
+          id: 'all',
+          title: '',
+          rows,
+          accountId: soleAccount,
+          floatingProfit: sumFloatingProfit(rows),
+        },
+      ];
     }
-    const map = new Map<string, { id: string; title: string; rows: OpenPositionRow[] }>();
+    const map = new Map<string, PositionGroup>();
     for (const row of rows) {
       let id: string;
       let title: string;
+      let accountId: string | undefined;
       if (groupBy === 'account') {
         id = row.accountId;
         title = brokerAccountLabel(row);
+        accountId = row.accountId;
       } else {
         const sid = strategyForAccount[row.accountId];
         id = sid ?? '__manual__';
         title = sid ? strategyLabel(sid) : 'Manual / other';
       }
-      const bucket = map.get(id) ?? { id, title, rows: [] };
+      const bucket = map.get(id) ?? { id, title, rows: [], accountId, floatingProfit: 0 };
       bucket.rows.push(row);
       map.set(id, bucket);
     }
-    return [...map.values()].sort((a, b) => a.title.localeCompare(b.title));
-  }, [groupBy, rows, strategyForAccount]);
+    return [...map.values()]
+      .sort((a, b) => a.title.localeCompare(b.title))
+      .map((group) => ({ ...group, floatingProfit: sumFloatingProfit(group.rows) }));
+  }, [compact, groupBy, rows, strategyForAccount]);
 
-  const showStrategyColumn = !compact && groupBy !== 'strategy' && Object.keys(strategyForAccount).length > 0;
+  const showStrategyColumn = !compact && groupBy !== 'strategy';
 
-  if (loading && rows.length === 0 && !error) {
-    return (
-      <div className="open-positions-loading">
-        <LoaderCircle size={16} className="spin" /> Syncing MT5 positions…
-      </div>
-    );
-  }
+  const liveSymbolQuotes = useMemo(() => {
+    const map = new Map<string, { symbol: string; bid: number; ask: number }>();
+    for (const row of rows) {
+      if (row.liveBid === undefined || row.liveAsk === undefined) continue;
+      map.set(row.symbol.toUpperCase(), {
+        symbol: row.symbol,
+        bid: row.liveBid,
+        ask: row.liveAsk,
+      });
+    }
+    return [...map.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
+  }, [rows]);
 
-  if (error && rows.length === 0) {
-    return <p className="broker-alert" role="status">{error}</p>;
-  }
-
-  if (rows.length === 0) {
-    return (
-      <div className="empty-positions">
-        <span className="positions-icon">
-          <CandlestickChart size={18} />
-        </span>
-        <div>
-          <strong>No open positions</strong>
-          <p>Manual or auto trades on connected MT5 accounts appear here in real time.</p>
-        </div>
-        <span className="position-count">0 POSITIONS</span>
-      </div>
-    );
-  }
+  const showBody = rows.length > 0;
+  const showInitialLoad = loading && rows.length === 0 && !error;
+  const showEmpty = rows.length === 0 && !loading && !error;
 
   return (
     <div className={`open-positions-wrap${compact ? ' compact' : ''}`}>
@@ -343,76 +465,165 @@ export function OpenPositionsPanel({
           <h2 className="open-positions-title">{title}</h2>
         </header>
       )}
-      <div className="open-positions-meta">
-        <span className="position-count">
-          {summary.totalPositions} POSITION{summary.totalPositions === 1 ? '' : 'S'}
-        </span>
-        <span className={`open-positions-pnl ${summary.totalFloatingProfit >= 0 ? 'pos' : 'neg'}`}>
-          Floating P/L {summary.totalFloatingProfit >= 0 ? '+' : ''}
-          {summary.totalFloatingProfit.toFixed(2)}
-        </span>
-        {tickLive ? (
-          <span className="open-positions-time" title="P/L updates from live ticks between MetaRPC syncs">
-            Live P/L
-          </span>
-        ) : null}
-        <button type="button" className="tv-chart-btn" onClick={() => void reload(true)} title="Refresh positions">
-          <RefreshCw size={12} /> Refresh
-        </button>
-        {allowManualClose && rows.length > 0 ? (
-          <>
+      {showBody ? (
+        <div className="open-positions-meta">
+          <div className="open-positions-meta-start">
+            <span className="position-count">
+              {summary.totalPositions} POSITION{summary.totalPositions === 1 ? '' : 'S'}
+            </span>
+            <FloatingPnlChip value={summary.totalFloatingProfit} size="lg" label="Total floating P/L" />
+            {tickLive ? (
+              <span className="open-positions-live-tag" title="P/L updates from live ticks between MetaRPC syncs">
+                Live P/L
+              </span>
+            ) : null}
+            {liveSymbolQuotes.length > 0 ? (
+              <div className="open-positions-symbol-live-row">
+                {liveSymbolQuotes.map((quote) => (
+                  <span
+                    key={quote.symbol}
+                    className={`open-positions-symbol-live${tickLive ? ' is-streaming' : ''}`}
+                    title="Chalu symbol · live bid / ask"
+                  >
+                    <strong>{quote.symbol}</strong>
+                    <em>
+                      {formatPrice(quote.bid)} / {formatPrice(quote.ask)}
+                    </em>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <div className="open-positions-meta-actions">
             <button
               type="button"
-              className="tv-chart-btn"
-              disabled={closingAll || closingTicket !== null}
-              onClick={() => setBulkModifyOpen(true)}
-              title="Set the same SL/TP on every open position"
+              className={`tv-chart-btn${refreshing ? ' is-refreshing' : ''}`}
+              onClick={() => void reload(true)}
+              disabled={refreshing}
+              title="Refresh positions"
             >
-              <SlidersHorizontal size={12} /> Set all SL
+              <RefreshCw size={12} className={refreshing ? 'spin' : undefined} /> Refresh
             </button>
-            <button
-              type="button"
-              className="tv-chart-btn tv-chart-btn-danger"
-              disabled={closingAll || closingTicket !== null}
-              onClick={() => setConfirmCloseAll(true)}
-              title="Close every open position at market"
-            >
-              <LogOut size={12} /> Close all
-            </button>
-          </>
-        ) : null}
-        {updatedAt && <span className="open-positions-time">Updated {updatedAt.toLocaleTimeString()}</span>}
-        {actionMsg && (
-          <span className="broker-alert inline-alert" role="status">
-            {actionMsg}
+            {allowManualClose ? (
+              <>
+                <button
+                  type="button"
+                  className="tv-chart-btn"
+                  disabled={closingAll || closingTicket !== null || refreshing}
+                  onClick={() => setBulkModifyOpen(true)}
+                  title="Set the same SL/TP on every open position"
+                >
+                  <SlidersHorizontal size={12} /> Set all SL
+                </button>
+                <button
+                  type="button"
+                  className="tv-chart-btn tv-chart-btn-danger"
+                  disabled={closingAll || closingTicket !== null || refreshing}
+                  onClick={() => setConfirmCloseAll(true)}
+                  title="Close every open position at market"
+                >
+                  <LogOut size={12} /> Close all
+                </button>
+              </>
+            ) : null}
+          </div>
+          <div className="open-positions-meta-end">
+            {updatedAt ? (
+              <span className="open-positions-time">Updated {updatedAt.toLocaleTimeString()}</span>
+            ) : (
+              <span className="open-positions-time open-positions-time-placeholder" aria-hidden>
+                —
+              </span>
+            )}
+          </div>
+        </div>
+      ) : null}
+      {actionMsg ? (
+        <p className="broker-alert open-positions-action-msg" role="status">
+          {actionMsg}
+        </p>
+      ) : null}
+      {error && rows.length === 0 ? <p className="broker-alert open-positions-load-error" role="status">{error}</p> : null}
+      {showInitialLoad ? (
+        <div className="open-positions-loading">
+          <LoaderCircle size={16} className="spin" /> Syncing MT5 positions…
+        </div>
+      ) : null}
+      {showEmpty ? (
+        <div className="empty-positions open-positions-empty-in-wrap">
+          <span className="positions-icon">
+            <CandlestickChart size={18} />
           </span>
-        )}
-      </div>
-      {groups.map((group) => (
+          <div>
+            <strong>No open positions</strong>
+            <p>Manual or auto trades on connected MT5 accounts appear here in real time.</p>
+          </div>
+          <span className="position-count">0 POSITIONS</span>
+        </div>
+      ) : null}
+      {showBody && groups.map((group) => (
         <div key={group.id} className="open-positions-group">
-          {groupBy !== 'flat' && (
-            <h3 className="open-positions-group-title">
-              {group.title} · {group.rows.length} position{group.rows.length === 1 ? '' : 's'}
-            </h3>
+          {(groupBy !== 'flat' || group.title) && (
+            <div className="open-positions-group-head">
+              <div className="open-positions-group-head-main">
+                <h3 className="open-positions-group-title">
+                  {group.title} · {group.rows.length} position{group.rows.length === 1 ? '' : 's'}
+                </h3>
+                {group.accountId ? (
+                  <FloatingPnlChip value={group.floatingProfit} size="md" label="Account P/L" />
+                ) : (
+                  <FloatingPnlChip value={group.floatingProfit} size="md" label="Group P/L" />
+                )}
+              </div>
+              {allowManualClose && group.accountId ? (
+                <button
+                  type="button"
+                  className="tv-chart-btn tv-chart-btn-danger open-positions-group-exit"
+                  disabled={
+                    closingAll
+                    || closingTicket !== null
+                    || refreshing
+                    || closingAccountId === group.accountId
+                  }
+                  onClick={() =>
+                    setConfirmCloseAccount({
+                      accountId: group.accountId!,
+                      title: group.title,
+                      count: group.rows.length,
+                    })
+                  }
+                  title={`Close every open position on ${group.title}`}
+                >
+                  {closingAccountId === group.accountId ? (
+                    <LoaderCircle size={12} className="spin" />
+                  ) : (
+                    <LogOut size={12} />
+                  )}
+                  Exit all
+                </button>
+              ) : null}
+            </div>
           )}
           <div className="open-positions-table-wrap">
             <PositionTable
               rows={group.rows}
               compact={compact}
+              wideTable={wideTable}
               showStrategy={showStrategyColumn}
               strategyForAccount={strategyForAccount}
               allowManualClose={allowManualClose}
               closingTicket={closingTicket}
+              tickLive={tickLive}
               onRequestClose={requestClose}
               onRequestModify={requestModify}
             />
           </div>
         </div>
       ))}
-      {!compact && (
+      {showBody && !compact && (
         <p className="open-positions-hint">
-          Positions resync every few seconds; P/L between syncs is estimated from live ticks. Strategy column reflects the{' '}
-          <strong>auto-trade session</strong> on each account. Use <strong>Modify</strong> per row or <strong>Set all SL</strong> for bulk changes.
+          Live column shows exit mark (bid for BUY, ask for SELL) from tick streams. Positions resync every few seconds. Strategy column reflects the{' '}
+          <strong>auto-trade session</strong> on each account. Use <strong>Exit all</strong> per account header or top <strong>Close all</strong> for every terminal.
         </p>
       )}
       {closeTarget && (
@@ -516,6 +727,47 @@ export function OpenPositionsPanel({
           void reload(true);
         }}
       />
+      {confirmCloseAccount && (
+        <div
+          className="confirm-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="close-account-title"
+          onClick={() => {
+            if (!closingAccountId) setConfirmCloseAccount(null);
+          }}
+        >
+          <div className="confirm-dialog confirm-dialog-premium" onClick={(e) => e.stopPropagation()}>
+            <header className="confirm-dialog-head">
+              <span className="eyebrow">EXIT ACCOUNT</span>
+              <h2 id="close-account-title">
+                Close all {confirmCloseAccount.count} position{confirmCloseAccount.count === 1 ? '' : 's'} on{' '}
+                {confirmCloseAccount.title}?
+              </h2>
+              <p className="confirm-dialog-subtitle">Market exit on this terminal only — other accounts stay open.</p>
+            </header>
+            <div className="confirm-dialog-actions">
+              <button
+                type="button"
+                className="confirm-btn-secondary"
+                disabled={closingAccountId !== null}
+                onClick={() => setConfirmCloseAccount(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="confirm-btn-danger"
+                disabled={closingAccountId !== null}
+                onClick={() => void confirmCloseAccountPositions()}
+              >
+                {closingAccountId ? <LoaderCircle size={16} className="spin" /> : <LogOut size={16} />}
+                <span>{closingAccountId ? 'Closing…' : 'Exit all on account'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {confirmCloseAll && (
         <div
           className="confirm-overlay"

@@ -55,7 +55,8 @@ type StrategyId =
   | 'GOLD_SCALP_SWEEP'
   | 'RANGE_TRADING'
   | 'MTF_TREND_FOLLOWING'
-  | 'SMART_SR_BREAKOUT';
+  | 'SMART_SR_BREAKOUT'
+  | 'XAUUSD_MRPC_SCALP';
 
 /** One setting: what the engine does each ~45s cycle. */
 type EngineRunMode = 'off' | 'trade' | 'telegram' | 'both';
@@ -271,7 +272,7 @@ function istTodayCalendar(): string {
 function defaultTimeframeForStrategy(id: StrategyId): string {
   if (id === 'GOLD_SCALP' || id === 'GOLD_SCALP_SWEEP') return '16388';
   if (id === 'GOLD_SCALP_H1') return '16385';
-  if (id === 'GOLD_SCALP_M5') return '5';
+  if (id === 'GOLD_SCALP_M5' || id === 'XAUUSD_MRPC_SCALP') return '5';
   if (id === 'SMC_GOLD_PRO' || id === 'SMC_GOLD_CHALLENGE') return '15';
   if (id === 'MSM_SCALP') return '1';
   if (id === 'BREAKOUT_RETEST_FIB') return '15';
@@ -351,8 +352,6 @@ export function AutoTradeConsole() {
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
   const hydratedSessionKeyRef = useRef('');
 
-  const MAX_TRADES_PER_DAY = 20;
-
   const connected = useMemo(
     () => accounts.filter((a) => a.platform === 'MT5' && a.connectionStatus === 'CONNECTED'),
     [accounts],
@@ -376,11 +375,14 @@ export function AutoTradeConsole() {
     session?.enabled && engineRunMode === 'telegram' && telegramAlertsSupported(strategyId),
   );
   const activeRunMode = session ? runModeFromSession(session) : 'off';
-  const maxTrades = session?.maxTradesPerDay ?? MAX_TRADES_PER_DAY;
+  const maxTrades = session?.maxTradesPerDay;
   const tradesToday = session?.executionsToday ?? session?.tradesToday ?? 0;
   const openCount = session?.openPositionCount ?? 0;
   const statusMode = !session ? 'idle' : engineActive ? (session.lastError && running ? 'error' : 'running') : 'stopped';
-  const tradeProgress = maxTrades > 0 ? Math.min(100, (tradesToday / maxTrades) * 100) : 0;
+  const tradeProgress =
+    maxTrades != null && maxTrades > 0 ? Math.min(100, (tradesToday / maxTrades) * 100) : 0;
+  const execTodayLabel =
+    maxTrades != null && maxTrades > 0 ? `${tradesToday} / ${maxTrades}` : String(tradesToday);
 
   const applySession = useCallback((
     row: AutoTradeSession | null,
@@ -870,10 +872,17 @@ export function AutoTradeConsole() {
           </div>
           <div className="auto-trade-metric-box">
             <span>Executions today</span>
-            <strong>{tradesToday} <span className="auto-trade-metric-dim">/ {maxTrades}</span></strong>
-            <div className="auto-trade-progress" aria-hidden>
-              <i style={{ width: `${tradeProgress}%` }} />
-            </div>
+            <strong>
+              {tradesToday}
+              {maxTrades != null && maxTrades > 0 ? (
+                <span className="auto-trade-metric-dim"> / {maxTrades}</span>
+              ) : null}
+            </strong>
+            {maxTrades != null && maxTrades > 0 ? (
+              <div className="auto-trade-progress" aria-hidden>
+                <i style={{ width: `${tradeProgress}%` }} />
+              </div>
+            ) : null}
           </div>
           <div className="auto-trade-metric-box">
             <span>Last signal</span>
@@ -941,7 +950,7 @@ export function AutoTradeConsole() {
               </span>
             )}
             {session && (
-              <span className="strategy-sync-chip muted">Open {openCount} · Exec {tradesToday}/{maxTrades}</span>
+              <span className="strategy-sync-chip muted">Open {openCount} · Exec {execTodayLabel}</span>
             )}
           </div>
         </div>
@@ -1075,13 +1084,14 @@ export function AutoTradeConsole() {
                   />
                 </label>
               </div>
-              <div className="lab-section">
-                <h3 className="lab-section-title">Capital growth mode</h3>
-                <p className="lab-strategy-desc">
-                  Parallel entries (max open), min <strong>$</strong> profit per trade. Order lot = <strong>base lot</strong> (default 0.01).
-                  Optional: scale lot from broker equity (challenge table). Default <strong>ON</strong> for MRPC Scalp.
-                  Turn <strong>Backtest exits</strong> off for clean $ exits, or leave on — growth still books at min $ when floating profit hits.
-                </p>
+            </div>
+
+            <div className="lab-section">
+              <h3 className="lab-section-title">Capital growth mode</h3>
+              <p className="lab-strategy-desc">
+                Small frequent profits, several parallel legs — tuned for <strong>MRPC Scalp</strong>. Save after changes.
+                Trail / pyramid are off in growth; each leg closes near <strong>min $ profit</strong>.
+              </p>
                 {session?.enableCapitalGrowthMode && session?.capitalGrowthPlan && (
                   <p className="lab-strategy-desc">
                     <strong>Applied on server</strong>
@@ -1097,28 +1107,30 @@ export function AutoTradeConsole() {
                     Growth settings changed — click <strong>Save settings</strong> (or Start) to apply on the bot.
                   </p>
                 )}
-                <label className="lab-toggle">
-                  <input
-                    type="checkbox"
-                    checked={enableCapitalGrowthMode}
-                    onChange={(e) => {
-                      const on = e.target.checked;
-                      setEnableCapitalGrowthMode(on);
-                      if (on) {
-                        setEnableTargetTrailing(false);
-                        setEnablePyramidLayers(false);
-                        setTakeProfitMoney(capitalGrowthMinProfitUsd || '1');
-                      }
-                      if (session?.enabled) {
-                        void deployRunMode(engineRunMode, undefined, 'save', {
-                          preserveRuntime: true,
-                          growthModeOverride: on,
-                        });
-                      }
-                    }}
-                  />
-                  <span>Enable capital growth mode on this session</span>
-                </label>
+                <div className="lab-toggle-stack">
+                  <label className="lab-toggle">
+                    <input
+                      type="checkbox"
+                      checked={enableCapitalGrowthMode}
+                      onChange={(e) => {
+                        const on = e.target.checked;
+                        setEnableCapitalGrowthMode(on);
+                        if (on) {
+                          setEnableTargetTrailing(false);
+                          setEnablePyramidLayers(false);
+                          setTakeProfitMoney(capitalGrowthMinProfitUsd || '1');
+                        }
+                        if (session?.enabled) {
+                          void deployRunMode(engineRunMode, undefined, 'save', {
+                            preserveRuntime: true,
+                            growthModeOverride: on,
+                          });
+                        }
+                      }}
+                    />
+                    <span>Enable capital growth mode on this session</span>
+                  </label>
+                </div>
                 <div className="broker-form-grid strategy-form-grid">
                   <label>
                     Min profit / trade ($)
@@ -1163,39 +1175,73 @@ export function AutoTradeConsole() {
                     />
                   </label>
                 </div>
-                <label className="lab-toggle">
-                  <input
-                    type="checkbox"
-                    checked={capitalGrowthEquityLotTiers}
-                    onChange={(e) => setCapitalGrowthEquityLotTiers(e.target.checked)}
-                    disabled={!enableCapitalGrowthMode}
-                  />
-                  <span>Scale lot from broker equity (off = always base lot, e.g. 0.01)</span>
-                </label>
-                <label className="lab-toggle">
-                  <input
-                    type="checkbox"
-                    checked={capitalGrowthContinuousEntry}
-                    onChange={(e) => {
-                      setCapitalGrowthContinuousEntry(e.target.checked);
-                      if (session?.enabled) {
-                        void deployRunMode(engineRunMode, undefined, 'save', { preserveRuntime: true });
-                      }
-                    }}
-                    disabled={!enableCapitalGrowthMode}
-                  />
-                  <span>Continuous algo entries (refill flat slots ~12s, M5 momentum robot)</span>
-                </label>
-                <label className="lab-toggle">
-                  <input
-                    type="checkbox"
-                    checked={capitalGrowthAutoFlip}
-                    onChange={(e) => setCapitalGrowthAutoFlip(e.target.checked)}
-                    disabled={!enableCapitalGrowthMode}
-                  />
-                  <span>Auto flip basket when live M5 turns opposite (~18s confirm, then close all legs)</span>
-                </label>
-              </div>
+                <div className="lab-toggle-stack">
+                  <label className="lab-toggle">
+                    <input
+                      type="checkbox"
+                      checked={capitalGrowthEquityLotTiers}
+                      onChange={(e) => setCapitalGrowthEquityLotTiers(e.target.checked)}
+                      disabled={!enableCapitalGrowthMode}
+                    />
+                    <span>Scale lot from broker equity (off = fixed base lot only)</span>
+                  </label>
+                  <label className="lab-toggle">
+                    <input
+                      type="checkbox"
+                      checked={capitalGrowthContinuousEntry}
+                      onChange={(e) => {
+                        setCapitalGrowthContinuousEntry(e.target.checked);
+                        if (session?.enabled) {
+                          void deployRunMode(engineRunMode, undefined, 'save', { preserveRuntime: true });
+                        }
+                      }}
+                      disabled={!enableCapitalGrowthMode}
+                    />
+                    <span>Continuous entries (~12s scan + M5 robot when a slot is empty)</span>
+                  </label>
+                  <label className="lab-toggle">
+                    <input
+                      type="checkbox"
+                      checked={capitalGrowthAutoFlip}
+                      onChange={(e) => setCapitalGrowthAutoFlip(e.target.checked)}
+                      disabled={!enableCapitalGrowthMode}
+                    />
+                    <span>Auto close opposite: live M5 विरुद्धचे legs ~18s नंतर बंद (आडवे राहू शकतात)</span>
+                  </label>
+                </div>
+                <div className="lab-growth-help">
+                  <h4>सेटिंग्स म्हणजे काय? / What each setting does</h4>
+                  <ul>
+                    <li>
+                      <strong>Enable growth</strong> — Several small trades; SL on broker, $ target from floating profit (no point trail).
+                    </li>
+                    <li>
+                      <strong>Min profit / trade ($)</strong> — Close that leg when floating profit reaches this (e.g. $1).
+                    </li>
+                    <li>
+                      <strong>Max parallel entries</strong> — BUY + SELL मिळून total (e.g. 5 legs); दोन्ही दिशा परवान.
+                    </li>
+                    <li>
+                      <strong>Base lot</strong> — Size per new leg (0.03 = your screenshot); Volume field is ignored while growth is on.
+                    </li>
+                    <li>
+                      <strong>Equity tiers</strong> — On = lot steps up with balance (challenge table); Off = always base lot.
+                    </li>
+                    <li>
+                      <strong>Continuous entries</strong> — Fills empty slots fast; robot uses <strong>live M5</strong> (forming candle).
+                    </li>
+                    <li>
+                      <strong>Auto flip</strong> — All legs closed if chart flips opposite ~18s; then bot can enter the new side.
+                    </li>
+                    <li>
+                      <strong>Live M5</strong> — Used for growth robot refills and auto-flip; full-scan BUY/SELL is <em>not</em> blocked vs live M5.
+                    </li>
+                  </ul>
+                </div>
+            </div>
+
+            <div className="lab-section">
+              <h3 className="lab-section-title"><Zap size={14} /> Strategy notes</h3>
               {strategyId === 'SMC_GOLD_CHALLENGE' && (
                 <>
                   <p className="lab-strategy-desc">
@@ -1263,6 +1309,11 @@ export function AutoTradeConsole() {
               {strategyId === 'BREAKOUT_RETEST_FIB' && (
                 <p className="lab-strategy-desc">
                   M15. Breakout of the prior 20-candle range, then retest entry. Fibonacci targets 38.2% / 61.8% / 100% of the breakout swing. Fixed stop 10 points.
+                </p>
+              )}
+              {strategyId === 'XAUUSD_MRPC_SCALP' && (
+                <p className="lab-strategy-desc">
+                  M5 live scalp: full SMC scan (H1/H4 + structure) or growth robot on <strong>live M5</strong> forming candle. Orders only when direction matches live M5; growth uses parallel same-side legs and optional auto-flip.
                 </p>
               )}
             </div>

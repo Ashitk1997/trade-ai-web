@@ -36,6 +36,7 @@ export function useHybridOpenPositions(opts?: {
   const [rows, setRows] = useState<OpenPositionRow[]>([]);
   const [summary, setSummary] = useState<OpenPositionsSnapshot>({ totalPositions: 0, totalFloatingProfit: 0 });
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [tickLive, setTickLive] = useState(false);
@@ -57,14 +58,16 @@ export function useHybridOpenPositions(opts?: {
       const anchor = anchorsRef.current.get(anchorKey);
       if (!anchor) return row;
       const profit = estimatePositionProfit(row, anchor, tick);
-      return { ...row, profit };
+      const liveMark = row.side === 'BUY' ? tick.bid : tick.ask;
+      return { ...row, profit, liveMark, liveBid: tick.bid, liveAsk: tick.ask };
     });
     return next;
   }, []);
 
   const load = useCallback(
     async (background = false) => {
-      if (!background && !hadRowsRef.current) setLoading(true);
+      if (background && hadRowsRef.current) setRefreshing(true);
+      else if (!background && !hadRowsRef.current) setLoading(true);
       try {
         const path = accountId
           ? `/api/brokers/accounts/${encodeURIComponent(accountId)}/positions`
@@ -116,6 +119,7 @@ export function useHybridOpenPositions(opts?: {
         }
       } finally {
         setLoading(false);
+        setRefreshing(false);
       }
     },
     [accountId, applyTicksToRows, filterSet],
@@ -202,6 +206,7 @@ export function useHybridOpenPositions(opts?: {
     rows,
     summary,
     loading,
+    refreshing,
     error,
     updatedAt,
     tickLive,

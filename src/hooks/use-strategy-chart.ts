@@ -38,7 +38,8 @@ export type StrategyId =
   | 'GOLD_SCALP_SWEEP'
   | 'RANGE_TRADING'
   | 'MTF_TREND_FOLLOWING'
-  | 'SMART_SR_BREAKOUT';
+  | 'SMART_SR_BREAKOUT'
+  | 'XAUUSD_MRPC_SCALP';
 type BrokerAccount = {
   id: string;
   platform: 'MT4' | 'MT5';
