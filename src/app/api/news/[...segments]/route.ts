@@ -14,9 +14,9 @@ async function forward(request: NextRequest, context: RouteContext) {
   if (method === 'POST' || method === 'PATCH') {
     const body = await request.json().catch(() => null);
     if (body === null) {
-      return proxyApiRequest(path, 'PATCH');
+      return proxyApiRequest(path, method, undefined, 20_000);
     }
-    return proxyApiRequest(path, 'PATCH', body, 20_000);
+    return proxyApiRequest(path, method, body, 20_000);
   }
   return proxyApiRequest(path, method);
 }

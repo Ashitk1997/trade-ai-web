@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CircleAlert, LoaderCircle, Send, TrendingUp } from 'lucide-react';
+import { CircleAlert, LoaderCircle, RefreshCw, Send, TrendingUp } from 'lucide-react';
 import {
   MT5_ORDER_TYPE_OPTIONS,
   Mt5OrderTypeValue,
@@ -23,6 +23,10 @@ type BrokerAccount = {
   brokerName: string;
   accountLogin: string;
   connectionStatus: ConnectionStatus;
+  balance?: number;
+  equity?: number;
+  freeMargin?: number;
+  currency?: string;
 };
 
 type OrderExecution = {
@@ -85,7 +89,24 @@ function parseOptionalPrice(raw: string): number | undefined {
   return n;
 }
 
-export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
+function formatAccountMoney(value: number | undefined, currency?: string) {
+  if (value === undefined || !Number.isFinite(value)) return '—';
+  const c = currency?.trim() || '';
+  return `${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${c ? ` ${c}` : ''}`;
+}
+
+export function ManualTrade({
+  accounts,
+  showOpenPositions = false,
+  onRefreshAccounts,
+  accountsRefreshing = false,
+}: {
+  accounts: BrokerAccount[];
+  /** Broker accounts page hides positions (use Positions nav). */
+  showOpenPositions?: boolean;
+  onRefreshAccounts?: () => void;
+  accountsRefreshing?: boolean;
+}) {
   const mt5Accounts = useMemo(
     () => accounts.filter((account) => account.platform === 'MT5'),
     [accounts],
@@ -292,8 +313,20 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
           <span className="eyebrow">ONE FORM · UP TO 5 MT5</span>
           <h2>Multi-account manual trade</h2>
         </div>
-        <span className="secure-note">
+        <span className="secure-note manual-trade-heading-actions">
           <TrendingUp size={14} /> MT5 market &amp; pending
+          {onRefreshAccounts ? (
+            <button
+              type="button"
+              className="refresh-button"
+              onClick={() => onRefreshAccounts()}
+              disabled={accountsRefreshing}
+              title="Refresh balances and connection status"
+              aria-label="Refresh accounts"
+            >
+              {accountsRefreshing ? <LoaderCircle size={15} className="spin" /> : <RefreshCw size={15} />}
+            </button>
+          ) : null}
         </span>
       </div>
       <p className="manual-trade-note">
@@ -304,8 +337,8 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
       {mt5Accounts.length === 0 ? (
         <p className="broker-alert" role="status">
           <CircleAlert size={15} />
-          No MT5 accounts yet. Add one under saved terminals below, or{' '}
-          <Link href="/brokers/accounts#account-form">add broker account</Link>.
+          No MT5 accounts yet.{' '}
+          <Link href="/brokers/accounts#account-form">Add a broker account</Link> first, then return here to trade.
         </p>
       ) : null}
 
@@ -367,21 +400,24 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
               Apply default to all rows
             </button>
           </div>
-          {connected.length === 0 ? (
-            <p className="manual-trade-target-hint">Connect at least one terminal to set per-account lots.</p>
+          {mt5Accounts.length === 0 ? (
+            <p className="manual-trade-target-hint">No MT5 accounts saved yet.</p>
           ) : (
             <table className="watch-table manual-trade-volume-table" aria-label="Per-account volume">
               <thead>
                 <tr>
                   {!allConnected ? <th>Inc.</th> : null}
                   <th>Account</th>
+                  <th>Balance</th>
+                  <th>Equity</th>
                   <th>Lots</th>
                   <th>Status</th>
                 </tr>
               </thead>
               <tbody>
-                {connected.map((account) => {
-                  const included = allConnected || Boolean(picked[account.id]);
+                {mt5Accounts.map((account) => {
+                  const isConnected = account.connectionStatus === 'CONNECTED';
+                  const included = isConnected && (allConnected || Boolean(picked[account.id]));
                   return (
                     <tr key={account.id} data-included={included ? '1' : '0'}>
                       {!allConnected ? (
@@ -390,18 +426,23 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
                             type="checkbox"
                             checked={Boolean(picked[account.id])}
                             onChange={() => toggleAccount(account.id)}
+                            disabled={!isConnected}
                             aria-label={`Include ${brokerAccountTitle(account)}`}
                           />
                         </td>
                       ) : null}
                       <td>{brokerAccountLabel(account)}</td>
+                      <td title={account.freeMargin !== undefined ? `Free margin ${formatAccountMoney(account.freeMargin, account.currency)}` : undefined}>
+                        {formatAccountMoney(account.balance, account.currency)}
+                      </td>
+                      <td>{formatAccountMoney(account.equity, account.currency)}</td>
                       <td>
                         <input
                           className="manual-trade-row-volume"
                           value={volumesByAccount[account.id] ?? defaultVolume}
                           onChange={(e) => setAccountVolume(account.id, e.target.value)}
                           inputMode="decimal"
-                          disabled={!canPlace}
+                          disabled={!isConnected}
                           aria-label={`Lots for ${account.accountLogin}`}
                         />
                       </td>
@@ -416,6 +457,11 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
               </tbody>
             </table>
           )}
+          {connected.length === 0 && mt5Accounts.length > 0 ? (
+            <p className="manual-trade-target-hint">
+              Connect terminals on <Link href="/brokers/accounts">Broker accounts</Link> to enable lots and orders.
+            </p>
+          ) : null}
           <p className="manual-trade-target-hint">
             One click will send to {targetIds.length} account{targetIds.length === 1 ? '' : 's'} with the lots above.
           </p>
@@ -525,7 +571,7 @@ export function ManualTrade({ accounts }: { accounts: BrokerAccount[] }) {
         ) : null}
       </form>
     </section>
-    <MultiTradePositions accountIds={targetIds} />
+    {showOpenPositions ? <MultiTradePositions accountIds={targetIds} /> : null}
     <BrokerPendingHistory accountIds={targetIds} />
     </>
   );

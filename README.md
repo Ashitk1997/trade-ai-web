@@ -12,6 +12,8 @@ Next.js App Router frontend for TradeAI Pro. All UI, styles, and browser-facing 
 
 Run `npm run typecheck` and `npm run build` for validation. The dashboard does not display seeded trading or account data.
 
+The Backtest screen accepts an optional stop-loss distance in price points; leave it blank to use the selected strategy setup. Some strategies use this as a maximum structural stop, while the challenge plan has a fixed stop. This does not change auto-trade settings, and past results do not guarantee future profit.
+
 ## Mobile app (PWA)
 
 TradeAI Pro installs as a **Progressive Web App** — no separate app store build required.

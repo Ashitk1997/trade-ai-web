@@ -1077,6 +1077,7 @@ export const TradingChart = forwardRef<
           {refreshing && <span className="tv-pnl-chip">Sync…</span>}
           {liveTick && (
             <span className="tv-pnl-chip live">
+              {liveTick.source === 'poll' ? 'Fallback · ' : ''}
               {formatPrice(liveTick.bid, data.symbol)} / {formatPrice(liveTick.ask, data.symbol)}
             </span>
           )}

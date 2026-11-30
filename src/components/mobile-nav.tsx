@@ -16,7 +16,14 @@ import {
   X,
   Activity,
   ArrowLeftRight,
+  History,
+  LogOut,
 } from 'lucide-react';
+
+async function signOut() {
+  await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+  window.location.assign('/');
+}
 
 const primaryTabs = [
   { href: '/', label: 'Home', icon: LayoutDashboard, match: (p: string) => p === '/' },
@@ -32,7 +39,9 @@ const moreLinks = [
   { href: '/ai-analysis', label: 'AI scan', icon: Sparkles },
   { href: '/strategies', label: 'Strategies', icon: Gauge },
   { href: '/reports', label: 'Reports', icon: Activity },
+  { href: '/trade-history', label: 'History', icon: History },
   { href: '/backtest', label: 'Backtest', icon: FlaskConical },
+  { href: '/telegram-alerts', label: 'TG alerts', icon: Radio },
   { href: '/telegram-signals', label: 'TG signals', icon: Radio },
   { href: '/billing', label: 'Billing', icon: CreditCard },
 ] as const;
@@ -98,6 +107,15 @@ export function MobileNav() {
                 );
               })}
             </ul>
+            <button
+              type="button"
+              className="mobile-more-signout"
+              onClick={() => void signOut()}
+              aria-label="Sign out"
+            >
+              <LogOut size={18} />
+              Sign out
+            </button>
           </div>
         </>
       )}

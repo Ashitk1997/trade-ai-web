@@ -15,6 +15,7 @@ async function proxy(request: NextRequest, method: string, segments: string[]) {
   const path = segments.map((part) => encodeURIComponent(part)).join('/');
   const search = request.nextUrl.search;
   const url = `${getApiUrl()}/telegram-group-signals/${path}${search}`;
+  const isExport = path === 'signals/export';
 
   let body: string | undefined;
   if (method !== 'GET' && method !== 'HEAD') {
@@ -40,15 +41,35 @@ async function proxy(request: NextRequest, method: string, segments: string[]) {
       signal: AbortSignal.timeout(
         method === 'GET'
           ? 25_000
-          : segments.includes('import-history')
+          : isExport || segments.includes('import-history')
             ? 120_000
             : 45_000,
       ),
     });
+    const contentType = response.headers.get('content-type') ?? '';
+    if (
+      contentType.includes('spreadsheetml') ||
+      contentType.includes('application/octet-stream')
+    ) {
+      const bytes = await response.arrayBuffer();
+      const headers = new Headers();
+      headers.set('Content-Type', contentType);
+      const disposition = response.headers.get('content-disposition');
+      if (disposition) headers.set('Content-Disposition', disposition);
+      const exportRows = response.headers.get('x-tg-export-rows');
+      if (exportRows) headers.set('X-Tg-Export-Rows', exportRows);
+      return new NextResponse(bytes, { status: response.status, headers });
+    }
     const payload = await response.json().catch(() => ({ message: 'Telegram group signals request failed.' }));
     return NextResponse.json(payload, { status: response.status });
   } catch {
-    return NextResponse.json({ message: 'The Telegram group signals API is unavailable.' }, { status: 503 });
+    return NextResponse.json(
+      {
+        message:
+          'Backend API is down or not reachable. Start trade-ai-api (npm run start:dev, port 4000) and check TRADEAI_API_URL in web .env.',
+      },
+      { status: 503 },
+    );
   }
 }
 

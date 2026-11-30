@@ -1,8 +1,8 @@
 type Side = 'BUY' | 'SELL';
 
-/** Gold: 1.00 price = 100 pips (4101 → 4102). */
+/** Backtest convention: 1.00 price point = 10 pips. */
 export function pricePointsToPips(points: number): number {
-  return Math.round(points * 100);
+  return Math.round(points * 1000) / 100;
 }
 
 export function formatTradePoints(points: number): string {
@@ -16,9 +16,11 @@ export function formatTradePipsFromPoints(points: number): string {
 
 export function formatBacktestTradeStatus(
   exit: string,
-  trade?: { tp1Hit?: boolean; tp2Hit?: boolean; tp3Hit?: boolean },
+  trade?: { tp1Hit?: boolean; tp2Hit?: boolean; tp3Hit?: boolean; stopGap?: boolean },
 ): string {
   if (exit === 'OPEN') return 'OPEN';
+  if (exit === 'PROFIT_PROTECT') return 'PROFIT PROTECT';
+  if (exit === 'STOP_LOSS' && trade?.stopGap) return 'SL HIT · GAP';
   if (trade?.tp3Hit || exit === 'TARGET_3') return 'ALL TARGET HIT';
   if (trade?.tp2Hit) return 'TP1 HIT · TP2 HIT';
   if (trade?.tp1Hit) return 'TP1 HIT';

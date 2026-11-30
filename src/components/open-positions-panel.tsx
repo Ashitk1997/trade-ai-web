@@ -154,7 +154,7 @@ function PositionTable({
             <td>{formatPrice(row.priceOpen)}</td>
             <td className="open-positions-live-cell">
               {row.liveMark !== undefined ? (
-                <span className={`open-positions-live-mark${tickLive ? ' is-streaming' : ''}`} title="Live mark (bid for BUY, ask for SELL)">
+                <span className={`open-positions-live-mark${tickLive ? ' is-streaming' : ''}`} title="Latest mark (stream or fallback; bid for BUY, ask for SELL)">
                   {formatPrice(row.liveMark)}
                   {!compact && row.liveBid !== undefined && row.liveAsk !== undefined ? (
                     <small className="open-positions-live-bidask">
@@ -237,7 +237,7 @@ export function OpenPositionsPanel({
   allowManualClose?: boolean;
   onSummary?: (summary: OpenPositionsSnapshot, rows: OpenPositionRow[]) => void;
 }) {
-  const { rows, summary, loading, refreshing, error, updatedAt, tickLive, reload } = useHybridOpenPositions({
+  const { rows, summary, loading, refreshing, error, updatedAt, tickLive, hasTickEstimates, reload } = useHybridOpenPositions({
     accountId,
     pollMs,
     onSummary,
@@ -472,9 +472,9 @@ export function OpenPositionsPanel({
               {summary.totalPositions} POSITION{summary.totalPositions === 1 ? '' : 'S'}
             </span>
             <FloatingPnlChip value={summary.totalFloatingProfit} size="lg" label="Total floating P/L" />
-            {tickLive ? (
-              <span className="open-positions-live-tag" title="P/L updates from live ticks between MetaRPC syncs">
-                Live P/L
+            {hasTickEstimates ? (
+              <span className="open-positions-live-tag" title="Estimated P/L from live ticks between broker syncs">
+                {tickLive ? 'Est. live P/L' : 'Est. P/L'}
               </span>
             ) : null}
             {liveSymbolQuotes.length > 0 ? (
@@ -483,7 +483,7 @@ export function OpenPositionsPanel({
                   <span
                     key={quote.symbol}
                     className={`open-positions-symbol-live${tickLive ? ' is-streaming' : ''}`}
-                    title="Chalu symbol · live bid / ask"
+                    title="Current symbol · latest bid / ask (stream or fallback)"
                   >
                     <strong>{quote.symbol}</strong>
                     <em>

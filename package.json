@@ -4,14 +4,16 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build && node scripts/prepare-standalone.mjs",
+    "build": "npm run sync:fcm-sw && next build && node scripts/prepare-standalone.mjs",
     "start": "next start",
     "start:prod": "node build/standalone/server.js",
     "start:release": "node release-web/server.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "sync:fcm-sw": "node scripts/sync-firebase-messaging-sw.mjs"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.3.4",
+    "firebase": "^11.10.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "lightweight-charts": "^5.0.9",

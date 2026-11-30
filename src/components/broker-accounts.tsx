@@ -3,8 +3,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Activity, CircleAlert, LoaderCircle, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, Unplug, Wifi, X } from 'lucide-react';
 import { brokerAccountLabel, brokerAccountTitle } from '@/lib/broker-account-label';
-import { ManualTrade } from './manual-trade';
-
 type ConnectionStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'DEGRADED' | 'UNKNOWN';
 type TradingMode = 'PAPER_TRADING' | 'LIVE';
 type BrokerAccount = {
@@ -51,6 +49,12 @@ async function readJson<T>(response: Response): Promise<ApiResult<T>> {
 
 function errorMessage(message: string | string[] | undefined, fallback: string) {
   return Array.isArray(message) ? message.join(' ') : message ?? fallback;
+}
+
+function formatBrokerMoney(value: number | undefined, currency?: string) {
+  if (value === undefined || !Number.isFinite(value)) return '—';
+  const c = currency?.trim() || '';
+  return `${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${c ? ` ${c}` : ''}`;
 }
 
 export function BrokerAccounts() {
@@ -378,110 +382,72 @@ export function BrokerAccounts() {
     }
   }
 
-  return (
-    <div className="broker-page-layout">
-      <ManualTrade accounts={accounts} />
-
-      <section className="section-panel broker-form-panel" id="account-form">
-        <div className="panel-heading broker-form-heading">
-          <div><span className="eyebrow">NEW CONNECTION</span><h2>Add broker account</h2></div>
-          <span className="secure-note"><ShieldCheck size={14} /> Encrypted at rest</span>
+  const accountListBody = (
+    <>
+      {listError && <p className="broker-alert" role="alert"><CircleAlert size={15} />{listError}</p>}
+      {accountActionNotice && <p className="broker-alert broker-action-notice" role="status">{accountActionNotice}</p>}
+      {loading ? (
+        <div className="broker-empty"><LoaderCircle size={18} className="spin" /><span>Loading accounts...</span></div>
+      ) : accounts.length === 0 ? (
+        <div className="broker-empty">
+          <span className="broker-empty-icon"><Activity size={18} /></span>
+          <strong>No broker accounts added</strong>
+          <p>Use the add form on the left to create your first MT5 login.</p>
         </div>
-        <form className="broker-form" onSubmit={createAccount}>
-          <div className="broker-form-grid">
-            <label>Platform<select name="platform" defaultValue="MT5"><option value="MT5">MetaTrader 5</option><option value="MT4">MetaTrader 4</option></select></label>
-            <label>Connection type<select value={connectionMode} onChange={(event) => setConnectionMode(event.target.value as 'CLUSTER' | 'HOST')}><option value="CLUSTER">Broker server / cluster</option><option value="HOST">Host and port</option></select></label>
-            <label>Account name<input name="displayName" placeholder="e.g. Main live, Prop #2" maxLength={80} required /></label>
-            <label>Broker company<input name="brokerName" placeholder="e.g. IC Markets" maxLength={120} required /></label>
-            <label>{connectionMode === 'CLUSTER' ? 'Server / cluster name' : 'Host'}<input name="serverName" placeholder={connectionMode === 'CLUSTER' ? 'ECMarketsGroupLtd-Live01' : '183.36.36.88'} maxLength={180} required /></label>
-            <label>Account number<input name="accountLogin" inputMode="numeric" autoComplete="off" pattern="[0-9]{1,20}" maxLength={20} required /></label>
-            <label>Account password<input name="password" type="password" autoComplete="new-password" maxLength={256} required /></label>
-            {connectionMode === 'HOST' && <label>Port<input name="port" type="number" min={1} max={65535} defaultValue={443} required /></label>}
-            <label className="broker-search-row">
-              Find exact server name
-              <div className="broker-search-inline">
-                <input
-                  value={companySearch}
-                  onChange={(event) => setCompanySearch(event.target.value)}
-                  placeholder="EC Markets, Octa, Exness…"
-                  maxLength={80}
-                />
-                <button type="button" className="refresh-button" onClick={() => void searchBrokerServers()} disabled={serverSearchBusy}>
-                  {serverSearchBusy ? <LoaderCircle size={15} className="spin" /> : 'Search'}
-                </button>
-              </div>
-            </label>
-          </div>
-          {serverSearchError && <p className="form-error" role="alert">{serverSearchError}</p>}
-          {serverSearchHits.length > 0 && (
-            <ul className="broker-server-picklist">
-              {serverSearchHits.flatMap((group) => group.servers.map((server) => (
-                <li key={`${group.company}-${server.name}`}>
-                  <button type="button" onClick={() => applyServerName(server.name)}>
-                    {server.name}
-                  </button>
-                  {server.hosts[0] && (
-                    <button type="button" className="broker-host-pick" onClick={() => applyServerName(server.name, server.hosts[0])}>
-                      Use host {server.hosts[0]}
-                    </button>
-                  )}
-                </li>
-              )))}
-            </ul>
-          )}
-          {formError && <p className="form-error" role="alert">{formError}</p>}
-          <div className="broker-form-footer"><p><strong>Server name must match MT5 exactly</strong> (File → Login to Trade Account). Demo and live use different servers — e.g. ECMarketsLtd-Demo vs ECMarketsLtd-MT5-Live02. Use the <strong>trading password</strong>, not the investor (read-only) password.</p><button className="submit-button broker-submit" type="submit" disabled={saving}>{saving ? <LoaderCircle size={15} className="spin" /> : <Plus size={15} />}{saving ? 'Saving...' : 'Save account'}</button></div>
-        </form>
-      </section>
-
-      <section className="section-panel broker-list-panel">
-        <div className="panel-heading"><div><span className="eyebrow">SAVED TERMINALS</span><h2>Broker accounts <span className="count-badge">{accounts.length}</span></h2></div><button className="refresh-button" onClick={() => void loadAccounts()} disabled={loading} aria-label="Refresh accounts" title="Refresh accounts"><RefreshCw size={15} /></button></div>
-        {listError && <p className="broker-alert" role="alert"><CircleAlert size={15} />{listError}</p>}
-        {accountActionNotice && <p className="broker-alert broker-action-notice" role="status">{accountActionNotice}</p>}
-        {loading ? <div className="broker-empty"><LoaderCircle size={18} className="spin" /><span>Loading accounts...</span></div> : accounts.length === 0 ? <div className="broker-empty"><span className="broker-empty-icon"><Activity size={18} /></span><strong>No broker accounts added</strong><p>Add an MT4 or MT5 account to manage its terminal connection.</p></div> : (
-          <div className="broker-account-list">
-            {accounts.map((account) => (
-              <article className="broker-account-row-wrap" key={account.id}>
-                <div className="broker-account-row">
+      ) : (
+        <div className="broker-account-list broker-account-list-clean">
+          {accounts.map((account) => (
+              <article className="broker-account-row-wrap broker-simple-card" key={account.id}>
+                <div className="broker-account-row broker-simple-row">
                   <span className={`platform-mark ${account.platform.toLowerCase()}`}>{account.platform}</span>
                   <div className="broker-account-details">
                     <strong>{brokerAccountTitle(account)}</strong>
                     <span>
-                      {account.brokerName} · {account.accountLogin} <i>/</i> {account.serverName}
+                      {account.brokerName} · {account.accountLogin} · {account.serverName}
                     </span>
-                    <small>{account.connectionMode === 'HOST' ? 'Host connection' : 'Broker cluster'} · {account.tradingMode === 'LIVE' ? 'Live mode' : 'Paper'} · {account.enabled === false ? 'Disabled' : 'Enabled'} · {account.tradingAllowed ? 'Trading allowed' : 'Trading off'}{account.liveTradingEnabled ? ' · Live flag on' : ''}</small>
-                    {account.currency && (account.balance !== undefined || account.equity !== undefined) && (
-                      <small>Bal {account.balance ?? '—'} · Eq {account.equity ?? '—'} · Margin {account.margin ?? '—'} · Free {account.freeMargin ?? '—'} {account.currency}</small>
+                    {account.connectionStatus === 'CONNECTED' ? (
+                      <p className="broker-balance-line">
+                        Balance <strong>{formatBrokerMoney(account.balance, account.currency)}</strong>
+                        {' · '}
+                        Equity <strong>{formatBrokerMoney(account.equity, account.currency)}</strong>
+                      </p>
+                    ) : (
+                      <p className="broker-balance-line broker-balance-line-muted">Connect to see balance</p>
                     )}
                   </div>
-                  <span className={`connection-badge ${account.connectionStatus.toLowerCase()}`}><i />{account.connectionStatus}</span>
-                  <div className="broker-row-actions">
-                    <button type="button" className="row-connect" onClick={() => void patchControls(account, { enabled: account.enabled === false })} disabled={busyAccount === account.id} title={account.enabled === false ? 'Enable this account' : 'Disable this account'}>{account.enabled === false ? 'Enable' : 'Disable'}</button>
-                    <button type="button" className="row-connect" onClick={() => void patchControls(account, { tradingAllowed: !account.tradingAllowed })} disabled={busyAccount === account.id} title="Allow or stop paper trading for this account">{account.tradingAllowed ? 'Stop trading' : 'Allow paper'}</button>
-                    <button type="button" className="row-action" onClick={() => (editingId === account.id ? closeEdit() : openEdit(account))} disabled={busyAccount === account.id || editSaving} title="Edit login details" aria-label={`Edit ${account.brokerName}`}><Pencil size={14} /></button>
-                    <button type="button" className="row-action" onClick={() => void runAction(account, 'status')} disabled={busyAccount === account.id} title="Check terminal status" aria-label={`Check ${account.brokerName} status`}><RefreshCw size={14} /></button>
-                    {(account.connectionStatus === 'DISCONNECTED' || account.connectionStatus === 'UNKNOWN') ? <button type="button" className="row-connect" onClick={() => void runAction(account, 'connect')} disabled={busyAccount === account.id} title="Connect terminal"><Wifi size={14} />{busyAccount === account.id ? 'Working...' : 'Connect'}</button> : account.connectionStatus === 'CONNECTING' ? <button type="button" className="row-action" disabled title="Connection attempt is in progress" aria-label="Connection attempt in progress"><LoaderCircle size={14} className="spin" /></button> : <button type="button" className="row-action disconnect-action" onClick={() => void runAction(account, 'disconnect')} disabled={busyAccount === account.id} title="Disconnect or reset terminal session" aria-label={`Disconnect ${account.brokerName}`}><Unplug size={14} /></button>}
-                    <button
-                      type="button"
-                      className="row-action remove-action"
-                      onClick={() => askRemoveAccount(account)}
-                      disabled={busyAccount === account.id}
-                      title="Remove broker account permanently"
-                      aria-label={`Remove ${account.brokerName}`}
-                    >
+                  <span className={`connection-badge ${account.connectionStatus.toLowerCase()}`}>
+                    <i />
+                    {account.connectionStatus}
+                  </span>
+                  <div className="broker-row-actions broker-simple-actions">
+                    {(account.connectionStatus === 'DISCONNECTED' || account.connectionStatus === 'UNKNOWN') ? (
+                      <button type="button" className="row-connect" onClick={() => void runAction(account, 'connect')} disabled={busyAccount === account.id}>
+                        <Wifi size={14} />
+                        {busyAccount === account.id ? '…' : 'Connect'}
+                      </button>
+                    ) : account.connectionStatus === 'CONNECTING' ? (
+                      <button type="button" className="row-connect" disabled>
+                        <LoaderCircle size={14} className="spin" />
+                      </button>
+                    ) : (
+                      <button type="button" className="row-action disconnect-action" onClick={() => void runAction(account, 'disconnect')} disabled={busyAccount === account.id} title="Disconnect">
+                        <Unplug size={14} />
+                      </button>
+                    )}
+                    <button type="button" className="row-action" onClick={() => void runAction(account, 'status')} disabled={busyAccount === account.id} title="Refresh balance">
+                      <RefreshCw size={14} />
+                    </button>
+                    <button type="button" className="row-action" onClick={() => (editingId === account.id ? closeEdit() : openEdit(account))} disabled={busyAccount === account.id || editSaving} title="Edit">
+                      <Pencil size={14} />
+                    </button>
+                    <button type="button" className="row-action remove-action" onClick={() => askRemoveAccount(account)} disabled={busyAccount === account.id} title="Remove">
                       <Trash2 size={14} />
                     </button>
                   </div>
                 </div>
-                <div className="broker-account-trade-actions" aria-label={`Trade actions for ${brokerAccountLabel(account)}`}>
-                  <button type="button" className="row-connect destructive-trade-action" onClick={() => void runAccountTradeAction(account, 'close-all')} disabled={busyAccount === account.id || account.platform !== 'MT5' || account.connectionStatus !== 'CONNECTED'}>
-                    {busyAccount === account.id ? <LoaderCircle size={13} className="spin" /> : null}Close All Positions
-                  </button>
-                  <button type="button" className="row-connect" onClick={() => void runAccountTradeAction(account, 'close-profitable')} disabled={busyAccount === account.id || account.platform !== 'MT5' || account.connectionStatus !== 'CONNECTED'}>Close Profitable Positions</button>
-                  <button type="button" className="row-connect" onClick={() => void runAccountTradeAction(account, 'close-losing')} disabled={busyAccount === account.id || account.platform !== 'MT5' || account.connectionStatus !== 'CONNECTED'}>Close Losing Positions</button>
-                  <button type="button" className="row-connect destructive-trade-action" onClick={() => void runAccountTradeAction(account, 'delete-pending')} disabled={busyAccount === account.id || account.platform !== 'MT5' || account.connectionStatus !== 'CONNECTED'}>Delete Pending Orders</button>
-                </div>
-                {account.lastConnectionError && editingId !== account.id && <p className="account-error">{account.lastConnectionError}</p>}
+                {account.lastConnectionError && editingId !== account.id && (
+                  <p className="account-error">{account.lastConnectionError}</p>
+                )}
                 {editingId === account.id && editDraft && (
                   <form className="broker-edit-form" onSubmit={(event) => void updateAccount(event, account.id)}>
                     <div className="broker-edit-heading">
@@ -563,9 +529,110 @@ export function BrokerAccounts() {
                 )}
               </article>
             ))}
+        </div>
+      )}
+    </>
+  );
+
+  return (
+    <div className="broker-page-layout broker-page-layout-stacked">
+      <div className="broker-form-sessions-pair broker-list-form-pair" id="account-form">
+        <div className="broker-pair-header-row">
+          <div className="broker-pair-header-cell">
+            <p className="panel-title-one-line">
+              <span className="eyebrow">NEW CONNECTION</span>
+              <span className="panel-title-sep" aria-hidden>·</span>
+              <span>Add broker account</span>
+            </p>
+            <span className="secure-note"><ShieldCheck size={14} /> Encrypted at rest</span>
           </div>
-        )}
-      </section>
+          <div className="broker-pair-header-cell">
+            <p className="panel-title-one-line">
+              <span className="eyebrow">SAVED TERMINALS</span>
+              <span className="panel-title-sep" aria-hidden>·</span>
+              <span>Broker accounts</span>
+              <span className="count-badge">{accounts.length}</span>
+            </p>
+            <button
+              type="button"
+              className="refresh-button"
+              onClick={() => void loadAccounts()}
+              disabled={loading}
+              aria-label="Refresh accounts"
+              title="Refresh accounts"
+            >
+              <RefreshCw size={15} />
+            </button>
+          </div>
+        </div>
+        <div className="broker-pair-content-row">
+          <section className="section-panel broker-form-panel broker-form-panel-inset">
+            <form className="broker-form" onSubmit={createAccount}>
+          <div className="broker-form-grid">
+            <label>Platform<select name="platform" defaultValue="MT5"><option value="MT5">MetaTrader 5</option><option value="MT4">MetaTrader 4</option></select></label>
+            <label>Connection type<select value={connectionMode} onChange={(event) => setConnectionMode(event.target.value as 'CLUSTER' | 'HOST')}><option value="CLUSTER">Broker server / cluster</option><option value="HOST">Host and port</option></select></label>
+            <label>Account name<input name="displayName" placeholder="e.g. Main live, Prop #2" maxLength={80} required /></label>
+            <label>Broker company<input name="brokerName" placeholder="e.g. IC Markets" maxLength={120} required /></label>
+            <label>{connectionMode === 'CLUSTER' ? 'Server / cluster name' : 'Host'}<input name="serverName" placeholder={connectionMode === 'CLUSTER' ? 'ECMarketsGroupLtd-Live01' : '183.36.36.88'} maxLength={180} required /></label>
+            <label>Account number<input name="accountLogin" inputMode="numeric" autoComplete="off" pattern="[0-9]{1,20}" maxLength={20} required /></label>
+            {connectionMode === 'HOST' ? (
+              <label className="broker-field-span-2">Port<input name="port" type="number" min={1} max={65535} defaultValue={443} required /></label>
+            ) : null}
+            <label>Account password<input name="password" type="password" autoComplete="new-password" maxLength={256} required /></label>
+            <label>
+              Find exact server name
+              <input
+                value={companySearch}
+                onChange={(event) => setCompanySearch(event.target.value)}
+                placeholder="EC Markets, Octa, Exness…"
+                maxLength={80}
+              />
+            </label>
+            <div className="broker-search-btn-wrap">
+              <span className="broker-search-btn-label">Server lookup</span>
+              <button
+                type="button"
+                className="broker-search-submit"
+                onClick={() => void searchBrokerServers()}
+                disabled={serverSearchBusy}
+              >
+                {serverSearchBusy ? <LoaderCircle size={15} className="spin" /> : null}
+                <span>{serverSearchBusy ? 'Searching…' : 'Search servers'}</span>
+              </button>
+            </div>
+          </div>
+          {serverSearchError && <p className="form-error" role="alert">{serverSearchError}</p>}
+          {serverSearchHits.length > 0 && (
+            <ul className="broker-server-picklist">
+              {serverSearchHits.flatMap((group) => group.servers.map((server) => (
+                <li key={`${group.company}-${server.name}`}>
+                  <button type="button" onClick={() => applyServerName(server.name)}>
+                    {server.name}
+                  </button>
+                  {server.hosts[0] && (
+                    <button type="button" className="broker-host-pick" onClick={() => applyServerName(server.name, server.hosts[0])}>
+                      Use host {server.hosts[0]}
+                    </button>
+                  )}
+                </li>
+              )))}
+            </ul>
+          )}
+          {formError && <p className="form-error" role="alert">{formError}</p>}
+          <div className="broker-form-footer">
+            <p>Use the <strong>trading password</strong> from MT5. Server name must match exactly.</p>
+            <button className="submit-button broker-submit" type="submit" disabled={saving}>
+              {saving ? <LoaderCircle size={15} className="spin" /> : <Plus size={15} />}
+              {saving ? 'Saving...' : 'Save account'}
+            </button>
+          </div>
+        </form>
+          </section>
+          <section className="section-panel broker-list-panel broker-list-panel-inset broker-form-panel-inset">
+            {accountListBody}
+          </section>
+        </div>
+      </div>
 
       {removeTarget && (
         <div

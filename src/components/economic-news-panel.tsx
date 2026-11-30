@@ -186,6 +186,32 @@ export function EconomicNewsPanel({ isAdmin = false }: { isAdmin?: boolean }) {
     void saveSettings({ manualOverrideActive: true, manualOverrideUntil: until });
   }
 
+  async function testNewsTelegram() {
+    setBusy(true);
+    setMessage('');
+    try {
+      const res = await fetch('/api/news/telegram/test', { method: 'POST' });
+      const body = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        message?: string;
+        deliveryChatId?: string;
+      } | null;
+      if (!res.ok) {
+        setMessage(body?.message ?? 'Telegram test failed.');
+        return;
+      }
+      if (body?.ok) {
+        setMessage(
+          `Test news alert sent to Telegram group${body.deliveryChatId ? ` (${body.deliveryChatId})` : ''}.`,
+        );
+      } else {
+        setMessage(body?.message ?? 'Telegram test did not send.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function syncCalendarNow() {
     setBusy(true);
     setMessage('');
@@ -419,8 +445,16 @@ export function EconomicNewsPanel({ isAdmin = false }: { isAdmin?: boolean }) {
             onChange={(e) => void saveSettings({ newsTelegramAlerts: e.target.checked })}
             disabled={busy || !settings}
           />
-          Telegram news alerts
+          Telegram news alerts (same group as auto-trade · TELEGRAM_CHAT_ID)
         </label>
+        <button
+          type="button"
+          className="lab-secondary-btn"
+          disabled={busy || settings?.newsTelegramAlerts === false}
+          onClick={() => void testNewsTelegram()}
+        >
+          Send test to Telegram group
+        </button>
         <label className="news-toggle">
           <input
             type="checkbox"

@@ -33,7 +33,9 @@ export async function proxyBrokerRequest(
       body,
       cache: 'no-store',
       signal: AbortSignal.timeout(
-        (method === 'POST' && path.endsWith('/connect'))
+        method === 'GET' && path.startsWith('/brokers/accounts/trade-history')
+          ? 120_000
+          : (method === 'POST' && path.endsWith('/connect'))
           ? 35_000
           : ((method === 'DELETE' && path.endsWith('/pending-orders')) ||
               (method === 'POST' && (path.endsWith('/orders') ||

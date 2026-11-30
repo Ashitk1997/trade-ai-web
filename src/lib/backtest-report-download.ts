@@ -10,7 +10,7 @@ const HEADERS = [
   'Strategy',
   'Entry',
   'Exit',
-  'Lot size (pips)',
+  'Contract size (oz/lot)',
   'Lots',
   'SL',
   'Points',
@@ -54,6 +54,7 @@ type Trade = {
   tp3: number;
   exit: string;
   exitPrice?: number;
+  stopGap?: boolean;
   grossPoints: number;
   pnlUsd: number;
   pnlInr: number;
@@ -69,6 +70,7 @@ export type BacktestDownload = {
   exitLabel: string;
   historyNote: string;
   usdInr: number;
+  suppressInr?: boolean;
   lots: number;
   ema200: boolean;
   sections: Array<{ exitMode: string; summary: Summary; trades: Trade[] }>;
@@ -151,6 +153,7 @@ function metricLine(summary: Summary) {
 }
 
 function sheetRows(report: BacktestDownload, section: BacktestDownload['sections'][number]): Cell[][] {
+  const inrText = (value: number) => report.suppressInr ? '—' : formatInrPnl(value);
   const grouped = new Map<string, Trade[]>();
   const trades = [...section.trades].sort((a, b) => a.timeIst.localeCompare(b.timeIst));
   for (const trade of trades) {
@@ -164,7 +167,7 @@ function sheetRows(report: BacktestDownload, section: BacktestDownload['sections
     rows.push([
       { text: label, span: 12, fill },
       { text: formatUsdPnl(usd), sign: signOf(usd), fill },
-      { text: formatInrPnl(inr), sign: signOf(inr), fill },
+      { text: inrText(inr), sign: report.suppressInr ? 0 : signOf(inr), fill },
       { text: '', fill },
     ]);
   };
@@ -189,14 +192,14 @@ function sheetRows(report: BacktestDownload, section: BacktestDownload['sections
         { text: formatTradePoints(trade.grossPoints), sign: signOf(trade.grossPoints) },
         { text: formatTradePipsFromPoints(trade.grossPoints), sign: signOf(trade.grossPoints) },
         { text: formatUsdPnl(trade.pnlUsd), sign: signOf(trade.pnlUsd) },
-        { text: formatInrPnl(trade.pnlInr), sign: signOf(trade.pnlInr) },
+        { text: inrText(trade.pnlInr), sign: report.suppressInr ? 0 : signOf(trade.pnlInr) },
         { text: formatBacktestTradeStatus(trade.exit, trade) },
       ]);
     }
     rows.push([
       { text: `${formatSheetDay(dateKey)} day total`, span: 12, fill: 'day' },
       { text: formatUsdPnl(dayUsd), sign: signOf(dayUsd), fill: 'day' },
-      { text: formatInrPnl(dayInr), sign: signOf(dayInr), fill: 'day' },
+      { text: inrText(dayInr), sign: report.suppressInr ? 0 : signOf(dayInr), fill: 'day' },
       { text: '', fill: 'day' },
     ]);
   }

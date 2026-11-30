@@ -67,9 +67,9 @@ const lightPresets: Record<ThemePreset, PresetTokens> = {
     surface: '#ffffff',
     surfaceRaised: '#f6f9f7',
     line: '#d4ddd7',
-    text: '#141a17',
-    muted: '#5c6a62',
-    quiet: '#7a8780',
+    text: '#121a16',
+    muted: '#3f4a44',
+    quiet: '#56625c',
     red: '#c45f4f',
   },
   ocean: {
@@ -152,6 +152,10 @@ function tokensFor(settings: ThemeSettings): PresetTokens {
   return { ...base, mint: settings.customAccent, mintDim };
 }
 
+function colorMix(a: string, b: string, amount: number): string {
+  return `color-mix(in srgb, ${a} ${Math.round(amount * 100)}%, ${b})`;
+}
+
 export function applyThemeToDocument(settings: ThemeSettings): 'dark' | 'light' {
   const appearance = resolveAppearance(settings.mode);
   const tokens = tokensFor(settings);
@@ -162,7 +166,6 @@ export function applyThemeToDocument(settings: ThemeSettings): 'dark' | 'light' 
   root.style.setProperty('--canvas', tokens.canvas);
   root.style.setProperty('--surface', tokens.surface);
   root.style.setProperty('--surface-raised', tokens.surfaceRaised);
-  root.style.setProperty('--surface-hover', tokens.surfaceRaised);
   root.style.setProperty('--line', tokens.line);
   root.style.setProperty('--line-soft', tokens.line);
   root.style.setProperty('--text', tokens.text);
@@ -173,6 +176,40 @@ export function applyThemeToDocument(settings: ThemeSettings): 'dark' | 'light' 
   root.style.setProperty('--gold', tokens.mint);
   root.style.setProperty('--gold-dim', tokens.mintDim);
   root.style.setProperty('--red', tokens.red);
+  const surfaceHover =
+    appearance === 'light'
+      ? colorMix(tokens.line, tokens.surfaceRaised, 0.55)
+      : '#222a26';
+  root.style.setProperty('--surface-hover', surfaceHover);
+  root.style.setProperty('--surface-2', tokens.surfaceRaised);
+  root.style.setProperty('--chrome', tokens.surface);
+  root.style.setProperty('--chrome-raised', tokens.surfaceRaised);
+  root.style.setProperty('--field-bg', tokens.surfaceRaised);
+  root.style.setProperty('--field-border', tokens.line);
+  root.style.setProperty('--field-text', tokens.text);
+  root.style.setProperty('--nav-fg', tokens.muted);
+  root.style.setProperty('--nav-active-bg', tokens.mintDim);
+  root.style.setProperty('--heading-fg', tokens.text);
+  root.style.setProperty(
+    '--text-heading',
+    appearance === 'light' ? '#0f1613' : '#d7dfd9',
+  );
+  root.style.setProperty(
+    '--text-strong',
+    appearance === 'light' ? '#0a0f0d' : '#e8efea',
+  );
+  root.style.setProperty('--tv-bg', tokens.canvas);
+  root.style.setProperty('--tv-pane', appearance === 'light' ? tokens.canvas : '#0d1110');
+  root.style.setProperty('--tv-toolbar', tokens.surfaceRaised);
+  root.style.setProperty('--tv-border', tokens.line);
+  root.style.setProperty('--tv-grid', tokens.line);
+  root.style.setProperty('--tv-text', tokens.text);
+  root.style.setProperty('--tv-text-muted', tokens.muted);
+  root.style.setProperty('--tv-quiet', tokens.quiet);
+  root.style.setProperty('--tv-hover', surfaceHover);
+  root.style.setProperty('--tv-active-bg', tokens.mintDim);
+  root.style.setProperty('--tv-active-ring', appearance === 'light' ? tokens.mint : '#3d6b52');
+  root.style.setProperty('--tv-accent-fg', appearance === 'light' ? tokens.text : '#122019');
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', tokens.canvas);
   return appearance;

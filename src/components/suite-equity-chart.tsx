@@ -12,6 +12,12 @@ import {
 
 type Point = { time: UTCTimestamp; value: number };
 
+function cssVar(name: string, fallback: string): string {
+  if (typeof window === 'undefined') return fallback;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+}
+
 function buildSeries(base: number | undefined, seed: number): Point[] {
   const start = base && base > 0 ? base : 10000;
   const out: Point[] = [];
@@ -33,38 +39,79 @@ export function SuiteEquityChart({ equity }: { equity?: number }) {
 
   useEffect(() => {
     if (!host.current) return;
-    const chart = createChart(host.current, {
-      layout: {
-        background: { type: ColorType.Solid, color: 'transparent' },
-        textColor: '#6e665c',
-        fontFamily: 'DM Mono, Consolas, monospace',
-      },
-      grid: {
-        vertLines: { color: '#2a241c22' },
-        horzLines: { color: '#2a241c44' },
-      },
-      rightPriceScale: { visible: false },
-      leftPriceScale: { visible: false },
-      timeScale: { visible: false, borderVisible: false },
-      crosshair: { vertLine: { visible: false }, horzLine: { visible: false } },
-      handleScroll: false,
-      handleScale: false,
-    });
-    const series = chart.addSeries(AreaSeries, {
-      lineColor: '#78d7ae',
-      topColor: 'rgba(120, 215, 174, 0.38)',
-      bottomColor: 'rgba(120, 215, 174, 0.02)',
-      lineWidth: 2,
-    });
-    chartRef.current = chart;
-    seriesRef.current = series;
+
+    const applyChartTheme = () => {
+      const mint = cssVar('--mint', '#78d7ae');
+      const muted = cssVar('--muted', '#88948d');
+      const line = cssVar('--line', '#29312d');
+      return { mint, muted, line };
+    };
+
+    let chart: IChartApi;
+    let series: ISeriesApi<'Area'>;
+
+    const paint = () => {
+      const { mint, muted, line } = applyChartTheme();
+      if (!chartRef.current || !seriesRef.current) return;
+      chartRef.current.applyOptions({
+        layout: { textColor: muted },
+        grid: {
+          vertLines: { color: `${line}33` },
+          horzLines: { color: `${line}66` },
+        },
+      });
+      seriesRef.current.applyOptions({
+        lineColor: mint,
+        topColor: `${mint}66`,
+        bottomColor: `${mint}08`,
+      });
+    };
+
+    const mount = () => {
+      const { mint, muted, line } = applyChartTheme();
+      chart = createChart(host.current!, {
+        layout: {
+          background: { type: ColorType.Solid, color: 'transparent' },
+          textColor: muted,
+          fontFamily: 'DM Mono, Consolas, monospace',
+        },
+        grid: {
+          vertLines: { color: `${line}33` },
+          horzLines: { color: `${line}66` },
+        },
+        rightPriceScale: { visible: false },
+        leftPriceScale: { visible: false },
+        timeScale: { visible: false, borderVisible: false },
+        crosshair: { vertLine: { visible: false }, horzLine: { visible: false } },
+        handleScroll: false,
+        handleScale: false,
+      });
+      series = chart.addSeries(AreaSeries, {
+        lineColor: mint,
+        topColor: `${mint}66`,
+        bottomColor: `${mint}08`,
+        lineWidth: 2,
+      });
+      chartRef.current = chart;
+      seriesRef.current = series;
+    };
+
+    mount();
+    paint();
 
     const ro = new ResizeObserver(() => {
-      chart.applyOptions({ width: host.current?.clientWidth ?? 0, height: host.current?.clientHeight ?? 0 });
+      chartRef.current?.applyOptions({
+        width: host.current?.clientWidth ?? 0,
+        height: host.current?.clientHeight ?? 0,
+      });
     });
     ro.observe(host.current);
 
+    const themeObs = new MutationObserver(() => paint());
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-preset'] });
+
     return () => {
+      themeObs.disconnect();
       ro.disconnect();
       chart.remove();
       chartRef.current = null;

@@ -11,7 +11,8 @@ type OpenPositionsResponse = {
 import { estimatePositionProfit, type ProfitAnchor } from '@/lib/position-profit-estimate';
 import { POSITIONS_STRUCTURE_POLL_MS } from '@/lib/positions-poll';
 
-const MAX_TICK_STREAMS = 8;
+// HTTP/1.1 allows only 6 connections per origin; keep SSE streams low so navigation/API calls are never starved.
+const MAX_TICK_STREAMS = 3;
 const TICK_UI_THROTTLE_MS = 150;
 
 type StreamKey = string;
@@ -42,10 +43,9 @@ export function useHybridOpenPositions(opts?: {
   const [tickLive, setTickLive] = useState(false);
   const [ownerEmail, setOwnerEmail] = useState('');
 
-  const rowsRef = useRef(rows);
-  rowsRef.current = rows;
+  const brokerRowsRef = useRef<OpenPositionRow[]>([]);
   const anchorsRef = useRef<Map<string, ProfitAnchor>>(new Map());
-  const lastTickRef = useRef<Map<StreamKey, { bid: number; ask: number }>>(new Map());
+  const lastTickRef = useRef<Map<StreamKey, { bid: number; ask: number; receivedAt: number }>>(new Map());
   const onSummaryRef = useRef(opts?.onSummary);
   onSummaryRef.current = opts?.onSummary;
   const hadRowsRef = useRef(false);
@@ -53,7 +53,7 @@ export function useHybridOpenPositions(opts?: {
   const applyTicksToRows = useCallback((base: OpenPositionRow[]) => {
     const next = base.map((row) => {
       const tick = lastTickRef.current.get(streamKey(row.accountId, row.symbol));
-      if (!tick) return row;
+      if (!tick || Date.now() - tick.receivedAt >= 8_000) return row;
       const anchorKey = `${row.accountId}:${row.ticket}`;
       const anchor = anchorsRef.current.get(anchorKey);
       if (!anchor) return row;
@@ -88,7 +88,7 @@ export function useHybridOpenPositions(opts?: {
         for (const row of nextRows) {
           const anchorKey = `${row.accountId}:${row.ticket}`;
           const tick = lastTickRef.current.get(streamKey(row.accountId, row.symbol));
-          const mark = tick
+          const mark = tick && Date.now() - tick.receivedAt < 8_000
             ? row.side === 'BUY'
               ? tick.bid
               : tick.ask
@@ -99,6 +99,7 @@ export function useHybridOpenPositions(opts?: {
           });
         }
 
+        brokerRowsRef.current = nextRows;
         nextRows = applyTicksToRows(nextRows);
         const floatSum = nextRows.reduce((s: number, r: OpenPositionRow) => s + (r.profit ?? 0), 0);
         const nextSummary: OpenPositionsSnapshot = {
@@ -125,14 +126,21 @@ export function useHybridOpenPositions(opts?: {
     [accountId, applyTicksToRows, filterSet],
   );
 
-  const streamTargets = useMemo(() => {
+  const streamConfig = useMemo(() => {
     const keys = new Map<StreamKey, { accountId: string; symbol: string }>();
     for (const row of rows) {
       const k = streamKey(row.accountId, row.symbol);
       if (!keys.has(k)) keys.set(k, { accountId: row.accountId, symbol: row.symbol.trim() });
     }
-    return [...keys.values()].slice(0, MAX_TICK_STREAMS);
+    return {
+      key: JSON.stringify([...keys.values()].slice(0, MAX_TICK_STREAMS)),
+      allTargetsFit: keys.size <= MAX_TICK_STREAMS,
+    };
   }, [rows]);
+  const streamTargets = useMemo(
+    () => JSON.parse(streamConfig.key) as Array<{ accountId: string; symbol: string }>,
+    [streamConfig.key],
+  );
 
   useEffect(() => {
     void load(false);
@@ -146,10 +154,16 @@ export function useHybridOpenPositions(opts?: {
       return;
     }
 
+    setTickLive(false);
     const sources = new Map<StreamKey, EventSource>();
+    const streamTicks = new Map<StreamKey, number>();
+    const updateStreamStatus = () => {
+      setTickLive(streamConfig.allTargetsFit && streamTicks.size === streamTargets.length
+        && [...streamTicks.values()].every((time) => Date.now() - time < 5_000));
+    };
     let uiTimer: ReturnType<typeof setTimeout> | null = null;
     const flushUi = () => {
-      const base = rowsRef.current;
+      const base = brokerRowsRef.current;
       const next = applyTicksToRows(base);
       const floatSum = next.reduce((s, r) => s + (r.profit ?? 0), 0);
       setRows(next);
@@ -164,6 +178,17 @@ export function useHybridOpenPositions(opts?: {
         flushUi();
       }, TICK_UI_THROTTLE_MS);
     };
+    const statusTimer = setInterval(() => {
+      let expired = false;
+      for (const [key, tick] of lastTickRef.current) {
+        if (Date.now() - tick.receivedAt >= 8_000) {
+          lastTickRef.current.delete(key);
+          expired = true;
+        }
+      }
+      if (expired) scheduleFlush();
+      updateStreamStatus();
+    }, 1_000);
 
     for (const target of streamTargets) {
       const key = streamKey(target.accountId, target.symbol);
@@ -177,30 +202,44 @@ export function useHybridOpenPositions(opts?: {
             type?: string;
             bid?: number;
             ask?: number;
+            source?: string;
             message?: string;
           };
           if (payload.type === 'ready') {
-            setTickLive(true);
             return;
           }
-          if (payload.type === 'error') return;
+          if (payload.type === 'error') {
+            streamTicks.delete(key);
+            lastTickRef.current.delete(key);
+            scheduleFlush();
+            updateStreamStatus();
+            return;
+          }
           if (typeof payload.bid === 'number' && typeof payload.ask === 'number') {
-            lastTickRef.current.set(key, { bid: payload.bid, ask: payload.ask });
-            setTickLive(true);
+            lastTickRef.current.set(key, { bid: payload.bid, ask: payload.ask, receivedAt: Date.now() });
+            if (payload.source === 'stream') streamTicks.set(key, Date.now());
+            else streamTicks.delete(key);
+            updateStreamStatus();
             scheduleFlush();
           }
         } catch {
           /* ignore */
         }
       };
-      source.onerror = () => setTickLive(false);
+      source.onerror = () => {
+        streamTicks.delete(key);
+        lastTickRef.current.delete(key);
+        scheduleFlush();
+        updateStreamStatus();
+      };
     }
 
     return () => {
       if (uiTimer) clearTimeout(uiTimer);
+      clearInterval(statusTimer);
       for (const source of sources.values()) source.close();
     };
-  }, [streamTargets, applyTicksToRows]);
+  }, [streamTargets, streamConfig.allTargetsFit, applyTicksToRows]);
 
   return {
     rows,
@@ -210,6 +249,7 @@ export function useHybridOpenPositions(opts?: {
     error,
     updatedAt,
     tickLive,
+    hasTickEstimates: rows.some((row) => row.liveMark !== undefined),
     ownerEmail,
     reload: (background = false) => load(background),
   };

@@ -4,19 +4,18 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Activity, ArrowDownToLine, ArrowLeftRight, ArrowUpRight, Bell, CandlestickChart, CreditCard, Crown, FlaskConical,
-  CircleHelp, Command, Gauge, LayoutDashboard, LogOut, PanelLeftClose, PanelLeftOpen,
+  CircleHelp, Command, Gauge, History, LayoutDashboard, LogOut, PanelLeftClose, PanelLeftOpen,
   Radio, Newspaper, Search, Settings2, ShieldCheck, Sparkles, TrendingUp, WalletCards,
 } from 'lucide-react';
 import type { SessionUser } from '@/lib/session';
 import { AutoTradeConsole } from './auto-trade-console';
 import { BrokerAccounts } from './broker-accounts';
-import { ControlRoom } from './control-room';
 import type { OpenPositionsSnapshot } from './open-positions-panel';
-import { StrategyAssignments } from './strategy-assignments';
 import { BacktestScreen } from './backtest-screen';
 import { ChartPage } from './chart-page';
 import { StrategyLab } from './strategy-lab';
 import { TradeReports } from './trade-reports';
+import { TradeHistoryPage } from './trade-history-page';
 import { MobileNav } from './mobile-nav';
 import { PwaInstallHint } from './pwa-install-hint';
 import { NexusOverviewDashboard } from './nexus-overview-dashboard';
@@ -30,7 +29,11 @@ import { PlanUsageBanner } from './plan-usage-banner';
 import { MultiTradePage } from './multi-trade-page';
 import { SuitePageStrip } from './suite-page-strip';
 import { TelegramGroupSignalsPanel } from './telegram-group-signals-panel';
+import { TelegramAlertsWatch } from './telegram-alerts-watch';
 import { EconomicNewsPanel } from './economic-news-panel';
+import { NotificationsPanel } from './notifications-panel';
+import { PushNotificationBootstrap } from './push-notification-bootstrap';
+import { fetchNotificationFeed } from '@/lib/notifications';
 
 type DashboardView =
   | 'overview'
@@ -41,6 +44,7 @@ type DashboardView =
   | 'chart'
   | 'auto-trade'
   | 'reports'
+  | 'trade-history'
   | 'backtest'
   | 'market-watch'
   | 'ai-analysis'
@@ -48,6 +52,7 @@ type DashboardView =
   | 'billing'
   | 'admin'
   | 'telegram-signals'
+  | 'telegram-alerts'
   | 'news';
 type ApiStatus = 'checking' | 'online' | 'offline';
 
@@ -69,6 +74,14 @@ const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: s
   chart: { crumb: 'Chart', eyebrow: 'PRO CHART', title: 'Live strategy chart', subtitle: 'Strategy, symbol, timeframe, ticks, and signals in one view.', footer: 'PRO CHART', phase: 'CHART' },
   'auto-trade': { crumb: 'AI auto trade', eyebrow: 'AUTO EXECUTION', title: 'AI auto trade', subtitle: 'Live MT5 execution with SL, target, and strategy signals.', footer: 'AUTO EXECUTION', phase: 'PHASE 04' },
   reports: { crumb: 'Reports', eyebrow: 'TRADE REPORTS', title: 'Daily & weekly P&L', subtitle: '100 pips = 1.00 price = $1 on 0.01 lot. INR uses the dollar rate you enter.', footer: 'TRADE REPORTS', phase: 'PHASE 05' },
+  'trade-history': {
+    crumb: 'Trade history',
+    eyebrow: 'CLOSED TRADES',
+    title: 'All accounts trade history',
+    subtitle: 'Journal + MT5 closed deals · filter by IST date and account.',
+    footer: 'TRADE HISTORY',
+    phase: 'JOURNAL',
+  },
   backtest: { crumb: 'Backtest', eyebrow: 'STRATEGY BACKTEST', title: 'Strategy backtest', subtitle: 'Historical signals, stops, targets, and P&L for each strategy.', footer: 'HISTORICAL SIMULATION', phase: 'PHASE 06' },
   'market-watch': { crumb: 'Market watch', eyebrow: 'MARKET WATCH', title: 'Multi-instrument watchlist', subtitle: 'Symbols from your auto-trade sessions and default majors.', footer: 'MARKET DATA', phase: 'PHASE 08' },
   'ai-analysis': { crumb: 'AI analysis', eyebrow: 'AI ANALYSIS', title: 'Rule + momentum scanner', subtitle: 'Forward-test the latest bar with your chosen strategy engine.', footer: 'DECISION ENGINE', phase: 'PHASE 09' },
@@ -81,6 +94,14 @@ const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: s
     title: 'Telegram group signals',
     subtitle: 'Connect your Telegram account, pick groups, and read parsed trade signals (no auto-trade).',
     footer: 'TELEGRAM INGEST',
+    phase: 'ALERTS',
+  },
+  'telegram-alerts': {
+    crumb: 'TG alerts',
+    eyebrow: 'BOT ALERTS',
+    title: 'Telegram alerts watch',
+    subtitle: 'Strategy-wise lanes and every signal sent to your Telegram group (IST).',
+    footer: 'TELEGRAM OUT',
     phase: 'ALERTS',
   },
   news: {
@@ -98,6 +119,8 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
   const [autoTradeLive, setAutoTradeLive] = useState(false);
   const [overviewSummary, setOverviewSummary] = useState<OpenPositionsSnapshot | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationUnread, setNotificationUnread] = useState(0);
   const handleOverviewSummary = useCallback((summary: OpenPositionsSnapshot) => {
     setOverviewSummary(summary);
   }, []);
@@ -119,6 +142,23 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
       .catch(() => undefined);
     return () => { active = false; };
   }, [view]);
+
+  useEffect(() => {
+    let active = true;
+    const pull = () => {
+      fetchNotificationFeed(30)
+        .then((feed) => {
+          if (active) setNotificationUnread(feed.unreadCount);
+        })
+        .catch(() => undefined);
+    };
+    pull();
+    const timer = window.setInterval(pull, 90_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -159,8 +199,8 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
   }, []);
 
   async function signOut() {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    window.location.reload();
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    window.location.assign('/');
   }
 
   const connected = overviewSummary?.connectedAccounts ?? 0;
@@ -169,6 +209,7 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
 
   return (
     <div className={`workspace has-mobile-nav${view === 'chart' ? ' chart-page' : ''}${sidebarOpen ? '' : ' sidebar-collapsed'}`}>
+      <PushNotificationBootstrap />
       <aside className="sidebar" aria-hidden={!sidebarOpen}>
         <Link className="brand-lockup" href="/"><span className="brand-mark"><TrendingUp size={19} /></span><span>TRADE <b>NEXUS AI</b></span></Link>
         <div className="workspace-label">
@@ -193,8 +234,10 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
             <Sparkles size={17} /> AI auto trade
             {autoTradeLive && <span className="nav-run-dot" title="Auto trade running" />}
           </Link>
+          <Link className={`nav-item ${view === 'telegram-alerts' ? 'active' : ''}`} href="/telegram-alerts"><Bell size={17} /> TG alerts watch</Link>
           <Link className={`nav-item ${view === 'telegram-signals' ? 'active' : ''}`} href="/telegram-signals"><Radio size={17} /> TG group signals</Link>
           <Link className={`nav-item ${view === 'reports' ? 'active' : ''}`} href="/reports"><Activity size={17} /> Reports</Link>
+          <Link className={`nav-item ${view === 'trade-history' ? 'active' : ''}`} href="/trade-history"><History size={17} /> Trade history</Link>
           <Link className={`nav-item ${view === 'backtest' ? 'active' : ''}`} href="/backtest"><FlaskConical size={17} /> Backtest</Link>
           <span className="nav-section">SYSTEM</span>
           <Link className={`nav-item ${view === 'billing' ? 'active' : ''}`} href="/billing"><CreditCard size={17} /> Billing</Link>
@@ -214,7 +257,7 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
             <strong><i className={autoTradeLive ? 'pulse-live' : ''} /> {autoTradeLive ? 'LIVE AUTO' : hasLiveAccount ? 'CONNECTED' : 'STANDBY'}</strong>
             <small>{autoTradeLive ? 'Auto-trade on MT5' : hasLiveAccount ? 'Ready for execution' : 'Connect MT5'}</small>
           </div>
-          <div className="user-row"><span className="avatar">{user.email.slice(0, 1).toUpperCase()}</span><div className="user-meta"><strong>{user.email}</strong><span>Personal workspace</span></div><button onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={15} /></button></div>
+          <div className="user-row"><span className="avatar">{user.email.slice(0, 1).toUpperCase()}</span><div className="user-meta"><strong>{user.email}</strong><span>Personal workspace</span></div><button type="button" onClick={() => void signOut()} aria-label="Sign out" title="Sign out"><LogOut size={15} /></button></div>
         </div>
       </aside>
 
@@ -234,7 +277,7 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
             )}
             <div className="breadcrumb"><span>Workspace</span><span className="crumb-slash">/</span><strong>{meta.crumb}</strong></div>
           </div>
-          <div className="topbar-actions"><div className="api-indicator"><i className={`status-dot ${apiStatus}`} /> API {apiStatus === 'checking' ? 'CHECKING' : apiStatus === 'online' ? 'CONNECTED' : 'OFFLINE'}</div><button className="icon-button" aria-label="Search"><Search size={17} /></button><button className="icon-button" aria-label="Notifications"><Bell size={17} /></button><span className="top-avatar">{user.email.slice(0, 1).toUpperCase()}</span></div>
+          <div className="topbar-actions"><div className="api-indicator"><i className={`status-dot ${apiStatus}`} /> API {apiStatus === 'checking' ? 'CHECKING' : apiStatus === 'online' ? 'CONNECTED' : 'OFFLINE'}</div><button className="icon-button" aria-label="Search"><Search size={17} /></button><button type="button" className={`icon-button notifications-bell${notificationUnread > 0 ? ' has-unread' : ''}`} aria-label="Notifications" title="Notifications" onClick={() => setNotificationsOpen(true)}>{notificationUnread > 0 ? <span className="notif-badge" aria-hidden>{notificationUnread > 9 ? '9+' : notificationUnread}</span> : null}<Bell size={17} /></button><span className="top-avatar">{user.email.slice(0, 1).toUpperCase()}</span></div>
         </header>
 
         <span className="mobile-brand-strip" aria-hidden>
@@ -255,6 +298,8 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
               <Link className="connect-button active-connect" href="/chart"><CandlestickChart size={16} /> Full chart</Link>
             ) : view === 'auto-trade' ? (
               <Link className="connect-button active-connect" href="/chart"><CandlestickChart size={16} /> Chart</Link>
+            ) : view === 'telegram-alerts' ? (
+              <Link className="connect-button active-connect" href="/auto-trade"><Sparkles size={16} /> Auto-trade</Link>
             ) : view === 'ai-analysis' && hasLiveAccount ? (
               <span className="connect-button muted-connect" aria-live="polite">
                 <ShieldCheck size={16} /> MT5 session ready
@@ -294,10 +339,13 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
 
           {view === 'accounts' && (
             <>
-              <SuitePageStrip title="Broker terminals" subtitle="Connect MT4/MT5, live balance, and manual orders." />
+              <SuitePageStrip
+                oneLine
+                title="Broker terminals"
+                subtitle="Connect MT4/MT5, live balance, and manual orders."
+              />
               <PlanUsageBanner />
               <BrokerAccounts />
-              <ControlRoom focus="terminals" />
             </>
           )}
 
@@ -321,17 +369,33 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
 
           {view === 'strategies' && (
             <>
-              <SuitePageStrip title="AI strategies" subtitle="Assignments, control room, and strategy lab." />
-              <StrategyAssignments />
-              <ControlRoom focus="assignments" />
+              <SuitePageStrip title="AI strategies" subtitle="Backtest, tune parameters, and save profiles." />
               <StrategyLab />
             </>
           )}
 
           {view === 'auto-trade' && (
             <>
-              <SuitePageStrip title="Smart execution" subtitle="Live MT5 auto-trade with SL, targets, and Telegram alerts." />
+              <SuitePageStrip
+                title="Smart execution"
+                subtitle="Live MT5 auto-trade with SL, targets, and Telegram alerts."
+                actions={
+                  <Link className="connect-button" href="/telegram-alerts">
+                    TG alerts watch <ArrowUpRight size={14} />
+                  </Link>
+                }
+              />
               <AutoTradeConsole />
+            </>
+          )}
+
+          {view === 'telegram-alerts' && (
+            <>
+              <SuitePageStrip
+                title="Bot signal watch"
+                subtitle="Filter by strategy — primary lane and add-ons from AI auto trade."
+              />
+              <TelegramAlertsWatch />
             </>
           )}
 
@@ -346,6 +410,13 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
             <>
               <SuitePageStrip title="Performance analytics" subtitle="Daily and weekly journal from your auto-trade history." />
               <TradeReports />
+            </>
+          )}
+
+          {view === 'trade-history' && (
+            <>
+              <SuitePageStrip title="Trade history" subtitle="All terminals — closed trades with date range (IST)." />
+              <TradeHistoryPage />
             </>
           )}
 
@@ -392,6 +463,16 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
         </div>
       </main>
       <MobileNav />
+      <NotificationsPanel
+        open={notificationsOpen}
+        onUnreadChange={setNotificationUnread}
+        onClose={() => {
+          setNotificationsOpen(false);
+          void fetchNotificationFeed(30)
+            .then((feed) => setNotificationUnread(feed.unreadCount))
+            .catch(() => undefined);
+        }}
+      />
     </div>
   );
 }

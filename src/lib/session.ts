@@ -2,6 +2,18 @@ import { cookies } from 'next/headers';
 
 export const SESSION_COOKIE = 'tradeai_session';
 
+/** Cookie attrs must match on set and clear (see auth login + logout routes). */
+export function sessionCookieAttributes(maxAge: number) {
+  const cookieSecure = process.env.SESSION_COOKIE_SECURE === 'true';
+  return {
+    httpOnly: true,
+    secure: cookieSecure,
+    sameSite: 'lax' as const,
+    path: '/',
+    maxAge,
+  };
+}
+
 export async function getSessionToken(): Promise<string | null> {
   return (await cookies()).get(SESSION_COOKIE)?.value ?? null;
 }

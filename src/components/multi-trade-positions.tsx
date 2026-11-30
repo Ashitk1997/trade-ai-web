@@ -47,6 +47,7 @@ export function MultiTradePositions({
     error,
     updatedAt,
     tickLive,
+    hasTickEstimates,
     ownerEmail,
     reload,
   } = useHybridOpenPositions({
@@ -158,7 +159,7 @@ export function MultiTradePositions({
             Floating P/L {totalFloating >= 0 ? '+' : ''}
             {totalFloating.toFixed(2)}
           </span>
-          {tickLive ? <span className="open-positions-time">Live P/L</span> : null}
+          {hasTickEstimates ? <span className="open-positions-time">{tickLive ? 'Est. live P/L' : 'Est. P/L'}</span> : null}
           {updatedAt ? (
             <span className="open-positions-time">Updated {updatedAt.toLocaleTimeString()}</span>
           ) : null}

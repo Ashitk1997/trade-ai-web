@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getApiUrl, SESSION_COOKIE } from './session';
+import { getApiUrl, SESSION_COOKIE, sessionCookieAttributes } from './session';
 
 export async function authenticate(request: Request, action: 'login' | 'register') {
   let credentials: unknown;
@@ -33,16 +33,12 @@ export async function authenticate(request: Request, action: 'login' | 'register
       return NextResponse.json({ message: 'The API returned an invalid authentication response.' }, { status: 502 });
     }
 
-    const cookieSecure = process.env.SESSION_COOKIE_SECURE === 'true';
-
     const result = NextResponse.json({ user: payload.user });
-    result.cookies.set(SESSION_COOKIE, payload.accessToken, {
-      httpOnly: true,
-      secure: cookieSecure,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: Number(process.env.SESSION_MAX_AGE_SECONDS ?? 86_400),
-    });
+    result.cookies.set(
+      SESSION_COOKIE,
+      payload.accessToken,
+      sessionCookieAttributes(Number(process.env.SESSION_MAX_AGE_SECONDS ?? 86_400)),
+    );
     return result;
   } catch {
     return NextResponse.json({ message: 'The authentication service is unavailable.' }, { status: 503 });

@@ -5,6 +5,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 're
 import {
   CircleAlert,
   ExternalLink,
+  Info,
   LoaderCircle,
   Pause,
   Play,
@@ -31,7 +32,15 @@ import {
   subscribeStrategySetup,
 } from '@/lib/strategy-config-store';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
+import { strategyParamHelp } from '@/lib/strategy-param-help';
 import { TRADING_TIMEFRAME_OPTIONS, timeframeLabel } from '@/lib/trading-timeframes';
+import {
+  deployShowTelegramSection,
+  deployUsesCapitalGrowth,
+  deployUsesChallengePlan,
+  deployUsesPointRisk,
+  deployUsesPyramidAndTrail,
+} from '@/lib/auto-trade-deploy-fields';
 
 type StrategyId =
   | 'AI_MOMENTUM'
@@ -56,7 +65,9 @@ type StrategyId =
   | 'RANGE_TRADING'
   | 'MTF_TREND_FOLLOWING'
   | 'SMART_SR_BREAKOUT'
-  | 'XAUUSD_MRPC_SCALP';
+  | 'XAUUSD_MRPC_SCALP'
+  | 'XAUUSD_MRPC_SWING'
+  | 'XAUUSD_MRPC_SWING_H4';
 
 /** One setting: what the engine does each ~45s cycle. */
 type EngineRunMode = 'off' | 'trade' | 'telegram' | 'both';
@@ -86,7 +97,27 @@ type AutoTradeSession = {
   volume: number;
   strategyId: StrategyId;
   telegramStrategyId?: StrategyId;
-  telegramWatchStrategies?: Array<{ strategyId: StrategyId; timeframe?: number; alertsEnabled?: boolean }>;
+  telegramWatchStrategies?: Array<{
+    strategyId: StrategyId;
+    timeframe?: number;
+    alertsEnabled?: boolean;
+    alertsSentToday?: number;
+    alertsToday?: AutoTradeSession['telegramAlertsToday'];
+    lastSignal?: 'BUY' | 'SELL' | 'HOLD';
+  }>;
+  telegramAlertsSentToday?: number;
+  telegramAlertsToday?: Array<{
+    strategyId: StrategyId;
+    symbol: string;
+    side: 'BUY' | 'SELL';
+    entry: number;
+    stopLoss: number;
+    tp1: number;
+    timeIst: string;
+    key: string;
+    exit: 'OPEN' | 'TP1' | 'TP2' | 'TP3' | 'SL';
+    messageId?: number;
+  }>;
   strategyParams?: Record<string, number>;
   timeframe?: number;
   telegramTimeframe?: number;
@@ -129,6 +160,8 @@ type AutoTradeSession = {
   activityLog?: AutoTradeLogEntry[];
   telegramAlertsEnabled?: boolean;
   telegramChatId?: string;
+  telegramDefaultChatId?: string;
+  telegramDeliveryChatId?: string;
   telegramConfigured?: boolean;
   challengePlan?: {
     tier?: ChallengeCapitalTier;
@@ -273,6 +306,8 @@ function defaultTimeframeForStrategy(id: StrategyId): string {
   if (id === 'GOLD_SCALP' || id === 'GOLD_SCALP_SWEEP') return '16388';
   if (id === 'GOLD_SCALP_H1') return '16385';
   if (id === 'GOLD_SCALP_M5' || id === 'XAUUSD_MRPC_SCALP') return '5';
+  if (id === 'XAUUSD_MRPC_SWING') return '16385';
+  if (id === 'XAUUSD_MRPC_SWING_H4') return '16388';
   if (id === 'SMC_GOLD_PRO' || id === 'SMC_GOLD_CHALLENGE') return '15';
   if (id === 'MSM_SCALP') return '1';
   if (id === 'BREAKOUT_RETEST_FIB') return '15';
@@ -348,6 +383,7 @@ export function AutoTradeConsole() {
   const [challengeTier, setChallengeTier] = useState<ChallengeCapitalTier>(() => readChallengeTier());
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [logFilter, setLogFilter] = useState<'all' | 'telegram'>('all');
   const [info, setInfo] = useState('');
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
   const hydratedSessionKeyRef = useRef('');
@@ -383,6 +419,14 @@ export function AutoTradeConsole() {
     maxTrades != null && maxTrades > 0 ? Math.min(100, (tradesToday / maxTrades) * 100) : 0;
   const execTodayLabel =
     maxTrades != null && maxTrades > 0 ? `${tradesToday} / ${maxTrades}` : String(tradesToday);
+  const telegramAlertsToday = session?.telegramAlertsToday ?? [];
+  const filteredActivityLog = useMemo(() => {
+    const rows = session?.activityLog ?? [];
+    if (logFilter === 'telegram') {
+      return rows.filter((entry) => /telegram/i.test(entry.message));
+    }
+    return rows;
+  }, [logFilter, session?.activityLog]);
 
   const applySession = useCallback((
     row: AutoTradeSession | null,
@@ -435,6 +479,43 @@ export function AutoTradeConsole() {
     }
   }, []);
 
+  const mergeTelegramRuntime = useCallback((row: AutoTradeSession, patch: Partial<AutoTradeSession>) => ({
+    ...row,
+    ...patch,
+    telegramWatchStrategies: patch.telegramWatchStrategies ?? row.telegramWatchStrategies,
+    telegramAlertsToday: patch.telegramAlertsToday ?? row.telegramAlertsToday,
+    activityLog: patch.activityLog ?? row.activityLog,
+  }), []);
+
+  const syncTelegramRuntime = useCallback(async () => {
+    if (!activeAccountId) return;
+    try {
+      const qs = new URLSearchParams({ accountId: activeAccountId });
+      const response = await fetch(`/api/auto-trade/telegram-sync?${qs.toString()}`, { cache: 'no-store' });
+      const payload = (await response.json()) as {
+        sessions?: Partial<AutoTradeSession>[];
+      };
+      if (!response.ok || !payload.sessions?.length) return;
+      const patchByAccount = new Map(
+        payload.sessions.map((row) => [row.accountId, row] as const),
+      );
+      setSessions((prev) =>
+        prev.map((row) => {
+          const patch = patchByAccount.get(row.accountId);
+          return patch ? mergeTelegramRuntime(row, patch) : row;
+        }),
+      );
+      setSession((prev) => {
+        if (!prev) return prev;
+        const patch = patchByAccount.get(prev.accountId);
+        return patch ? mergeTelegramRuntime(prev, patch) : prev;
+      });
+      setLastSyncAt(new Date());
+    } catch {
+      /* fast poll */
+    }
+  }, [activeAccountId, mergeTelegramRuntime]);
+
   const loadSession = useCallback(async () => {
     try {
       const response = await fetch('/api/auto-trade', { cache: 'no-store' });
@@ -442,12 +523,16 @@ export function AutoTradeConsole() {
       if (!response.ok || !Array.isArray(rows)) return;
       setSessions(rows);
       const match = rows.find((row) => row.accountId === activeAccountId) ?? rows[0] ?? null;
-      setSession(match);
       const hydrateKey = match ? `${match.id}:${match.accountId}` : '';
       if (hydrateKey !== hydratedSessionKeyRef.current) {
         hydratedSessionKeyRef.current = hydrateKey;
         const catalogDefaults = catalog.find((item) => item.id === match?.strategyId)?.defaults;
         applySession(match, { refreshForm: true, catalogDefaults });
+      } else if (match) {
+        setSession(match);
+        setEngineRunMode(runModeFromSession(match));
+      } else {
+        setSession(null);
       }
       setLastSyncAt(new Date());
     } catch {
@@ -517,13 +602,36 @@ export function AutoTradeConsole() {
     (key) => !['stopLossPoints', 'takeProfitPoints', 'takeProfit2Points', 'takeProfit3Points', 'trailBufferPoints'].includes(key),
   );
 
+  const showPointRisk = deployUsesPointRisk(strategyId);
+  const showGrowth = deployUsesCapitalGrowth(strategyId);
+  const showChallenge = deployUsesChallengePlan(strategyId);
+  const showTrailPyramid = deployUsesPyramidAndTrail(strategyId, enableCapitalGrowthMode);
+  const showTelegramForm = deployShowTelegramSection(engineRunMode);
+
+  const telegramRuntimeActive = Boolean(
+    session
+    && engineActive
+    && (
+      session.telegramAlertsEnabled
+      || (session.telegramWatchStrategies ?? []).some((row) => row.alertsEnabled !== false)
+    ),
+  );
+
   useEffect(() => {
     if (!activeAccountId) return;
     void loadSession();
-    const intervalMs = engineActive ? 5000 : 15000;
-    const timer = setInterval(() => void loadSession(), intervalMs);
-    return () => clearInterval(timer);
-  }, [activeAccountId, loadSession, engineActive]);
+    const fullMs = engineActive ? 12_000 : 20_000;
+    const fullTimer = setInterval(() => void loadSession(), fullMs);
+    let fastTimer: ReturnType<typeof setInterval> | undefined;
+    if (telegramRuntimeActive) {
+      void syncTelegramRuntime();
+      fastTimer = setInterval(() => void syncTelegramRuntime(), 2_000);
+    }
+    return () => {
+      clearInterval(fullTimer);
+      if (fastTimer) clearInterval(fastTimer);
+    };
+  }, [activeAccountId, loadSession, syncTelegramRuntime, engineActive, telegramRuntimeActive]);
 
   type DeployOpts = {
     preserveRuntime?: boolean;
@@ -727,7 +835,7 @@ export function AutoTradeConsole() {
           preserveRuntime: opts?.preserveRuntime,
           activateTelegramOnly: opts?.activateTelegramOnly,
           ...(telegramDraft ? { telegramStrategyId: strategyId } : {}),
-          ...(telegramChatId.trim() ? { telegramChatId: telegramChatId.trim() } : {}),
+          telegramChatId: telegramChatId.trim(),
           ...(strategyId === 'SMC_GOLD_CHALLENGE'
             ? { challengeStartDateIst: challengeStartDate, challengeTier }
             : {}),
@@ -810,6 +918,14 @@ export function AutoTradeConsole() {
               <span className="auto-trade-lane-meta">
                 {session.symbol}
                 {session.timeframe ? ` · ${timeframeLabel(session.timeframe)}` : ''}
+                {primaryTelegramOn || (alertsLive && !running) ? (
+                  <>
+                    {' · '}
+                    <span className="auto-trade-alert-count" title="Alerts sent today (IST)">
+                      {(session.telegramAlertsSentToday ?? 0)} alert{(session.telegramAlertsSentToday ?? 0) === 1 ? '' : 's'} today
+                    </span>
+                  </>
+                ) : null}
               </span>
             </div>
             {telegramWatches.map((row) => (
@@ -823,6 +939,14 @@ export function AutoTradeConsole() {
                 <strong className="auto-trade-lane-name">{strategyDisplayName(catalog, row.strategyId)}</strong>
                 <span className="auto-trade-lane-meta">
                   {row.timeframe ? timeframeLabel(row.timeframe) : '—'}
+                  {row.lastSignal ? ` · Last scan: ${row.lastSignal}` : ''}
+                  {' · '}
+                  <span
+                    className={`auto-trade-alert-count${(row.alertsSentToday ?? 0) > 0 ? ' has-alerts' : ''}`}
+                    title="Alerts sent today (IST)"
+                  >
+                    {row.alertsSentToday ?? 0} alert{(row.alertsSentToday ?? 0) === 1 ? '' : 's'} today
+                  </span>
                 </span>
                 <div className="auto-trade-lane-actions">
                   {row.alertsEnabled === false ? (
@@ -1013,9 +1137,7 @@ export function AutoTradeConsole() {
             <div className="lab-section">
               <h3 className="lab-section-title"><Sparkles size={14} /> Run mode</h3>
               <p className="lab-strategy-desc">
-                <strong>MT5 + Telegram</strong> keeps running until you press Stop all.
-                Pick another strategy + <strong>Telegram only</strong> + <strong>Activate Telegram</strong> to <strong>add</strong> alerts (primary MT5 + TG stays on).
-                <strong>Save settings</strong> never turns the engine off.
+                <strong>Stop all</strong> halts MT5 and Telegram. <strong>Save settings</strong> does not stop a running engine.
               </p>
               <div className="broker-form-grid strategy-form-grid">
                 <label>
@@ -1084,8 +1206,30 @@ export function AutoTradeConsole() {
                   />
                 </label>
               </div>
+              {showChallenge && (
+                <ChallengePlanPanel
+                  variant="full"
+                  live={
+                    session?.challengePlan
+                      ? ({
+                          ...session.challengePlan,
+                          tier: session.challengePlan.tier ?? challengeTier,
+                        } satisfies ChallengeLiveSnapshot)
+                      : null
+                  }
+                  onTierChange={(tier) => {
+                    setChallengeTier(tier);
+                    writeChallengePrefs({ tier });
+                  }}
+                  onStartDateChange={(date) => {
+                    setChallengeStartDate(date);
+                    writeChallengePrefs({ startDateIst: date });
+                  }}
+                />
+              )}
             </div>
 
+            {showGrowth && (
             <div className="lab-section">
               <h3 className="lab-section-title">Capital growth mode</h3>
               <p className="lab-strategy-desc">
@@ -1209,149 +1353,22 @@ export function AutoTradeConsole() {
                     <span>Auto close opposite: live M5 विरुद्धचे legs ~18s नंतर बंद (आडवे राहू शकतात)</span>
                   </label>
                 </div>
-                <div className="lab-growth-help">
-                  <h4>सेटिंग्स म्हणजे काय? / What each setting does</h4>
-                  <ul>
-                    <li>
-                      <strong>Enable growth</strong> — Several small trades; SL on broker, $ target from floating profit (no point trail).
-                    </li>
-                    <li>
-                      <strong>Min profit / trade ($)</strong> — Close that leg when floating profit reaches this (e.g. $1).
-                    </li>
-                    <li>
-                      <strong>Max parallel entries</strong> — BUY + SELL मिळून total (e.g. 5 legs); दोन्ही दिशा परवान.
-                    </li>
-                    <li>
-                      <strong>Base lot</strong> — Size per new leg (0.03 = your screenshot); Volume field is ignored while growth is on.
-                    </li>
-                    <li>
-                      <strong>Equity tiers</strong> — On = lot steps up with balance (challenge table); Off = always base lot.
-                    </li>
-                    <li>
-                      <strong>Continuous entries</strong> — Fills empty slots fast; robot uses <strong>live M5</strong> (forming candle).
-                    </li>
-                    <li>
-                      <strong>Auto flip</strong> — All legs closed if chart flips opposite ~18s; then bot can enter the new side.
-                    </li>
-                    <li>
-                      <strong>Live M5</strong> — Used for growth robot refills and auto-flip; full-scan BUY/SELL is <em>not</em> blocked vs live M5.
-                    </li>
-                  </ul>
-                </div>
             </div>
+            )}
 
-            <div className="lab-section">
-              <h3 className="lab-section-title"><Zap size={14} /> Strategy notes</h3>
-              {strategyId === 'SMC_GOLD_CHALLENGE' && (
-                <>
-                  <p className="lab-strategy-desc">
-                    XAUUSD Smart Money + capital challenge plan (3 tiers): SMC signals, 100-pip SL, IST daily target & lots.
-                  </p>
-                  <ChallengePlanPanel
-                    variant="full"
-                    live={
-                      session?.challengePlan
-                        ? ({
-                            ...session.challengePlan,
-                            tier: session.challengePlan.tier ?? challengeTier,
-                          } satisfies ChallengeLiveSnapshot)
-                        : null
-                    }
-                    onTierChange={(tier) => {
-                      setChallengeTier(tier);
-                      writeChallengePrefs({ tier });
-                    }}
-                    onStartDateChange={(date) => {
-                      setChallengeStartDate(date);
-                      writeChallengePrefs({ startDateIst: date });
-                    }}
-                  />
-                </>
-              )}
-              {strategyId === 'SMC_GOLD_PRO' && (
-                <p className="lab-strategy-desc">SMC Gold trades the 15-minute chart. A confirmed Buy or Sell is sent to MT5 with SL 10 points, TP1 15 points, and TP2 20 points.</p>
-              )}
-              {strategyId === 'EMA_200_CROSS' && (
-                <p className="lab-strategy-desc">Watches M5 and M15 together. EMA 20 crossing EMA 50 opens the trade. Stop is 10 points. TP1–TP3 split the path from entry to EMA 200; the broker target is TP3 (EMA 200).</p>
-              )}
-              {strategyId === 'GOLD_SCALP' && (
-                <p className="lab-strategy-desc">H4 entry chart: red close → buy at next H4 open; green close → sell. TP1 = 50% of the signal H4 (mid). SL = last H1 inside that H4 ± buffer; if risk is wider than Max SL (default 10 points), the stop is capped at 10 points from entry (same idea as EMA cross).</p>
-              )}
-              {strategyId === 'GOLD_SCALP_H1' && (
-                <p className="lab-strategy-desc">H1 entry chart: red close → sell at next H1 open; green close → buy. TP1 = 50% of the signal H1 (mid). SL = last M15 inside that H1 ± buffer; if risk is wider than Max SL (default 10 points), the stop is capped at 10 points from entry.</p>
-              )}
-              {strategyId === 'GOLD_SCALP_M5' && (
-                <p className="lab-strategy-desc">M5 entry chart: red close → sell at next M5 open; green close → buy. Live can enter during the forming candle. TP1 = signal M5 midpoint; SL = last M1 wick inside that M5 ± buffer, capped at 10 points by default.</p>
-              )}
-              {strategyId === 'GOLD_SCALP_SWEEP' && (
-                <p className="lab-strategy-desc">
-                  H4 entry chart (sweep + reclaim): buy when signal H4 sweeps the prior lookback low and closes back above it; sell on high sweep + close below. Entry at next H4 open. Same H1 SL (10 pt cap) and mid-ladder TPs as Gold Scalping. Tune sweepLookback and minSweepPoints on Strategies.
-                </p>
-              )}
-              {strategyId === 'LIQUIDITY_SWEEP' && (
-                <p className="lab-strategy-desc">Pick M15 or H1. MT5 gets sweep-based SL and strategy TP2 (15 pts on M15, 40 pts on H1).</p>
-              )}
-              {strategyId === 'SIDEWAYS_BREAKOUT' && (
-                <p className="lab-strategy-desc">M5. Range buys and sells while ADX is below 20, then breakout retests. Fixed stop 10 points, target 20 points. Maximum 5 trades per day.</p>
-              )}
-              {strategyId === 'SIDEWAYS_BREAKOUT_V2' && (
-                <p className="lab-strategy-desc">M5. Same range and breakout entries. The stop is placed beyond the zone with a 0.10 ATR buffer, kept between 1 and 20 points, and the target is twice that risk.</p>
-              )}
-              {strategyId === 'SIDEWAYS_BREAKOUT_V3' && (
-                <p className="lab-strategy-desc">M5. Same range and breakout entries. The stop is the signal candle ATR times 2, kept between 1 and 30 points, and the target is twice that risk.</p>
-              )}
-              {strategyId === 'SILVER_BULLET' && (
-                <p className="lab-strategy-desc">M5 or M1. Looks for entries only from 6:30pm to 7:30pm IST. A sweep of the Asia/London high or low, a fast reversal, and a fair value gap retest. Stop is beyond the sweep and the target is twice the risk.</p>
-              )}
-              {strategyId === 'VOLATILITY_BREAKOUT' && (
-                <p className="lab-strategy-desc">M5 or M15. Enters when a candle closes outside the 20-candle Donchian channel and ATR is rising. The order stop is 1.5 ATR and the target is 2R. The chart backtest trails the stop 2 ATR behind price.</p>
-              )}
-              {strategyId === 'BREAKOUT_RETEST_FIB' && (
-                <p className="lab-strategy-desc">
-                  M15. Breakout of the prior 20-candle range, then retest entry. Fibonacci targets 38.2% / 61.8% / 100% of the breakout swing. Fixed stop 10 points.
-                </p>
-              )}
-              {strategyId === 'XAUUSD_MRPC_SCALP' && (
-                <p className="lab-strategy-desc">
-                  M5 live scalp: full SMC scan (H1/H4 + structure) or growth robot on <strong>live M5</strong> forming candle. Orders only when direction matches live M5; growth uses parallel same-side legs and optional auto-flip.
-                </p>
-              )}
-            </div>
-
+            {(showPointRisk || showChallenge) && !enableCapitalGrowthMode && (
             <div className="lab-section">
               <h3 className="lab-section-title"><Shield size={14} /> Risk &amp; target</h3>
-              <p className="lab-strategy-desc">
-                Signals and levels use the same parameters as{' '}
-                <Link href="/backtest">Backtest</Link> and{' '}
-                <Link href="/strategies">Strategies</Link> (My setup or catalog defaults). Change them on Strategies, then start or update the robot.
-              </p>
-              <p className="lab-strategy-desc">
-                {strategyId === 'SMC_GOLD_PRO' || strategyId === 'SMC_GOLD_CHALLENGE'
-                  ? 'Gold price distance: stop 10 points max, TP1 15 points, TP2 20 points. Trailing: SL to TP1, then buffer trail after TP2.'
-                  : strategyId === 'GOLD_SCALP' || strategyId === 'GOLD_SCALP_SWEEP'
-                    ? 'SL = H1 structural stop; wider than 10 pts is capped at 10, tighter stop is kept. TP1–TP3 = 0 uses mid-ladder TPs from the signal H4.'
-                  : strategyId === 'GOLD_SCALP_H1'
-                    ? 'SL = M15 structural stop inside signal H1; wider than 10 pts is capped at 10. TP1–TP3 = 0 uses mid-ladder TPs from the signal H1.'
-                  : strategyId === 'GOLD_SCALP_M5'
-                    ? 'SL = M1 structural stop inside signal M5; wider than 10 pts is capped at 10. TP1–TP3 = 0 uses mid-ladder TPs from the signal M5.'
-                  : strategyId === 'EMA_200_CROSS'
-                    ? 'Stop is up to 10 points (tighter if strategy is closer). TP1–TP3 (entry → EMA 200) stay in the session DB only. Price at TP1 → SL to TP1; TP2 → SL to TP2; TP3 → SL to TP3; past TP3 the trail buffer trails SL.'
-                    : strategyId === 'LIQUIDITY_SWEEP'
-                      ? 'SL and TP come from the sweep on the timeframe you picked — not from the point fields below.'
-                      : strategyId === 'SIDEWAYS_BREAKOUT_V2'
-                        ? 'Stop and target come from the zone. Range stops sit beyond the range by the ATR buffer. Breakout stops sit beyond the retest wick or the breakout level. Distance is kept between 1 and 20 points, and the target is twice the risk.'
-                        : strategyId === 'SIDEWAYS_BREAKOUT_V3'
-                          ? 'Stop is the ATR at the signal candle times the multiplier (default 2), kept between 1 and 30 points. The target is twice that risk.'
-                          : strategyId === 'SILVER_BULLET'
-                            ? 'Stop sits beyond the swept high or low. The target is twice that distance. The point fields below are not used.'
-                            : strategyId === 'VOLATILITY_BREAKOUT'
-                              ? 'The order uses a 1.5 ATR stop and a 2R target. The chart and backtest then trail the stop 2 ATR behind price.'
-                              : strategyId === 'BREAKOUT_RETEST_FIB'
-                                ? 'Stop is 10 points from entry. TP1–TP3 are Fibonacci levels (38.2% / 61.8% / 100%) of the breakout swing — not the point fields below.'
-                                : 'All strategies: wider structural SL is capped at Max SL (pts) from entry; tighter strategy stops are kept. Peak lock % matches backtest ladder / live trailing. TP1–TP3: 0 = strategy default; above 0 = points from entry.'}
-              </p>
+              {showPointRisk && (
+                <p className="lab-strategy-desc">
+                  SL/TP caps sync with <Link href="/strategies">Strategies</Link> / backtest. TP 0 = strategy default.
+                </p>
+              )}
+              {showChallenge && !showPointRisk && (
+                <p className="lab-strategy-desc">Challenge uses tier lots and pip SL from the plan above — no point fields.</p>
+              )}
               <div className="broker-form-grid strategy-form-grid">
-                {strategyId !== 'LIQUIDITY_SWEEP' && strategyId !== 'SIDEWAYS_BREAKOUT_V2' && strategyId !== 'SIDEWAYS_BREAKOUT_V3' && strategyId !== 'SILVER_BULLET' && strategyId !== 'VOLATILITY_BREAKOUT' && strategyId !== 'BREAKOUT_RETEST_FIB' && (
+                {showPointRisk && (
                   <>
                     <label>Max SL (pts)<input value={stopLossPoints} onChange={(e) => setStopLossPoints(e.target.value)} inputMode="decimal" required /></label>
                     <label>Target 1 (pts, 0=strategy)<input value={takeProfitPoints} onChange={(e) => setTakeProfitPoints(e.target.value)} inputMode="decimal" required /></label>
@@ -1360,127 +1377,99 @@ export function AutoTradeConsole() {
                     <label>Trail buffer (pts)<input value={trailBufferPoints} onChange={(e) => setTrailBufferPoints(e.target.value)} inputMode="decimal" required /></label>
                   </>
                 )}
-                <label className="lab-toggle">
-                  <input
-                    type="checkbox"
-                    name="enableTargetTrailing"
-                    checked={enableTargetTrailing}
-                    onChange={(e) => setEnableTargetTrailing(e.target.checked)}
-                  />
-                  <span>Backtest exits — SL trails wick high by lock % only</span>
-                </label>
-                <label>
-                  Wick high — lock % of peak move
-                  <input
-                    value={trailPeakLockPct}
-                    onChange={(e) => setTrailPeakLockPct(e.target.value)}
-                    inputMode="numeric"
-                    min={1}
-                    max={99}
-                    disabled={!enableTargetTrailing}
-                    title="Tracks session wick high; SL locks this % of entry→peak profit (e.g. 70)."
-                  />
-                </label>
-                <label>
-                  Min book (pts, 0 = off)
-                  <input
-                    value={trailMinProfitLockPoints}
-                    onChange={(e) => setTrailMinProfitLockPoints(e.target.value)}
-                    inputMode="decimal"
-                    disabled={!enableTargetTrailing}
-                    title="0 = wick % only. 1+ = % trail AND at least this many pts booked once wick high reaches that (tighter SL wins)."
-                  />
-                </label>
-                <label className="lab-toggle">
-                  <input type="checkbox" checked={enablePyramidLayers} onChange={(e) => setEnablePyramidLayers(e.target.checked)} />
-                  <span>
-                    Pyramid L1–L{pyramidMaxLayers} · L1 uses Volume above; each add-on decreases by broker lot step to its minimum · L1 strategy SL · add-ons use tight 3 pt SL · shared TP1–3
-                  </span>
-                </label>
-                <label>
-                  Maximum pyramid layers (including first entry)
-                  <input
-                    type="number"
-                    min={1}
-                    max={10}
-                    step={1}
-                    value={pyramidMaxLayers}
-                    onChange={(e) => setPyramidMaxLayers(e.target.value)}
-                    disabled={!enablePyramidLayers}
-                  />
-                </label>
-                <label>
-                  Pyramid — add next layer after (pts)
-                  <input
-                    value={pyramidStepPoints}
-                    onChange={(e) => setPyramidStepPoints(e.target.value)}
-                    inputMode="decimal"
-                    disabled={!enablePyramidLayers}
-                    title="Each new layer when price moves this many pts in favor from the last layer entry (e.g. 3)."
-                  />
-                </label>
-                <p className="lab-strategy-desc">
-                  With <strong>Backtest exits</strong> on, partial profit protect is off — only the trailed stop closes the trade (same as backtest ALL).
-                  {session?.realizedPointsToday !== undefined ? (
-                    <> Closed points today (IST): <strong>{session.realizedPointsToday}</strong></>
-                  ) : null}
-                </p>
-                <label className="lab-toggle">
-                  <input type="checkbox" checked={enableProfitProtect} onChange={(e) => setEnableProfitProtect(e.target.checked)} disabled={enableTargetTrailing} />
-                  <span>Retrace partial close (only when Backtest exits is off)</span>
-                </label>
-                <label>
-                  Profit protect min (pts)
-                  <input value={profitProtectMinPoints} onChange={(e) => setProfitProtectMinPoints(e.target.value)} inputMode="decimal" disabled={!enableProfitProtect} />
-                </label>
-                <label>
-                  Retrace % (peak → book trigger)
-                  <input
-                    value={profitProtectRetracePct}
-                    onChange={(e) => setProfitProtectRetracePct(e.target.value)}
-                    inputMode="numeric"
-                    min={1}
-                    max={99}
-                    disabled={!enableProfitProtect}
-                    title="How much of the peak move must give back before booking (default 50 = halfway from peak to entry)"
-                  />
-                </label>
-                <label>
-                  Book % (lots to close)
-                  <input
-                    value={profitProtectBookPct}
-                    onChange={(e) => setProfitProtectBookPct(e.target.value)}
-                    inputMode="numeric"
-                    min={1}
-                    max={99}
-                    disabled={!enableProfitProtect}
-                    title="Percent of open volume to close at market on each profit-protect hit"
-                  />
-                </label>
-                <label>
-                  Daily closed pts cap (0 = off)
-                  <input value={dailyProfitPointsTarget} onChange={(e) => setDailyProfitPointsTarget(e.target.value)} inputMode="decimal" />
-                </label>
-                {!enableTargetTrailing && (
+                {showTrailPyramid && (
                   <>
-                    <label>Early exit profit ($)<input value={takeProfitMoney} onChange={(e) => setTakeProfitMoney(e.target.value)} inputMode="decimal" placeholder="0 = off" /></label>
                     <label className="lab-toggle">
-                      <input type="checkbox" checked={closeOnOppositeSignal} onChange={(e) => setCloseOnOppositeSignal(e.target.checked)} />
-                      <span>Close on opposite signal</span>
+                      <input
+                        type="checkbox"
+                        name="enableTargetTrailing"
+                        checked={enableTargetTrailing}
+                        onChange={(e) => setEnableTargetTrailing(e.target.checked)}
+                      />
+                      <span>Backtest exits (wick high trail)</span>
                     </label>
+                    <label>
+                      Peak lock %
+                      <input
+                        value={trailPeakLockPct}
+                        onChange={(e) => setTrailPeakLockPct(e.target.value)}
+                        inputMode="numeric"
+                        min={1}
+                        max={99}
+                        disabled={!enableTargetTrailing}
+                      />
+                    </label>
+                    <label>
+                      Min book (pts, 0=off)
+                      <input
+                        value={trailMinProfitLockPoints}
+                        onChange={(e) => setTrailMinProfitLockPoints(e.target.value)}
+                        inputMode="decimal"
+                        disabled={!enableTargetTrailing}
+                      />
+                    </label>
+                    <label className="lab-toggle">
+                      <input type="checkbox" checked={enablePyramidLayers} onChange={(e) => setEnablePyramidLayers(e.target.checked)} />
+                      <span>Pyramid layers</span>
+                    </label>
+                    <label>
+                      Max layers
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        step={1}
+                        value={pyramidMaxLayers}
+                        onChange={(e) => setPyramidMaxLayers(e.target.value)}
+                        disabled={!enablePyramidLayers}
+                      />
+                    </label>
+                    <label>
+                      Layer step (pts)
+                      <input
+                        value={pyramidStepPoints}
+                        onChange={(e) => setPyramidStepPoints(e.target.value)}
+                        inputMode="decimal"
+                        disabled={!enablePyramidLayers}
+                      />
+                    </label>
+                    {!enableTargetTrailing && (
+                      <>
+                        <label className="lab-toggle">
+                          <input type="checkbox" checked={enableProfitProtect} onChange={(e) => setEnableProfitProtect(e.target.checked)} />
+                          <span>Retrace partial close</span>
+                        </label>
+                        <label>
+                          Protect min (pts)
+                          <input value={profitProtectMinPoints} onChange={(e) => setProfitProtectMinPoints(e.target.value)} inputMode="decimal" disabled={!enableProfitProtect} />
+                        </label>
+                        <label>
+                          Early exit ($)
+                          <input value={takeProfitMoney} onChange={(e) => setTakeProfitMoney(e.target.value)} inputMode="decimal" placeholder="0 = off" />
+                        </label>
+                        <label className="lab-toggle">
+                          <input type="checkbox" checked={closeOnOppositeSignal} onChange={(e) => setCloseOnOppositeSignal(e.target.checked)} />
+                          <span>Close on opposite signal</span>
+                        </label>
+                      </>
+                    )}
                   </>
+                )}
+                {!showChallenge && (
+                  <label>
+                    Daily pts cap (0=off)
+                    <input value={dailyProfitPointsTarget} onChange={(e) => setDailyProfitPointsTarget(e.target.value)} inputMode="decimal" />
+                  </label>
                 )}
               </div>
             </div>
+            )}
 
+            {showTelegramForm && (
             <div className="lab-section">
                 <h3 className="lab-section-title"><Radio size={14} /> Telegram alerts</h3>
                 <p className="lab-strategy-desc">
-                  Turn Telegram on via <strong>Run mode</strong> above (Telegram only or MT5 + Telegram).
-                  Use <strong>Disable alerts</strong> on add-on lanes (or the toggle below) without stopping MT5.
-                  TP1–TP3 and SL replies thread under each alert. <strong>Daily report image</strong> every day at <strong>12:00 AM IST</strong> (backtest-style summary; P&L at <strong>0.01 lots</strong>, not session volume).
-                  Server needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in API .env.
-                  Test in Telegram: <strong>/help</strong>, <strong>/test_buy</strong>, <strong>/report</strong>, <strong>/report_yesterday</strong>, <strong>/cycle</strong>.
+                  Run mode चालू ठेव. Bot token + chat ID API .env मध्ये. Optional chat override खाली.
                 </p>
                 {session?.enabled && (
                   <label className="lab-toggle">
@@ -1502,31 +1491,56 @@ export function AutoTradeConsole() {
                     Telegram is not configured on the server — add bot token and chat ID to the API .env.
                   </p>
                 )}
+                {session?.telegramConfigured && (
+                  <p className="lab-strategy-desc" role="status">
+                    Alerts deliver to Telegram group{' '}
+                    <strong>{session.telegramDeliveryChatId ?? session.telegramDefaultChatId ?? '—'}</strong>
+                    {session.telegramChatId?.trim()
+                      ? ' (session override). Clear the field below and save to use only API .env group.'
+                      : ' (API TELEGRAM_CHAT_ID). Bot must be a member/admin in that group.'}
+                  </p>
+                )}
                 <div className="broker-form-grid strategy-form-grid">
                   <label>
                     Chat ID override (optional)
                     <input
                       value={telegramChatId}
                       onChange={(e) => setTelegramChatId(e.target.value)}
-                      placeholder="Uses server default if empty"
+                      placeholder={session?.telegramDefaultChatId ?? 'Uses server group if empty'}
                       autoComplete="off"
                     />
                   </label>
                 </div>
             </div>
+            )}
 
+            {strategyParamKeys.length > 0 && (
             <div className="lab-section">
               <h3 className="lab-section-title"><Target size={14} /> Strategy parameters</h3>
-              {selected && <p className="lab-strategy-desc">{selected.description}</p>}
+              <p className="lab-strategy-desc">Logic tunables for this robot — saved with Start / Save settings.</p>
               <div className="broker-form-grid strategy-form-grid">
-                {strategyParamKeys.map((key) => (
-                  <label key={key}>
-                    {key.replace(/([A-Z])/g, ' $1').trim()}
-                    <input value={params[key]} onChange={(e) => setParams((c) => ({ ...c, [key]: e.target.value }))} inputMode="decimal" required />
-                  </label>
-                ))}
+                {strategyParamKeys.map((key) => {
+                  const label = key.replace(/([A-Z])/g, ' $1').trim();
+                  const inputId = `strategy-param-${key}`;
+                  const helpId = `${inputId}-help`;
+                  return (
+                    <div className="strategy-param-field" key={key}>
+                      <div className="strategy-param-heading">
+                        <label htmlFor={inputId}>{label}</label>
+                        <span className="strategy-param-help">
+                          <button type="button" className="strategy-param-help-button" aria-label={`${label} माहिती`} aria-describedby={helpId} onKeyDown={(e) => { if (e.key === 'Escape') e.currentTarget.blur(); }}>
+                            <Info size={14} aria-hidden="true" />
+                          </button>
+                          <span role="tooltip" id={helpId} className="strategy-param-tooltip">{strategyParamHelp(strategyId, key)}</span>
+                        </span>
+                      </div>
+                      <input id={inputId} value={params[key]} onChange={(e) => setParams((c) => ({ ...c, [key]: e.target.value }))} inputMode="decimal" required />
+                    </div>
+                  );
+                })}
               </div>
             </div>
+            )}
 
             {error && <p className="broker-alert" role="alert"><CircleAlert size={15} />{error}</p>}
 
@@ -1577,15 +1591,67 @@ export function AutoTradeConsole() {
         </section>
 
         <aside className="strategy-side-stack">
+          <section className="section-panel auto-trade-tg-today-panel">
+            <div className="panel-heading strategy-panel-head">
+              <div>
+                <span className="eyebrow">TELEGRAM · IST</span>
+                <h2>Alerts sent today</h2>
+              </div>
+              <button type="button" className="lab-secondary-btn" onClick={() => void loadSession()}>
+                Refresh
+              </button>
+            </div>
+            {telegramAlertsToday.length === 0 ? (
+              <p className="auto-trade-tg-today-empty">
+                No Telegram entry alerts today. Count on add-on cards comes from this list after a signal is sent
+                (engine log keeps only the last 60 lines — use this panel to see today&apos;s alerts).
+              </p>
+            ) : (
+              <ul className="auto-trade-tg-today-list">
+                {telegramAlertsToday.map((alert) => (
+                  <li key={alert.key} className="auto-trade-tg-today-item">
+                    <span className="auto-trade-tg-today-time">{alert.timeIst} IST</span>
+                    <span className="auto-trade-tg-today-strategy">{strategyDisplayName(catalog, alert.strategyId)}</span>
+                    <span className={`auto-trade-tg-today-side side-${alert.side.toLowerCase()}`}>{alert.side}</span>
+                    <span className="auto-trade-tg-today-levels">
+                      {alert.symbol} entry {alert.entry.toFixed(2)} · SL {alert.stopLoss.toFixed(2)} · TP1{' '}
+                      {alert.tp1.toFixed(2)}
+                    </span>
+                    <span className="auto-trade-tg-today-meta">
+                      {alert.messageId ? `Group msg #${alert.messageId}` : 'Sent to delivery group'}
+                      {alert.exit !== 'OPEN' ? ` · ${alert.exit}` : ' · OPEN'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
           <section className="section-panel auto-trade-log-panel">
             <div className="panel-heading strategy-panel-head">
               <div>
                 <span className="eyebrow">ACTIVITY</span>
                 <h2>Engine log</h2>
               </div>
-              <button type="button" className="lab-secondary-btn" onClick={() => void loadSession()}>
-                Refresh
-              </button>
+              <div className="auto-trade-log-filters">
+                <button
+                  type="button"
+                  className={`lab-secondary-btn${logFilter === 'all' ? ' active' : ''}`}
+                  onClick={() => setLogFilter('all')}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  className={`lab-secondary-btn${logFilter === 'telegram' ? ' active' : ''}`}
+                  onClick={() => setLogFilter('telegram')}
+                >
+                  Telegram
+                </button>
+                <button type="button" className="lab-secondary-btn" onClick={() => void loadSession()}>
+                  Refresh
+                </button>
+              </div>
             </div>
             {(session?.activityLog?.length ?? 0) === 0 ? (
               <div className="strategy-results-empty">
@@ -1593,9 +1659,14 @@ export function AutoTradeConsole() {
                 <strong>No log entries yet</strong>
                 <p>Start auto trade — opens, closes, errors, and daily trade count appear here.</p>
               </div>
+            ) : filteredActivityLog.length === 0 ? (
+              <p className="auto-trade-tg-today-empty">
+                No Telegram lines in the last 60 log entries — open <strong>Alerts sent today</strong> above for full
+                IST history.
+              </p>
             ) : (
               <ul className="auto-trade-log-list">
-                {session!.activityLog!.map((entry, index) => (
+                {filteredActivityLog.map((entry, index) => (
                   <li key={`${entry.at}-${index}`} className={`auto-trade-log-item kind-${entry.kind.toLowerCase()}`}>
                     <span className="auto-trade-log-time">{new Date(entry.at).toLocaleString()}</span>
                     <span className="auto-trade-log-kind">{entry.kind}</span>
@@ -1606,7 +1677,7 @@ export function AutoTradeConsole() {
             )}
           </section>
 
-          <BrokerTradeHistoryPanel pageSize={50} />
+          <BrokerTradeHistoryPanel pageSize={50} variant="sidebar" />
 
           <section className="section-panel auto-trade-info-panel">
             <div className="panel-heading strategy-panel-head">

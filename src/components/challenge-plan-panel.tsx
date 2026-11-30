@@ -25,6 +25,7 @@ type Props = {
   startDateIst?: string;
   onTierChange?: (tier: ChallengeCapitalTier) => void;
   onStartDateChange?: (date: string) => void;
+  stopLossLabel?: string;
 };
 
 export function ChallengePlanPanel({
@@ -35,6 +36,7 @@ export function ChallengePlanPanel({
   startDateIst,
   onTierChange,
   onStartDateChange,
+  stopLossLabel = '100-pip SL',
 }: Props) {
   const [tier, setTier] = useState<ChallengeCapitalTier>(() => readChallengeTier());
   const [startDate, setStartDate] = useState(() => readChallengeStartDateIst());
@@ -74,7 +76,7 @@ export function ChallengePlanPanel({
       <div className="challenge-plan-head">
         <div>
           <strong className="challenge-plan-title">{tierLabel} plan</strong>
-          <span className="challenge-plan-sub">100-pip SL · IST daily sheet · 20 days</span>
+          <span className="challenge-plan-sub">{stopLossLabel} · IST daily sheet · 20 days</span>
         </div>
         <label className="challenge-plan-tier">
           Capital

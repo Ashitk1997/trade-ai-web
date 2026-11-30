@@ -12,6 +12,10 @@ type BrokerAccount = {
   brokerName: string;
   accountLogin: string;
   connectionStatus: 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'DEGRADED' | 'UNKNOWN';
+  balance?: number;
+  equity?: number;
+  freeMargin?: number;
+  currency?: string;
 };
 
 export function MultiTradePage() {
@@ -39,6 +43,8 @@ export function MultiTradePage() {
 
   useEffect(() => {
     void load();
+    const timer = setInterval(() => void load(), 20_000);
+    return () => clearInterval(timer);
   }, [load]);
 
   return (
@@ -54,7 +60,12 @@ export function MultiTradePage() {
           {error}
         </p>
       ) : (
-        <ManualTrade accounts={accounts} />
+        <ManualTrade
+          accounts={accounts}
+          showOpenPositions
+          onRefreshAccounts={() => void load()}
+          accountsRefreshing={loading}
+        />
       )}
     </>
   );

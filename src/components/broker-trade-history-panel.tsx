@@ -29,7 +29,14 @@ function formatClosedAt(sec?: number) {
   return new Date(sec * 1000).toLocaleString();
 }
 
-export function BrokerTradeHistoryPanel({ pageSize = 60 }: { pageSize?: number }) {
+export function BrokerTradeHistoryPanel({
+  pageSize = 60,
+  /** Auto-trade sidebar: capped height + vertical scroll */
+  variant = 'default',
+}: {
+  pageSize?: number;
+  variant?: 'default' | 'sidebar';
+}) {
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -58,7 +65,9 @@ export function BrokerTradeHistoryPanel({ pageSize = 60 }: { pageSize?: number }
   }, [load]);
 
   return (
-    <section className="section-panel">
+    <section
+      className={`section-panel broker-trade-history-panel${variant === 'sidebar' ? ' auto-trade-broker-history-panel' : ''}`}
+    >
       <div className="panel-heading broker-form-heading">
         <div>
           <span className="eyebrow">MT5 HISTORY</span>
@@ -77,7 +86,9 @@ export function BrokerTradeHistoryPanel({ pageSize = 60 }: { pageSize?: number }
       {history.length === 0 && !loading ? (
         <p className="manual-trade-target-hint">No recent closed trades from connected terminals.</p>
       ) : (
-        <div className="open-positions-table-wrap">
+        <div
+          className={`open-positions-table-wrap${variant === 'sidebar' ? ' auto-trade-broker-history-scroll' : ''}`}
+        >
           <table className="open-positions-table">
             <thead>
               <tr>

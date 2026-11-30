@@ -95,16 +95,24 @@ export function AutoTradeAccountCards({
                 onClick={() => onSelect(acc.id)}
               >
                 <div className="auto-trade-account-card-top">
-                  <div>
-                    <strong>{brokerAccountTitle(acc)}</strong>
-                    <span>{acc.accountLogin}</span>
+                  <div className="auto-trade-account-card-identity">
+                    <strong className="auto-trade-account-name">{brokerAccountTitle(acc)}</strong>
+                    <span className="auto-trade-account-login">MT5 · {acc.accountLogin}</span>
                   </div>
                   <span className={`auto-trade-account-dot${on ? ' on' : ''}`} title={on ? 'Running' : 'Stopped'} />
                 </div>
                 <p className="auto-trade-account-meta">
-                  {row
-                    ? `${strategyName(catalog, row.strategyId)} · ${row.symbol ?? 'XAUUSD'} · ${timeframeLabel(row.timeframe ?? 5)}`
-                    : 'Not configured — Start uses GOLD_SCALP · XAUUSD · M5'}
+                  {row ? (
+                    <>
+                      <strong>{strategyName(catalog, row.strategyId)}</strong>
+                      {' · '}
+                      {row.symbol ?? 'XAUUSD'}
+                      {' · '}
+                      {timeframeLabel(row.timeframe ?? 5)}
+                    </>
+                  ) : (
+                    <>Not configured — Start uses <strong>GOLD SCALP</strong> · XAUUSD · M5</>
+                  )}
                 </p>
                 {row?.lastSignal && on ? (
                   <p className="auto-trade-account-signal">Signal: {row.lastSignal}</p>

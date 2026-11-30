@@ -39,7 +39,9 @@ export type StrategyId =
   | 'RANGE_TRADING'
   | 'MTF_TREND_FOLLOWING'
   | 'SMART_SR_BREAKOUT'
-  | 'XAUUSD_MRPC_SCALP';
+  | 'XAUUSD_MRPC_SCALP'
+  | 'XAUUSD_MRPC_SWING'
+  | 'XAUUSD_MRPC_SWING_H4';
 type BrokerAccount = {
   id: string;
   platform: 'MT4' | 'MT5';
@@ -166,6 +168,12 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
         : strategyId === 'GOLD_SCALP_H1'
           ? 16385
           : strategyId === 'GOLD_SCALP_M5'
+            ? 5
+          : strategyId === 'XAUUSD_MRPC_SWING'
+            ? 16385
+          : strategyId === 'XAUUSD_MRPC_SWING_H4'
+            ? 16388
+          : strategyId === 'XAUUSD_MRPC_SCALP'
             ? 5
           : Number(timeframe);
     return {
@@ -321,6 +329,9 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
       if (id === 'GOLD_SCALP' || id === 'GOLD_SCALP_SWEEP') setTimeframe('16388');
       else if (id === 'GOLD_SCALP_H1') setTimeframe('16385');
         else if (id === 'GOLD_SCALP_M5') setTimeframe('5');
+      else if (id === 'XAUUSD_MRPC_SCALP') setTimeframe('5');
+      else if (id === 'XAUUSD_MRPC_SWING') setTimeframe('16385');
+      else if (id === 'XAUUSD_MRPC_SWING_H4') setTimeframe('16388');
       else if (id === 'BREAKOUT_RETEST_FIB') setTimeframe('15');
       writeStrategySetup({
         strategyId: id,
@@ -330,6 +341,12 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
             ? { timeframe: '16385' }
           : id === 'GOLD_SCALP_M5'
             ? { timeframe: '5' }
+          : id === 'XAUUSD_MRPC_SCALP'
+            ? { timeframe: '5' }
+          : id === 'XAUUSD_MRPC_SWING'
+            ? { timeframe: '16385' }
+          : id === 'XAUUSD_MRPC_SWING_H4'
+            ? { timeframe: '16388' }
           : id === 'BREAKOUT_RETEST_FIB'
             ? { timeframe: '15' }
             : {}),
@@ -443,6 +460,18 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
     let retryMs = 2000;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let source: EventSource | null = null;
+    let lastTickAt = 0;
+    const clearLiveTick = () => {
+      lastTickAt = 0;
+      pendingUiTickRef.current = null;
+      if (uiTickFlushRef.current) clearTimeout(uiTickFlushRef.current);
+      uiTickFlushRef.current = null;
+      setLiveTick(null);
+    };
+    clearLiveTick();
+    const staleTimer = setInterval(() => {
+      if (lastTickAt && Date.now() - lastTickAt >= 8_000) clearLiveTick();
+    }, 1_000);
 
     const connect = () => {
       if (closed) return;
@@ -461,10 +490,12 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
           }
           if (payload.type === 'error') {
             setTickStreamConnected(false);
+            clearLiveTick();
             setError(payload.message ?? 'Tick stream error.');
             return;
           }
           if (typeof payload.bid === 'number' && typeof payload.ask === 'number') {
+            lastTickAt = Date.now();
             const tick: LiveTick = {
               bid: payload.bid,
               ask: payload.ask,
@@ -487,6 +518,7 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
       };
       source.onerror = () => {
         setTickStreamConnected(false);
+        clearLiveTick();
         source?.close();
         source = null;
         if (closed) return;
@@ -499,8 +531,11 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
 
     return () => {
       closed = true;
+      clearInterval(staleTimer);
       if (retryTimer) clearTimeout(retryTimer);
       if (uiTickFlushRef.current) clearTimeout(uiTickFlushRef.current);
+      uiTickFlushRef.current = null;
+      pendingUiTickRef.current = null;
       setTickStreamConnected(false);
       source?.close();
     };

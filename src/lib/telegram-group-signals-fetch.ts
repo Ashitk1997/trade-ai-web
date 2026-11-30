@@ -44,6 +44,31 @@ export function tgApiMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
+export async function tgFetchBlob(
+  path: string,
+  init?: RequestInit,
+): Promise<{ ok: boolean; status: number; blob: Blob; filename: string; rowCount: number | null }> {
+  const response = await fetch(`/api/telegram-group-signals/${path}`, {
+    ...init,
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers: {
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(init?.headers as Record<string, string> | undefined),
+    },
+  });
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  const filename = match?.[1]?.trim() || 'tg-signals-export.xlsx';
+  const blob = await response.blob();
+  const rowHeader = response.headers.get('x-tg-export-rows');
+  const rowCount =
+    rowHeader != null && rowHeader !== '' && Number.isFinite(Number(rowHeader))
+      ? Number(rowHeader)
+      : null;
+  return { ok: response.ok, status: response.status, blob, filename, rowCount };
+}
+
 export async function tgFetchJson(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; payload: unknown }> {
   const response = await fetch(`/api/telegram-group-signals/${path}`, {
     ...init,
