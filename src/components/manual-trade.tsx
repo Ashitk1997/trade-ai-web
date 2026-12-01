@@ -13,6 +13,8 @@ import { VOLUME_LOT_PRESETS, VOLUME_PRESET_CUSTOM, volumePresetKey } from '@/lib
 import { brokerAccountLabel, brokerAccountTitle } from '@/lib/broker-account-label';
 import { MultiTradePositions } from './multi-trade-positions';
 import { BrokerPendingHistory } from './broker-pending-history';
+import { ProfitProtectPicker } from './profit-protect-picker';
+import type { ProfitProtectSettings } from '@/lib/profit-protect-types';
 
 type ConnectionStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'DEGRADED' | 'UNKNOWN';
 
@@ -139,6 +141,8 @@ export function ManualTrade({
   const [error, setError] = useState('');
   const [outcomes, setOutcomes] = useState<AccountOrderOutcome[]>([]);
   const [lastElapsedMs, setLastElapsedMs] = useState<number | null>(null);
+  const [profitProtectBusy, setProfitProtectBusy] = useState(false);
+  const [profitProtectMsg, setProfitProtectMsg] = useState('');
 
   useEffect(() => {
     setPicked((prev) => {
@@ -195,6 +199,33 @@ export function ManualTrade({
     const n = Number(raw);
     if (!Number.isFinite(n) || n < 0.01) return undefined;
     return n;
+  }
+
+  async function applyProfitProtect(settings: ProfitProtectSettings) {
+    if (targetIds.length === 0) return;
+    setProfitProtectBusy(true);
+    setProfitProtectMsg('');
+    try {
+      const response = await fetch('/api/brokers/accounts/manual-profit-protect/bulk', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountIds: targetIds, profitProtect: settings }),
+      });
+      const payload = (await response.json()) as { message?: string; updated?: number };
+      if (!response.ok) {
+        setProfitProtectMsg(errorMessage(payload.message, 'Could not save profit protection.'));
+        return;
+      }
+      setProfitProtectMsg(
+        settings.enabled
+          ? `Profit protect applied on ${payload.updated ?? targetIds.length} account(s).`
+          : `Profit protect disabled on ${payload.updated ?? targetIds.length} account(s).`,
+      );
+    } catch {
+      setProfitProtectMsg('Could not reach the API.');
+    } finally {
+      setProfitProtectBusy(false);
+    }
   }
 
   async function submitOrder(event?: FormEvent, quickOrderType?: Mt5OrderTypeValue) {
@@ -332,7 +363,8 @@ export function ManualTrade({
       <p className="manual-trade-note">
         Set <strong>lots per account</strong>, then one click places the same symbol/SL/TP on every selected MT5 in parallel.
         Pick <strong>order type</strong> and <strong>stop loss</strong> (required), then one button sends to every selected account. Symbol must match the broker
-        (XAUUSD / XAUUSDm). Manual orders are <strong>not</strong> closed by AI auto trade.
+        (XAUUSD / XAUUSDm). Use <strong>Profit protection</strong> below on selected accounts — same profiles as Telegram
+        and Auto Trade (manual legs only).
       </p>
       {mt5Accounts.length === 0 ? (
         <p className="broker-alert" role="status">
@@ -466,6 +498,13 @@ export function ManualTrade({
             One click will send to {targetIds.length} account{targetIds.length === 1 ? '' : 's'} with the lots above.
           </p>
         </fieldset>
+
+        <ProfitProtectPicker
+          selectedAccountCount={targetIds.length}
+          busy={profitProtectBusy}
+          statusMessage={profitProtectMsg}
+          onApply={applyProfitProtect}
+        />
 
         <div className="manual-trade-order-grid">
           <label>

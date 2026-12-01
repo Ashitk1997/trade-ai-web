@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { POSITIONS_POLL_MS } from '@/lib/positions-poll';
+import { BrokerPendingHistory } from './broker-pending-history';
 import { OpenPositionsPanel, type OpenPositionsSnapshot, type PositionsGroupBy } from './open-positions-panel';
 
 export function PositionsPage({
@@ -45,6 +46,7 @@ export function PositionsPage({
           onSummary={(summary) => onSummary?.(summary)}
         />
       </section>
+      <BrokerPendingHistory accountIds={[]} showTradeHistory={false} />
     </div>
   );
 }

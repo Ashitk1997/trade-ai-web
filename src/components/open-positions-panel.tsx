@@ -275,7 +275,7 @@ export function OpenPositionsPanel({
 
   const requestClose = useCallback((row: OpenPositionRow) => {
     setCloseTarget(row);
-    setCloseLots(String(row.volume));
+    setCloseLots('');
   }, []);
 
   const requestModify = useCallback((row: OpenPositionRow) => {
@@ -326,6 +326,43 @@ export function OpenPositionsPanel({
       setClosingTicket(null);
     }
   }, [closeLots, closeTarget, reload]);
+
+  const runBulkClose = useCallback(
+    async (body: { accountIds?: string[]; volumePercent?: number }) => {
+      setActionMsg('');
+      const scopedAccount = body.accountIds?.length === 1 ? body.accountIds[0] : null;
+      if (scopedAccount) setClosingAccountId(scopedAccount);
+      else if (!body.accountIds) setClosingAll(true);
+      try {
+        const payloadBody: Record<string, unknown> = { ...body };
+        if (accountId && !body.accountIds) payloadBody.accountIds = [accountId];
+        const response = await fetch('/api/brokers/accounts/close-positions/bulk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payloadBody),
+        });
+        const payload = (await response.json()) as {
+          message?: string;
+          outcomes?: { ok: boolean }[];
+          elapsedMs?: number;
+        };
+        if (!response.ok) {
+          setActionMsg(typeof payload.message === 'string' ? payload.message : 'Bulk close failed.');
+          return;
+        }
+        const ok = payload.outcomes?.filter((o) => o.ok).length ?? 0;
+        const pct = body.volumePercent ? ` (${Math.round(body.volumePercent * 100)}% each)` : '';
+        setActionMsg(`Closed ${ok} position${ok === 1 ? '' : 's'}${pct}.`);
+        await reload(true);
+      } catch {
+        setActionMsg('Bulk close request failed.');
+      } finally {
+        setClosingAll(false);
+        setClosingAccountId(null);
+      }
+    },
+    [accountId, reload],
+  );
 
   const confirmCloseAllPositions = useCallback(async () => {
     if (rows.length === 0) return;
@@ -517,6 +554,32 @@ export function OpenPositionsPanel({
                 </button>
                 <button
                   type="button"
+                  className="tv-chart-btn"
+                  disabled={closingAll || closingTicket !== null || refreshing}
+                  onClick={() => {
+                    if (window.confirm('Close 25% of each open position on every account?')) {
+                      void runBulkClose({ ...(accountId ? { accountIds: [accountId] } : {}), volumePercent: 0.25 });
+                    }
+                  }}
+                  title="Partial close 25% on every open ticket"
+                >
+                  25% out all
+                </button>
+                <button
+                  type="button"
+                  className="tv-chart-btn"
+                  disabled={closingAll || closingTicket !== null || refreshing}
+                  onClick={() => {
+                    if (window.confirm('Close 50% of each open position on every account?')) {
+                      void runBulkClose({ ...(accountId ? { accountIds: [accountId] } : {}), volumePercent: 0.5 });
+                    }
+                  }}
+                  title="Partial close 50% on every open ticket"
+                >
+                  50% out all
+                </button>
+                <button
+                  type="button"
                   className="tv-chart-btn tv-chart-btn-danger"
                   disabled={closingAll || closingTicket !== null || refreshing}
                   onClick={() => setConfirmCloseAll(true)}
@@ -576,31 +639,59 @@ export function OpenPositionsPanel({
                 )}
               </div>
               {allowManualClose && group.accountId ? (
-                <button
-                  type="button"
-                  className="tv-chart-btn tv-chart-btn-danger open-positions-group-exit"
-                  disabled={
-                    closingAll
-                    || closingTicket !== null
-                    || refreshing
-                    || closingAccountId === group.accountId
-                  }
-                  onClick={() =>
-                    setConfirmCloseAccount({
-                      accountId: group.accountId!,
-                      title: group.title,
-                      count: group.rows.length,
-                    })
-                  }
-                  title={`Close every open position on ${group.title}`}
-                >
-                  {closingAccountId === group.accountId ? (
-                    <LoaderCircle size={12} className="spin" />
-                  ) : (
-                    <LogOut size={12} />
-                  )}
-                  Exit all
-                </button>
+                <div className="open-positions-actions" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="tv-chart-btn"
+                    disabled={closingAll || closingTicket !== null || refreshing || closingAccountId === group.accountId}
+                    onClick={() => {
+                      if (
+                        window.confirm(`Close 25% of each open position on ${group.title}?`)
+                      ) {
+                        void runBulkClose({ accountIds: [group.accountId!], volumePercent: 0.25 });
+                      }
+                    }}
+                  >
+                    25% out
+                  </button>
+                  <button
+                    type="button"
+                    className="tv-chart-btn"
+                    disabled={closingAll || closingTicket !== null || refreshing || closingAccountId === group.accountId}
+                    onClick={() => {
+                      if (window.confirm(`Close 50% of each open position on ${group.title}?`)) {
+                        void runBulkClose({ accountIds: [group.accountId!], volumePercent: 0.5 });
+                      }
+                    }}
+                  >
+                    50% out
+                  </button>
+                  <button
+                    type="button"
+                    className="tv-chart-btn tv-chart-btn-danger open-positions-group-exit"
+                    disabled={
+                      closingAll
+                      || closingTicket !== null
+                      || refreshing
+                      || closingAccountId === group.accountId
+                    }
+                    onClick={() =>
+                      setConfirmCloseAccount({
+                        accountId: group.accountId!,
+                        title: group.title,
+                        count: group.rows.length,
+                      })
+                    }
+                    title={`Close every open position on ${group.title}`}
+                  >
+                    {closingAccountId === group.accountId ? (
+                      <LoaderCircle size={12} className="spin" />
+                    ) : (
+                      <LogOut size={12} />
+                    )}
+                    Exit all
+                  </button>
+                </div>
               ) : null}
             </div>
           )}
@@ -703,7 +794,15 @@ export function OpenPositionsPanel({
                 onClick={() => void confirmClosePosition()}
               >
                 {closingTicket !== null ? <LoaderCircle size={16} className="spin" /> : <LogOut size={16} />}
-                <span>{closingTicket !== null ? 'Closing…' : 'Close at market'}</span>
+                <span>
+                  {closingTicket !== null
+                    ? 'Closing…'
+                    : (() => {
+                        const v = parseCloseLotsInput(closeLots, closeTarget.volume);
+                        if (v === null) return 'Close at market';
+                        return v === 0 ? 'Close full at market' : `Close ${v} lots`;
+                      })()}
+                </span>
               </button>
             </div>
           </div>

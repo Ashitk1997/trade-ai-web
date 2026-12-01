@@ -38,10 +38,12 @@ export async function proxyBrokerRequest(
           : (method === 'POST' && path.endsWith('/connect'))
           ? 35_000
           : ((method === 'DELETE' && path.endsWith('/pending-orders')) ||
+              (method === 'PATCH' && path.includes('manual-profit-protect')) ||
               (method === 'POST' && (path.endsWith('/orders') ||
                 path.endsWith('/orders/bulk') ||
                 path.endsWith('/close-position') ||
                 path.endsWith('/close-positions/bulk') ||
+                path.endsWith('/cancel-pending/bulk') ||
                 path.endsWith('/modify-order'))))
             ? 90_000
             : 8_000,

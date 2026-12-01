@@ -1,0 +1,172 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { LoaderCircle, Shield } from 'lucide-react';
+import { PROFIT_PROTECT_PRESETS, type ProfitProtectPresetId } from '@/lib/profit-protect-presets';
+import {
+  EMPTY_PROFIT_PROTECT_FORM,
+  formToPayload,
+  settingsToForm,
+  type ProfitProtectForm,
+} from '@/lib/profit-protect-types';
+
+export type { ProfitProtectSettings } from '@/lib/profit-protect-types';
+
+export function ProfitProtectPicker({
+  selectedAccountCount,
+  busy,
+  statusMessage,
+  onApply,
+}: {
+  selectedAccountCount: number;
+  busy?: boolean;
+  statusMessage?: string;
+  onApply: (payload: ReturnType<typeof formToPayload>) => void | Promise<void>;
+}) {
+  const [presetId, setPresetId] = useState<ProfitProtectPresetId>('off');
+  const [form, setForm] = useState<ProfitProtectForm>({ ...EMPTY_PROFIT_PROTECT_FORM });
+
+  const activePreset = useMemo(
+    () => PROFIT_PROTECT_PRESETS.find((p) => p.id === presetId) ?? PROFIT_PROTECT_PRESETS[0]!,
+    [presetId],
+  );
+
+  function selectPreset(id: ProfitProtectPresetId) {
+    setPresetId(id);
+    const preset = PROFIT_PROTECT_PRESETS.find((p) => p.id === id);
+    if (!preset) return;
+    setForm(settingsToForm(preset.settings));
+  }
+
+  const showCustom = presetId === 'custom' || presetId !== 'off';
+
+  return (
+    <div className="manual-trade-profit-protect">
+      <div className="panel-heading broker-form-heading" style={{ marginBottom: 8 }}>
+        <div>
+          <span className="eyebrow">
+            <Shield size={12} /> PROFIT PROTECTION
+          </span>
+          <h3 style={{ margin: 0, fontSize: '1.05rem' }}>Choose profile · apply to selected accounts</h3>
+        </div>
+      </div>
+      <p className="manual-trade-target-hint" style={{ marginBottom: 10 }}>
+        Same engines as Auto Trade and Telegram. Pick one profile, then apply to the {selectedAccountCount} account
+        {selectedAccountCount === 1 ? '' : 's'} selected in the form above (manual / multi-trade legs only).
+      </p>
+      <div className="profit-protect-preset-grid" role="radiogroup" aria-label="Profit protection preset">
+        {PROFIT_PROTECT_PRESETS.map((preset) => (
+          <button
+            key={preset.id}
+            type="button"
+            role="radio"
+            aria-checked={presetId === preset.id}
+            className={`profit-protect-preset-card${presetId === preset.id ? ' is-active' : ''}`}
+            onClick={() => selectPreset(preset.id)}
+          >
+            <strong>{preset.title}</strong>
+            <span>{preset.hint}</span>
+          </button>
+        ))}
+      </div>
+      {showCustom && presetId === 'custom' ? (
+        <div className="profit-protect-custom-grid">
+          <label>
+            Peak lock % (book)
+            <input value={form.bookPct} onChange={(e) => setForm((f) => ({ ...f, bookPct: e.target.value }))} inputMode="numeric" />
+          </label>
+          <label>
+            Book retrace % (override)
+            <input
+              value={form.bookRetracePct}
+              onChange={(e) => setForm((f) => ({ ...f, bookRetracePct: e.target.value }))}
+              placeholder="Auto"
+              inputMode="numeric"
+            />
+          </label>
+          <label>
+            Partial close %
+            <input
+              value={form.bookVolumePct}
+              onChange={(e) => setForm((f) => ({ ...f, bookVolumePct: e.target.value }))}
+              inputMode="numeric"
+            />
+          </label>
+          <label>
+            Full exit retrace %
+            <input
+              value={form.fullCloseRetracePct}
+              onChange={(e) => setForm((f) => ({ ...f, fullCloseRetracePct: e.target.value }))}
+              inputMode="numeric"
+            />
+          </label>
+          <label>
+            Min peak mode
+            <select
+              value={form.minPeakMode}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, minPeakMode: e.target.value === 'RISK_PCT' ? 'RISK_PCT' : 'POINTS' }))
+              }
+            >
+              <option value="POINTS">Fixed points</option>
+              <option value="RISK_PCT">% of SL risk (1R)</option>
+            </select>
+          </label>
+          <label>
+            {form.minPeakMode === 'RISK_PCT' ? 'Min risk %' : 'Min peak points'}
+            <input
+              value={form.minPeakMode === 'RISK_PCT' ? form.minRiskPct : form.minPeakPoints}
+              onChange={(e) =>
+                setForm((f) =>
+                  f.minPeakMode === 'RISK_PCT'
+                    ? { ...f, minRiskPct: e.target.value }
+                    : { ...f, minPeakPoints: e.target.value },
+                )
+              }
+              inputMode="decimal"
+            />
+          </label>
+          <label className="profit-protect-check">
+            <input
+              type="checkbox"
+              checked={form.reEntryEnabled}
+              onChange={(e) => setForm((f) => ({ ...f, reEntryEnabled: e.target.checked }))}
+            />
+            Re-entry after book
+          </label>
+          <label className="profit-protect-check">
+            <input
+              type="checkbox"
+              checked={form.untilTpOnly}
+              onChange={(e) => setForm((f) => ({ ...f, untilTpOnly: e.target.checked }))}
+            />
+            Until TP only
+          </label>
+          <label className="profit-protect-check">
+            <input
+              type="checkbox"
+              checked={form.targetLadderEnabled}
+              onChange={(e) => setForm((f) => ({ ...f, targetLadderEnabled: e.target.checked }))}
+            />
+            TP1 / TP2 ladder
+          </label>
+        </div>
+      ) : null}
+      {showCustom && presetId !== 'custom' ? (
+        <p className="manual-trade-target-hint">
+          Active: <strong>{activePreset.title}</strong> — {activePreset.hint}
+        </p>
+      ) : null}
+      {statusMessage ? <p className="trade-success">{statusMessage}</p> : null}
+      <button
+        type="button"
+        className="connect-button active-connect"
+        disabled={busy || selectedAccountCount === 0}
+        onClick={() => void onApply(formToPayload(form))}
+      >
+        {busy ? <LoaderCircle size={14} className="spin" /> : null}
+        Apply to {selectedAccountCount} selected account{selectedAccountCount === 1 ? '' : 's'}
+      </button>
+    </div>
+  );
+}

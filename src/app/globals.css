@@ -234,7 +234,7 @@ a { color: inherit; text-decoration: none; }
 
 /* Icon + label — one row, centered (app-wide) */
 :where(
-  button:not(.icon-button):not(.row-action):not(.auto-trade-account-select),
+  button:not(.icon-button):not(.row-action):not(.auto-trade-account-select):not(.profit-protect-preset-card),
   a.connect-button,
   a.submit-button,
   .tv-chart-btn,
@@ -262,7 +262,7 @@ a { color: inherit; text-decoration: none; }
   vertical-align: middle;
 }
 :where(
-  button:not(.icon-button):not(.row-action):not(.auto-trade-account-select),
+  button:not(.icon-button):not(.row-action):not(.auto-trade-account-select):not(.profit-protect-preset-card),
   a.connect-button,
   a.submit-button,
   .tv-chart-btn,
@@ -955,6 +955,81 @@ a { color: inherit; text-decoration: none; }
 .broker-tool-btn:hover:not(:disabled) { border-color: #4f6258; color: #e2ebe5; }
 .broker-card-error { margin: 8px 0 0; padding: 0; }
 .manual-trade-panel { grid-column: 1 / -1; }
+.manual-trade-profit-protect {
+  margin: 0 0 16px;
+  padding: 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: #0f1412;
+}
+.profit-protect-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+  width: 100%;
+  min-width: 0;
+}
+.profit-protect-preset-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  white-space: normal;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line-soft);
+  background: var(--field-bg);
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.profit-protect-preset-card strong {
+  display: block;
+  color: var(--text);
+  font-size: 10px;
+  white-space: normal;
+}
+.profit-protect-preset-card span {
+  display: block;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.profit-protect-preset-card.is-active { border-color: #5f9473; box-shadow: 0 0 0 1px #5f947344; }
+.profit-protect-custom-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.profit-protect-custom-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #aeb9b1;
+  font-size: 10px;
+  font-weight: 600;
+}
+.profit-protect-custom-grid input,
+.profit-protect-custom-grid select {
+  height: 36px;
+  padding: 0 9px;
+  border: 1px solid var(--field-border);
+  border-radius: 4px;
+  color: var(--text);
+  background: var(--field-bg);
+  font-size: 10px;
+}
+.profit-protect-check { flex-direction: row !important; align-items: center; gap: 8px !important; font-weight: 500 !important; }
 .manual-trade-note { margin: 0 0 14px; color: var(--muted); font-size: 10px; line-height: 1.55; }
 .manual-trade-accounts { margin: 0 0 16px; padding: 12px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface-raised); }
 .manual-trade-accounts legend { padding: 0 6px; color: var(--muted); font-size: 10px; font-weight: 600; }
