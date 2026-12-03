@@ -37,6 +37,7 @@ const moreLinks = [
   { href: '/trade', label: 'Multi trade', icon: ArrowLeftRight },
   { href: '/market-watch', label: 'Markets', icon: CandlestickChart },
   { href: '/ai-analysis', label: 'AI scan', icon: Sparkles },
+  { href: '/fusion-agent', label: 'Fusion agent', icon: Sparkles },
   { href: '/strategies', label: 'Strategies', icon: Gauge },
   { href: '/reports', label: 'Reports', icon: Activity },
   { href: '/trade-history', label: 'History', icon: History },

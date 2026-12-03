@@ -31,6 +31,7 @@ import { SuitePageStrip } from './suite-page-strip';
 import { TelegramGroupSignalsPanel } from './telegram-group-signals-panel';
 import { TelegramAlertsWatch } from './telegram-alerts-watch';
 import { EconomicNewsPanel } from './economic-news-panel';
+import { FusionAgentPanel } from './fusion-agent-panel';
 import { NotificationsPanel } from './notifications-panel';
 import { PushNotificationBootstrap } from './push-notification-bootstrap';
 import { fetchNotificationFeed } from '@/lib/notifications';
@@ -53,6 +54,7 @@ type DashboardView =
   | 'admin'
   | 'telegram-signals'
   | 'telegram-alerts'
+  | 'fusion-agent'
   | 'news';
 type ApiStatus = 'checking' | 'online' | 'offline';
 
@@ -103,6 +105,14 @@ const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: s
     subtitle: 'Strategy-wise lanes and every signal sent to your Telegram group (IST).',
     footer: 'TELEGRAM OUT',
     phase: 'ALERTS',
+  },
+  'fusion-agent': {
+    crumb: 'Fusion agent',
+    eyebrow: 'FUSION AI',
+    title: '',
+    subtitle: '',
+    footer: 'FUSION AGENT',
+    phase: 'INTEL',
   },
   news: {
     crumb: 'Economic news',
@@ -224,6 +234,7 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
           <Link className={`nav-item ${view === 'market-watch' ? 'active' : ''}`} href="/market-watch"><CandlestickChart size={17} /> Market watch</Link>
           <Link className={`nav-item ${view === 'news' ? 'active' : ''}`} href="/news"><Newspaper size={17} /> Economic news</Link>
           <Link className={`nav-item ${view === 'ai-analysis' ? 'active' : ''}`} href="/ai-analysis"><Sparkles size={17} /> AI analysis</Link>
+          <Link className={`nav-item ${view === 'fusion-agent' ? 'active' : ''}`} href="/fusion-agent"><Sparkles size={17} /> Fusion AI Agent</Link>
           <span className="nav-section">TRADING</span>
           <Link className={`nav-item ${view === 'accounts' ? 'active' : ''}`} href="/brokers/accounts"><WalletCards size={17} /> Broker accounts</Link>
           <Link className={`nav-item ${view === 'trade' ? 'active' : ''}`} href="/trade"><ArrowLeftRight size={17} /> Multi trade</Link>
@@ -443,6 +454,17 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
             <>
               <SuitePageStrip title="AI scanner" subtitle="Forward-test latest bar with your strategy engine." />
               <AiAnalysisPanel />
+            </>
+          )}
+          {view === 'fusion-agent' && (
+            <>
+              {/* <SuitePageStrip
+                compact
+                oneLine
+                title="Fusion AI Agent"
+                subtitle="Multi-source intelligence · per-user alerts & journal study"
+              /> */}
+              <FusionAgentPanel />
             </>
           )}
           {view === 'settings' && (

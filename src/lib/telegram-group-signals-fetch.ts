@@ -1,4 +1,69 @@
-export function normalizeGroupRow(raw: unknown): { chatId: string; title: string; enabled: boolean } | null {
+function telegramChatIdAliases(chatId: string): string[] {
+  const keys = new Set<string>();
+  const raw = chatId.trim();
+  if (!raw) return [];
+  keys.add(raw);
+  if (raw.startsWith('-100')) keys.add(raw.slice(4));
+  if (raw.startsWith('-')) keys.add(raw.slice(1));
+  if (!raw.startsWith('-')) {
+    keys.add(`-${raw}`);
+    keys.add(`-100${raw}`);
+  }
+  return [...keys];
+}
+
+function canonicalTelegramStorageChatId(chatId: string): string {
+  const aliases = telegramChatIdAliases(chatId);
+  const supergroup = aliases.find((alias) => alias.startsWith('-100'));
+  if (supergroup) return supergroup;
+  const negative = aliases.find((alias) => alias.startsWith('-'));
+  if (negative) return negative;
+  return chatId.trim();
+}
+
+function normalizeTelegramGroupTitleKey(title: string): string {
+  return title
+    .replace(/\s*\(channel\)\s*$/i, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+type GroupListRow = { chatId: string; title: string; enabled: boolean; isOwnGroup: boolean };
+
+function preferGroupRow(a: GroupListRow, b: GroupListRow): GroupListRow {
+  const score = (row: GroupListRow) => {
+    let s = 0;
+    if (row.chatId.startsWith('-100')) s += 8;
+    else if (row.chatId.startsWith('-')) s += 2;
+    if (row.enabled) s += 4;
+    if (row.isOwnGroup) s += 1;
+    return s;
+  };
+  return score(a) >= score(b) ? a : b;
+}
+
+export function dedupeTelegramGroupList(rows: GroupListRow[]): GroupListRow[] {
+  const byCanon = new Map<string, GroupListRow>();
+  for (const row of rows) {
+    const key = canonicalTelegramStorageChatId(row.chatId);
+    const next = { ...row, chatId: key };
+    const prev = byCanon.get(key);
+    byCanon.set(key, prev ? preferGroupRow(prev, next) : next);
+  }
+  const byTitle = new Map<string, GroupListRow>();
+  for (const row of byCanon.values()) {
+    const titleKey = normalizeTelegramGroupTitleKey(row.title);
+    if (!titleKey) continue;
+    const prev = byTitle.get(titleKey);
+    byTitle.set(titleKey, prev ? preferGroupRow(prev, row) : row);
+  }
+  return [...byTitle.values()].sort((a, b) => a.title.localeCompare(b.title));
+}
+
+export function normalizeGroupRow(
+  raw: unknown,
+): { chatId: string; title: string; enabled: boolean; isOwnGroup: boolean } | null {
   if (!raw || typeof raw !== 'object') return null;
   const row = raw as Record<string, unknown>;
   const rawId = row.chatId ?? row.chat_id;
@@ -11,6 +76,7 @@ export function normalizeGroupRow(raw: unknown): { chatId: string; title: string
     chatId,
     title: String(row.title ?? chatId),
     enabled: Boolean(row.enabled),
+    isOwnGroup: Boolean(row.isOwnGroup),
   };
 }
 
@@ -31,9 +97,12 @@ export function parseDiscoverPayload(payload: unknown): { discovered: number; gr
   return { discovered: 0, groups: [] };
 }
 
-export function parseGroupList(payload: unknown): Array<{ chatId: string; title: string; enabled: boolean }> {
+export function parseGroupList(
+  payload: unknown,
+): Array<{ chatId: string; title: string; enabled: boolean; isOwnGroup: boolean }> {
   if (!Array.isArray(payload)) return [];
-  return payload.map(normalizeGroupRow).filter((row): row is NonNullable<typeof row> => row !== null);
+  const rows = payload.map(normalizeGroupRow).filter((row): row is NonNullable<typeof row> => row !== null);
+  return dedupeTelegramGroupList(rows);
 }
 
 export function tgApiMessage(payload: unknown, fallback: string): string {

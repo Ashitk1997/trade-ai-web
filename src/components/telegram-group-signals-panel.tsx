@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, LoaderCircle, Radio, RefreshCw, Search, Unplug, TrendingUp, Wifi } from 'lucide-react';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
 import {
+  dedupeTelegramGroupList,
   parseDiscoverPayload,
   parseGroupList,
   tgApiMessage,
@@ -168,6 +169,9 @@ type ConnectionStatus = {
   autoTradeTrailSlDownsidePoints?: number;
   autoTradeOmitTakeProfit?: boolean;
   enabledGroups?: number;
+  forwardMessagesEnabled?: boolean;
+  forwardMessagesToChatId?: string;
+  forwardMessagesToTitle?: string;
   lastError?: string;
 };
 
@@ -176,6 +180,7 @@ type GroupRow = {
   chatId: string;
   title: string;
   enabled: boolean;
+  isOwnGroup?: boolean;
   historyImportLimit?: number;
 };
 
@@ -236,6 +241,7 @@ export function TelegramGroupSignalsPanel() {
   const [brokerAccounts, setBrokerAccounts] = useState<BrokerPick[]>([]);
   const [groupQuery, setGroupQuery] = useState('');
   const [groupsOnlyEnabled, setGroupsOnlyEnabled] = useState(false);
+  const [forwardManualDest, setForwardManualDest] = useState('');
   const [exportSelected, setExportSelected] = useState<Record<string, boolean>>({});
   const [exportRange, setExportRange] = useState<ExportRange>('last_3_months');
   const [exportFrom, setExportFrom] = useState(() => istDateInputValue());
@@ -302,7 +308,15 @@ export function TelegramGroupSignalsPanel() {
   }, [loadGroups, loadSignals, loadStatus]);
 
   const displayGroups = useMemo(
-    () => [...groups].sort((a, b) => a.title.localeCompare(b.title)),
+    () =>
+      dedupeTelegramGroupList(
+        groups.map((row) => ({
+          chatId: row.chatId,
+          title: row.title,
+          enabled: Boolean(row.enabled),
+          isOwnGroup: Boolean(row.isOwnGroup),
+        })),
+      ).map((row) => ({ ...row })),
     [groups],
   );
 
@@ -526,7 +540,7 @@ export function TelegramGroupSignalsPanel() {
         setInfo('No Telegram groups or channels found on this account.');
       } else {
         setInfo(
-          `Loaded ${total} chat(s). Turn on “Read signals” for the channel or group where trade calls are posted.`,
+          `Loaded ${total} chat(s). Enable “Read” on signal sources; same list for Message forward destination.`,
         );
       }
     } catch (e) {
@@ -572,13 +586,23 @@ export function TelegramGroupSignalsPanel() {
     }
   }
 
-  async function toggleNotify(enabled: boolean) {
-    setBusy('notify');
+  async function saveMessageForward(enabled: boolean, destinationChatId: string, destinationTitle: string) {
+    if (enabled && !destinationChatId.trim()) {
+      setError('Pick a destination group for message forward.');
+      return;
+    }
+    setBusy('forward');
+    setError('');
     try {
-      await patchJson('settings/notify-live', { enabled });
+      await patchJson('settings/message-forward', {
+        enabled,
+        destinationChatId: destinationChatId.trim() || undefined,
+        destinationTitle: destinationTitle.trim() || undefined,
+      });
       await loadStatus();
+      setInfo(enabled ? `Forwarding to ${destinationTitle || destinationChatId}` : 'Message forward off.');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not update notify setting.');
+      setError(e instanceof Error ? e.message : 'Could not save message forward settings.');
     } finally {
       setBusy('');
     }
@@ -752,21 +776,85 @@ export function TelegramGroupSignalsPanel() {
               </button>
             </section>
             <section className="section-panel tg-card">
-              <h3 className="tg-card-title">Bot alerts</h3>
+              <h3 className="tg-card-title">Message forward</h3>
+              <p className="fusion-muted" style={{ margin: '0 0 10px', fontSize: 13 }}>
+                Forward listening groups → any synced chat below. Run <strong>Sync from Telegram</strong>, then pick
+                destination. Do not enable “Read” on the destination (loop risk).
+              </p>
               <label className="lab-inline-check tg-wrap-check">
                 <input
                   type="checkbox"
-                  checked={Boolean(status?.notifyLiveSignals)}
-                  onChange={(e) => void toggleNotify(e.target.checked)}
+                  checked={Boolean(status?.forwardMessagesEnabled)}
+                  disabled={!!busy}
+                  onChange={(e) =>
+                    void saveMessageForward(
+                      e.target.checked,
+                      status?.forwardMessagesToChatId ?? '',
+                      status?.forwardMessagesToTitle ?? '',
+                    )
+                  }
                 />
-                <span>Mirror live signals to your bot chat</span>
+                <span>Forward all messages to destination</span>
+              </label>
+              <label className="tg-form-stack" style={{ marginTop: 10 }}>
+                <span className="fusion-muted">Destination group (your personal / maze group)</span>
+                <select
+                  className="tg-select-full"
+                  value={status?.forwardMessagesToChatId ?? ''}
+                  disabled={!!busy || displayGroups.length === 0}
+                  onChange={(e) => {
+                    const chatId = e.target.value;
+                    const title = displayGroups.find((g) => g.chatId === chatId)?.title ?? '';
+                    setForwardManualDest('');
+                    void saveMessageForward(Boolean(status?.forwardMessagesEnabled), chatId, title);
+                  }}
+                >
+                  <option value="">
+                    {displayGroups.length === 0
+                      ? '— Sync from Telegram first —'
+                      : `— pick destination (${displayGroups.length} chats) —`}
+                  </option>
+                  {displayGroups.map((g) => (
+                    <option key={g.chatId} value={g.chatId}>
+                      {g.title}
+                      {g.enabled ? ' · listening' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="tg-form-stack" style={{ marginTop: 8 }}>
+                <span className="fusion-muted">Or @username / invite link / chat id</span>
+                <span className="tg-forward-manual-row" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <input
+                    className="tg-select-full"
+                    style={{ flex: '1 1 200px' }}
+                    value={forwardManualDest}
+                    disabled={!!busy}
+                    placeholder="@MyGroup or -100… or t.me/…"
+                    onChange={(e) => setForwardManualDest(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="lab-secondary-btn"
+                    disabled={!!busy || !forwardManualDest.trim()}
+                    onClick={() =>
+                      void saveMessageForward(
+                        Boolean(status?.forwardMessagesEnabled),
+                        forwardManualDest.trim(),
+                        '',
+                      )
+                    }
+                  >
+                    Set destination
+                  </button>
+                </span>
               </label>
             </section>
           </div>
         )}
 
         {connected ? (
-            <section className="section-panel tg-card tg-card-accent tg-auto-trade-card">
+          <section className="section-panel tg-card tg-card-accent tg-auto-trade-card">
               <h3 className="tg-card-title"><Wifi size={14} /> MT5 auto-trade</h3>
               <div className="tg-auto-trade-hints zone-copy">
                 <div className="tg-hint-row tg-hint-row-duo">

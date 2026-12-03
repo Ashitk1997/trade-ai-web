@@ -3,7 +3,7 @@ import { getApiUrl, getSessionToken } from './session';
 
 export async function proxyApiRequest(
   path: string,
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE' = 'GET',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE' = 'GET',
   body?: unknown,
   timeoutMs = 12_000,
 ) {

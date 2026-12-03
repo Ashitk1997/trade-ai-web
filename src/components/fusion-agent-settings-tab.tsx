@@ -1,0 +1,566 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { CandlestickChart, Loader2, Plus, Save, Trash2 } from 'lucide-react';
+import type { FusionSettings, FusionVerifyResult } from '@/lib/fusion-agent-fetch';
+import { FusionAgentHelpBox } from './fusion-agent-help-box';
+import { useFusionLocale } from './fusion-agent-locale';
+
+const TFS = ['5m', '15m', '30m', '1h', '4h'] as const;
+
+type BrokerPick = {
+  id?: string;
+  _id?: string;
+  alias?: string;
+  displayName?: string;
+  platform?: string;
+  connectionStatus?: string;
+};
+
+function brokerAccountId(b: BrokerPick): string {
+  return (b.id ?? b._id ?? '').trim();
+}
+
+function brokerLabel(b: BrokerPick): string {
+  const id = brokerAccountId(b);
+  const name = b.alias ?? b.displayName;
+  const tail = id.length >= 6 ? id.slice(-6) : id || '—';
+  return name ? `${name} (${tail})` : tail;
+}
+
+export function FusionAgentSettingsTab({
+  settings,
+  onChange,
+  onToggleTf,
+  onSave,
+  onMt5Persist,
+  onVerify,
+  verify,
+  busy,
+}: {
+  settings: FusionSettings;
+  onChange: (next: FusionSettings) => void;
+  onToggleTf: (tf: string) => void;
+  onSave: () => void;
+  onMt5Persist?: (next: FusionSettings) => void;
+  onVerify: () => void;
+  verify: FusionVerifyResult | null;
+  busy: string;
+}) {
+  const { tr } = useFusionLocale();
+  const [brokers, setBrokers] = useState<BrokerPick[]>([]);
+  const mt5Accounts = brokers.filter((b) => b.platform === 'MT5' && brokerAccountId(b));
+  const loadBrokers = useCallback(async () => {
+    try {
+      const res = await fetch('/api/brokers/accounts', { cache: 'no-store', credentials: 'same-origin' });
+      const payload = await res.json();
+      if (Array.isArray(payload)) setBrokers(payload as BrokerPick[]);
+    } catch {
+      /* optional */
+    }
+  }, []);
+  useEffect(() => {
+    void loadBrokers();
+  }, [loadBrokers]);
+
+  const accountRows = settings.mt5AutoTradeAccounts ?? [];
+  const setAccountRows = (rows: typeof accountRows, persist = false) => {
+    const next = { ...settings, mt5AutoTradeAccounts: rows };
+    onChange(next);
+    if (persist && settings.mt5AutoTradeEnabled) onMt5Persist?.(next);
+  };
+
+  const patchMt5ProfitProtect = (
+    patch: Partial<NonNullable<typeof settings.mt5ProfitProtect>>,
+    persist = false,
+  ) => {
+    const next = {
+      ...settings,
+      mt5ProfitProtect: { ...settings.mt5ProfitProtect, ...patch },
+    };
+    onChange(next);
+    if (persist && settings.mt5AutoTradeEnabled) onMt5Persist?.(next);
+  };
+
+  const weightSum =
+    (settings.weightTechnical ?? 0.5) + (settings.weightNews ?? 0.3) + (settings.weightSocial ?? 0.2);
+
+  return (
+    <div className="fusion-settings-suite">
+      <FusionAgentHelpBox title={tr('tabSettings')}>
+        <p>{tr('settingsIntro')}</p>
+      </FusionAgentHelpBox>
+
+      <section className="fusion-settings-card section-panel">
+        <header className="fusion-settings-card-head">
+          <span className="fusion-settings-icon">⏱</span>
+          <div>
+            <h2 className="fusion-settings-card-title">{tr('alertTfTitle')}</h2>
+            <p className="fusion-settings-card-desc">{tr('settingsTfHint')}</p>
+          </div>
+        </header>
+        <div className="fusion-tf-grid" role="group">
+          {TFS.map((tf) => {
+            const on = settings.defaultAlertTimeframes?.includes(tf);
+            return (
+              <button key={tf} type="button" className={on ? 'tf-chip on' : 'tf-chip'} onClick={() => onToggleTf(tf)}>
+                {tf}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="fusion-settings-card section-panel">
+        <header className="fusion-settings-card-head">
+          <span className="fusion-settings-icon">📲</span>
+          <div>
+            <h2 className="fusion-settings-card-title">{tr('settingsNotifyTitle')}</h2>
+            <p className="fusion-settings-card-desc">{tr('settingsNotifyHint')}</p>
+          </div>
+        </header>
+        <ul className="fusion-settings-toggle-list">
+          <ToggleRow
+            label={tr('pushOn')}
+            hint={tr('pushHint')}
+            checked={settings.pushEnabled !== false}
+            onChange={(v) => onChange({ ...settings, pushEnabled: v })}
+          />
+          <ToggleRow
+            label={tr('telegramOn')}
+            hint={tr('settingsTelegramHint')}
+            checked={settings.telegramEnabled !== false}
+            onChange={(v) => onChange({ ...settings, telegramEnabled: v })}
+          />
+          <ToggleRow
+            label={tr('newsAlertsOn')}
+            checked={settings.newsAlertsEnabled !== false}
+            onChange={(v) => onChange({ ...settings, newsAlertsEnabled: v })}
+          />
+          <ToggleRow
+            label={tr('calendarAlertsOn')}
+            checked={settings.calendarAlertsEnabled !== false}
+            onChange={(v) => onChange({ ...settings, calendarAlertsEnabled: v })}
+          />
+        </ul>
+      </section>
+
+      <section className="fusion-settings-card section-panel">
+        <header className="fusion-settings-card-head">
+          <span className="fusion-settings-icon">🧠</span>
+          <div>
+            <h2 className="fusion-settings-card-title">{tr('settingsJournalAlertTitle')}</h2>
+            <p className="fusion-settings-card-desc">{tr('settingsJournalAlertHint')}</p>
+          </div>
+        </header>
+        <ul className="fusion-settings-toggle-list">
+          <ToggleRow
+            label={tr('learnedAlertOn')}
+            checked={settings.learnedStrategyAlertsEnabled !== false}
+            onChange={(v) => onChange({ ...settings, learnedStrategyAlertsEnabled: v })}
+          />
+        </ul>
+        <label className="fusion-min-occ-row">
+          <span>{tr('learnedMinOcc')}</span>
+          <input
+            type="number"
+            min={1}
+            max={99}
+            value={settings.learnedStrategyMinOccurrence ?? 1}
+            onChange={(e) =>
+              onChange({
+                ...settings,
+                learnedStrategyMinOccurrence: Math.max(1, Math.min(99, Number(e.target.value) || 1)),
+              })
+            }
+          />
+        </label>
+      </section>
+
+      <section className="fusion-settings-card section-panel">
+        <header className="fusion-settings-card-head">
+          <span className="fusion-settings-icon">🤖</span>
+          <div>
+            <h2 className="fusion-settings-card-title">{tr('settingsMt5Title')}</h2>
+            <p className="fusion-settings-card-desc">{tr('settingsMt5Hint')}</p>
+          </div>
+        </header>
+        <ul className="fusion-settings-toggle-list">
+          <ToggleRow
+            label={tr('mt5AutoTradeOn')}
+            checked={settings.mt5AutoTradeEnabled === true}
+            onChange={(v) => {
+              const next: typeof settings = { ...settings, mt5AutoTradeEnabled: v };
+              if (v && accountRows.length === 0 && mt5Accounts.length > 0) {
+                const id = brokerAccountId(mt5Accounts[0]);
+                if (id) {
+                  next.mt5AutoTradeAccounts = [{ accountId: id, volume: 0.01, profitProtect: { enabled: true } }];
+                }
+              }
+              onChange(next);
+              onMt5Persist?.(next);
+            }}
+          />
+        </ul>
+        {settings.mt5AutoTradeEnabled ? (
+          <div className="fusion-mt5-accounts">
+            {mt5Accounts.length === 0 ? (
+              <p className="fusion-muted">{tr('mt5NoBrokers')}</p>
+            ) : (
+              <>
+                {accountRows.map((row, i) => (
+                  <div key={i} className="fusion-mt5-row">
+                    <select
+                      value={row.accountId}
+                      onChange={(e) => {
+                        const next = [...accountRows];
+                        next[i] = { ...next[i], accountId: e.target.value };
+                        setAccountRows(next, true);
+                      }}
+                    >
+                      <option value="">{tr('mt5PickAccount')}</option>
+                      {mt5Accounts.map((b) => {
+                        const id = brokerAccountId(b);
+                        return (
+                          <option key={id} value={id}>
+                            {brokerLabel(b)} ({b.connectionStatus ?? '—'})
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <label>
+                      {tr('mt5Lots')}
+                      <input
+                        type="number"
+                        min={0.01}
+                        max={100}
+                        step={0.01}
+                        value={row.volume ?? 0.01}
+                        onChange={(e) => {
+                          const next = [...accountRows];
+                          next[i] = { ...next[i], volume: Math.max(0.01, Number(e.target.value) || 0.01) };
+                          setAccountRows(next);
+                        }}
+                        onBlur={(e) => {
+                          const next = [...accountRows];
+                          next[i] = {
+                            ...next[i],
+                            volume: Math.max(0.01, Number(e.target.value) || 0.01),
+                          };
+                          setAccountRows(next, true);
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="connect-button tone-danger"
+                      aria-label="Remove"
+                      onClick={() => setAccountRows(accountRows.filter((_, j) => j !== i), true)}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="connect-button"
+                  onClick={() =>
+                    setAccountRows(
+                      [
+                        ...accountRows,
+                        {
+                          accountId: brokerAccountId(mt5Accounts[0] ?? {}),
+                          volume: 0.01,
+                          profitProtect: { enabled: true },
+                        },
+                      ],
+                      true,
+                    )
+                  }
+                >
+                  <Plus size={14} /> {tr('mt5AddAccount')}
+                </button>
+              </>
+            )}
+            <div className="fusion-mt5-pp-block">
+              <h3 className="fusion-mt5-pp-title">{tr('mt5PpTitle')}</h3>
+              <p className="fusion-muted fusion-mt5-pp-hint">{tr('mt5PpHint')}</p>
+              <div className="fusion-mt5-pp-fields">
+                <label className="fusion-min-occ-row">
+                  <span>{tr('mt5PeakBookLotsPct')}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={settings.mt5ProfitProtect?.bookVolumePct ?? 50}
+                    onChange={(e) =>
+                      patchMt5ProfitProtect({
+                        bookVolumePct: Math.min(100, Math.max(1, Number(e.target.value) || 50)),
+                      })
+                    }
+                    onBlur={(e) =>
+                      patchMt5ProfitProtect(
+                        {
+                          bookVolumePct: Math.min(100, Math.max(1, Number(e.target.value) || 50)),
+                        },
+                        true,
+                      )
+                    }
+                  />
+                </label>
+                <label className="fusion-min-occ-row">
+                  <span>{tr('mt5PeakLockPct')}</span>
+                  <input
+                    type="number"
+                    min={50}
+                    max={99}
+                    value={settings.mt5ProfitProtect?.bookPct ?? 75}
+                    onChange={(e) =>
+                      patchMt5ProfitProtect({
+                        bookPct: Math.min(99, Math.max(50, Number(e.target.value) || 75)),
+                      })
+                    }
+                    onBlur={(e) =>
+                      patchMt5ProfitProtect(
+                        { bookPct: Math.min(99, Math.max(50, Number(e.target.value) || 75)) },
+                        true,
+                      )
+                    }
+                  />
+                </label>
+                <label className="fusion-min-occ-row">
+                  <span>{tr('mt5FirstBookRetracePct')}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    placeholder={String(100 - (settings.mt5ProfitProtect?.bookPct ?? 75))}
+                    value={settings.mt5ProfitProtect?.bookRetracePct ?? ''}
+                    onChange={(e) => {
+                      const v = e.target.value.trim();
+                      patchMt5ProfitProtect({
+                        bookRetracePct: v === '' ? undefined : Math.min(99, Math.max(1, Number(v) || 0)),
+                      });
+                    }}
+                    onBlur={(e) => {
+                      const v = e.target.value.trim();
+                      patchMt5ProfitProtect(
+                        {
+                          bookRetracePct:
+                            v === '' ? undefined : Math.min(99, Math.max(1, Number(v) || 0)),
+                        },
+                        true,
+                      );
+                    }}
+                  />
+                </label>
+              </div>
+              <ul className="fusion-settings-toggle-list">
+                <ToggleRow
+                  label={tr('mt5ReEntryOn')}
+                  checked={settings.mt5ProfitProtect?.reEntryEnabled === true}
+                  onChange={(v) =>
+                    onChange({
+                      ...settings,
+                      mt5ProfitProtect: {
+                        ...settings.mt5ProfitProtect,
+                        reEntryEnabled: v,
+                        maxCycles: v ? Math.max(1, settings.mt5ProfitProtect?.maxCycles ?? 1) : 0,
+                      },
+                    })
+                  }
+                />
+              </ul>
+              <div className="fusion-mt5-pp-fields">
+                <label className="fusion-min-occ-row">
+                  <span>{tr('mt5MaxCycles')}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={5}
+                    disabled={!settings.mt5ProfitProtect?.reEntryEnabled}
+                    value={settings.mt5ProfitProtect?.maxCycles ?? 1}
+                    onChange={(e) =>
+                      onChange({
+                        ...settings,
+                        mt5ProfitProtect: {
+                          ...settings.mt5ProfitProtect,
+                          maxCycles: Math.min(5, Math.max(1, Number(e.target.value) || 1)),
+                        },
+                      })
+                    }
+                  />
+                </label>
+                <label className="fusion-min-occ-row">
+                  <span>{tr('mt5ReEntrySl')}</span>
+                  <input
+                    type="number"
+                    min={0.01}
+                    max={500}
+                    step={0.1}
+                    disabled={!settings.mt5ProfitProtect?.reEntryEnabled}
+                    value={settings.mt5ProfitProtect?.reEntrySlPoints ?? 10}
+                    onChange={(e) =>
+                      onChange({
+                        ...settings,
+                        mt5ProfitProtect: {
+                          ...settings.mt5ProfitProtect,
+                          reEntrySlPoints: Math.min(500, Math.max(0.01, Number(e.target.value) || 10)),
+                        },
+                      })
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      <section className="fusion-settings-card section-panel">
+        <header className="fusion-settings-card-head">
+          <span className="fusion-settings-icon">⚖️</span>
+          <div>
+            <h2 className="fusion-settings-card-title">{tr('weightsTitle')}</h2>
+            <p className="fusion-settings-card-desc">{tr('weightsHint')}</p>
+          </div>
+        </header>
+        <div className="fusion-weight-bars">
+          <WeightSlider
+            label="Technical"
+            short="T"
+            color="tech"
+            value={settings.weightTechnical ?? 0.5}
+            onChange={(v) => onChange({ ...settings, weightTechnical: v })}
+          />
+          <WeightSlider
+            label="News"
+            short="N"
+            color="news"
+            value={settings.weightNews ?? 0.3}
+            onChange={(v) => onChange({ ...settings, weightNews: v })}
+          />
+          <WeightSlider
+            label="Social"
+            short="S"
+            color="social"
+            value={settings.weightSocial ?? 0.2}
+            onChange={(v) => onChange({ ...settings, weightSocial: v })}
+          />
+        </div>
+        <p className="fusion-weight-sum">
+          {tr('weightSum')}: <strong>{weightSum.toFixed(2)}</strong>{' '}
+          <span className="fusion-muted">{tr('weightBalanced')}</span>
+        </p>
+      </section>
+
+      <section className="fusion-settings-card section-panel">
+        <header className="fusion-settings-card-head">
+          <span className="fusion-settings-icon">💾</span>
+          <div>
+            <h2 className="fusion-settings-card-title">{tr('settingsActionsTitle')}</h2>
+            <p className="fusion-settings-card-desc">{tr('settingsActionsHint')}</p>
+          </div>
+        </header>
+        <div className="fusion-settings-actions">
+          <button type="button" className="submit-button compact-submit" disabled={!!busy} onClick={onSave}>
+            {busy === 'save' ? <Loader2 className="spin" size={16} /> : <Save size={16} />}
+            {tr('save')}
+          </button>
+          <button type="button" className="connect-button" disabled={!!busy} onClick={onVerify}>
+            <CandlestickChart size={15} />
+            {busy === 'mrpc' ? tr('checkingMrpc') : tr('checkMrpc')}
+          </button>
+        </div>
+        {verify && <VerifyBox verify={verify} tr={tr} />}
+      </section>
+    </div>
+  );
+}
+
+function ToggleRow({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <li className="fusion-toggle-item">
+      <div className="fusion-toggle-copy">
+        <span className="toggle-label">{label}</span>
+        {hint && <span className="toggle-hint">{hint}</span>}
+      </div>
+      <label className="switch">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span className="switch-slider" />
+      </label>
+    </li>
+  );
+}
+
+function WeightSlider({
+  label,
+  short,
+  color,
+  value,
+  onChange,
+}: {
+  label: string;
+  short: string;
+  color: 'tech' | 'news' | 'social';
+  value: number;
+  onChange: (v: number) => void;
+}) {
+  const pct = Math.round(value * 100);
+  return (
+    <div className={`fusion-weight-row color-${color}`}>
+      <div className="fusion-weight-row-head">
+        <span className="fusion-weight-short">{short}</span>
+        <span className="fusion-weight-name">{label}</span>
+        <span className="fusion-weight-val">{value.toFixed(2)}</span>
+      </div>
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.05}
+        value={value}
+        style={{ ['--pct' as string]: `${pct}%` }}
+        onChange={(e) => onChange(+e.target.value)}
+      />
+    </div>
+  );
+}
+
+function VerifyBox({
+  verify,
+  tr,
+}: {
+  verify: FusionVerifyResult;
+  tr: (key: import('@/lib/fusion-agent-i18n').FusionI18nKey) => string;
+}) {
+  const ok = verify.passed === verify.total;
+  const failed = verify.results.filter((r) => !r.ok);
+  return (
+    <div className={`fusion-verify-box${ok ? ' ok' : ' warn'}`}>
+      <p className="fusion-verify-summary">
+        {ok ? '✓' : '⚠'} {verify.passed}/{verify.total} {tr('pairsOk')}
+      </p>
+      {!ok && failed.length > 0 && (
+        <ul className="fusion-verify-fail-list">
+          {failed.slice(0, 8).map((r) => (
+            <li key={`${r.symbol}-${r.timeframe}`}>
+              {r.symbol} · {r.timeframe}
+            </li>
+          ))}
+          {failed.length > 8 && <li>+{failed.length - 8} more</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
