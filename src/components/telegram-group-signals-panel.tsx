@@ -32,10 +32,26 @@ type ProfitProtectSettings = {
   targetLadderTp2Pct?: number;
 };
 
+type SmartOrderSettings = {
+  enabled?: boolean;
+  volume?: number;
+  stopLossPoints?: number;
+  takeProfitPoints?: number;
+};
+
 type AutoTradeAccountRow = {
   accountId: string;
   volume: number;
   profitProtect?: ProfitProtectSettings;
+  smartOrder?: SmartOrderSettings;
+};
+
+type SmartOrder = { accountId: string; volume: number; stopLossPoints: number; takeProfitPoints: number };
+type SmartOrderAccountForm = {
+  enabled: boolean;
+  volume: string;
+  stopLossPoints: string;
+  takeProfitPoints: string;
 };
 
 type ProfitProtectForm = {
@@ -56,6 +72,13 @@ type ProfitProtectForm = {
   targetLadderEnabled: boolean;
   targetLadderTp1Pct: string;
   targetLadderTp2Pct: string;
+};
+
+const DEFAULT_SMART_ORDER: SmartOrderAccountForm = {
+  enabled: false,
+  volume: '0.01',
+  stopLossPoints: '',
+  takeProfitPoints: '',
 };
 
 const DEFAULT_PROFIT_PROTECT: ProfitProtectForm = {
@@ -162,6 +185,8 @@ type ConnectionStatus = {
   autoTradeAccountId?: string;
   autoTradeVolume?: number;
   autoTradeAccounts?: AutoTradeAccountRow[];
+  smartOrderEnabled?: boolean;
+  smartOrders?: SmartOrder[];
   autoTradeEntryTolerancePoints?: number;
   autoTradeTrailSlEnabled?: boolean;
   autoTradeTrailStartPoints?: number;
@@ -203,7 +228,7 @@ type SignalRow = {
   signal: {
     symbol: string;
     direction: string;
-    stopLoss: number;
+    stopLoss: number | null;
     targets?: Array<{ target: number; price: number }>;
     source?: { groupName?: string; messageId?: number };
   };
@@ -233,6 +258,7 @@ export function TelegramGroupSignalsPanel() {
   const [volumesByAccount, setVolumesByAccount] = useState<Record<string, string>>({});
   const [profitProtectByAccount, setProfitProtectByAccount] = useState<Record<string, ProfitProtectForm>>({});
   const [defaultVolume, setDefaultVolume] = useState('0.01');
+  const [smartOrderByAccount, setSmartOrderByAccount] = useState<Record<string, SmartOrderAccountForm>>({});
   const [entryTol, setEntryTol] = useState('3');
   const [trailEnabled, setTrailEnabled] = useState(false);
   const [trailStart, setTrailStart] = useState('20');
@@ -258,6 +284,33 @@ export function TelegramGroupSignalsPanel() {
       : row.autoTradeAccountId
         ? [{ accountId: row.autoTradeAccountId, volume: row.autoTradeVolume ?? 0.01 }]
         : [];
+    const smartByAccount: Record<string, SmartOrderAccountForm> = {};
+    for (const item of configured) {
+      if (item.smartOrder) {
+        smartByAccount[item.accountId] = {
+          enabled: Boolean(item.smartOrder.enabled),
+          volume:
+            item.smartOrder.volume !== undefined
+              ? String(item.smartOrder.volume)
+              : String(item.volume ?? defaultVolume),
+          stopLossPoints:
+            item.smartOrder.stopLossPoints !== undefined ? String(item.smartOrder.stopLossPoints) : '',
+          takeProfitPoints:
+            item.smartOrder.takeProfitPoints !== undefined ? String(item.smartOrder.takeProfitPoints) : '',
+        };
+      }
+    }
+    for (const order of row.smartOrders ?? []) {
+      if (!smartByAccount[order.accountId]) {
+        smartByAccount[order.accountId] = {
+          enabled: true,
+          volume: String(order.volume),
+          stopLossPoints: String(order.stopLossPoints),
+          takeProfitPoints: String(order.takeProfitPoints),
+        };
+      }
+    }
+    setSmartOrderByAccount(smartByAccount);
     if (configured.length > 0) {
       const picked: Record<string, boolean> = {};
       const vols: Record<string, string> = {};
@@ -379,6 +432,26 @@ export function TelegramGroupSignalsPanel() {
     });
   }, [mt5Accounts, defaultVolume]);
 
+  function patchSmartOrder(accountId: string, patch: Partial<SmartOrderAccountForm>) {
+    setSmartOrderByAccount((prev) => ({
+      ...prev,
+      [accountId]: { ...(prev[accountId] ?? DEFAULT_SMART_ORDER), ...patch },
+    }));
+  }
+
+  function smartOrderPayloadForSave(
+    form: SmartOrderAccountForm,
+  ): SmartOrderSettings | undefined {
+    if (!form.enabled) return { enabled: false };
+    const volume = Number.parseFloat(form.volume);
+    const stopLossPoints = Number.parseFloat(form.stopLossPoints);
+    const takeProfitPoints = Number.parseFloat(form.takeProfitPoints);
+    if (!Number.isFinite(volume) || volume < 0.01 || volume > 100) return undefined;
+    if (!Number.isFinite(stopLossPoints) || stopLossPoints <= 0) return undefined;
+    if (!Number.isFinite(takeProfitPoints) || takeProfitPoints <= 0) return undefined;
+    return { enabled: true, volume, stopLossPoints, takeProfitPoints };
+  }
+
   function patchProfitProtect(accountId: string, patch: Partial<ProfitProtectForm>) {
     setProfitProtectByAccount((prev) => ({
       ...prev,
@@ -403,12 +476,22 @@ export function TelegramGroupSignalsPanel() {
       if (!pickedAccounts[account.id]) continue;
       const volume = parseAccountVolume(account.id);
       if (volume === undefined) return undefined;
+      const smartForm = smartOrderByAccount[account.id] ?? DEFAULT_SMART_ORDER;
+      let smartOrder: SmartOrderSettings;
+      if (smartForm.enabled) {
+        const parsed = smartOrderPayloadForSave(smartForm);
+        if (parsed === undefined) return undefined;
+        smartOrder = parsed;
+      } else {
+        smartOrder = { enabled: false };
+      }
       rows.push({
         accountId: account.id,
         volume,
         profitProtect: parseProfitProtectPayload(
           profitProtectByAccount[account.id] ?? DEFAULT_PROFIT_PROTECT,
         ),
+        smartOrder,
       });
     }
     return rows;
@@ -615,7 +698,7 @@ export function TelegramGroupSignalsPanel() {
     if (enabled && (accountVolumes === undefined || accountVolumes.length === 0)) {
       setError(
         accountVolumes === undefined
-          ? 'Each selected account needs lots ≥ 0.01.'
+          ? 'Each selected account needs lots ≥ 0.01; Smart Order rows need smart lots + SL/TP.'
           : 'Select at least one MT5 account for auto-trade.',
       );
       setBusy('');
@@ -628,6 +711,7 @@ export function TelegramGroupSignalsPanel() {
       const downPts = Number.parseFloat(trailDownside);
       await patchJson('settings/auto-trade', {
         enabled,
+        smartOrderEnabled: Boolean(accountVolumes?.some((row) => row.smartOrder?.enabled)),
         accountVolumes: accountVolumes ?? [],
         entryTolerancePoints: Number.isFinite(tol) ? tol : 3,
         trailSlEnabled: trailEnabled,
@@ -778,8 +862,9 @@ export function TelegramGroupSignalsPanel() {
             <section className="section-panel tg-card">
               <h3 className="tg-card-title">Message forward</h3>
               <p className="fusion-muted" style={{ margin: '0 0 10px', fontSize: 13 }}>
-                Forward listening groups → any synced chat below. Run <strong>Sync from Telegram</strong>, then pick
-                destination. Do not enable “Read” on the destination (loop risk).
+                Send messages as the configured Telegram bot without showing the original sender. Your connected
+                account reads the sources; the bot needs send access only in the destination. Protected content
+                cannot be sent. Do not enable “Read” on the destination (loop risk).
               </p>
               <label className="lab-inline-check tg-wrap-check">
                 <input
@@ -941,6 +1026,7 @@ export function TelegramGroupSignalsPanel() {
                       {mt5Accounts.map((account) => {
                         const on = Boolean(pickedAccounts[account.id]);
                         const pp = profitProtectByAccount[account.id] ?? DEFAULT_PROFIT_PROTECT;
+                        const smart = smartOrderByAccount[account.id] ?? DEFAULT_SMART_ORDER;
                         return (
                           <article
                             key={account.id}
@@ -975,6 +1061,56 @@ export function TelegramGroupSignalsPanel() {
                               </label>
                             </div>
                             {on ? (
+                              <>
+                              <div className="tg-pp-panel">
+                                  <label className="lab-inline-check tg-pp-toggle">
+                                    <input
+                                      type="checkbox"
+                                      checked={smart.enabled}
+                                      onChange={(e) =>
+                                        patchSmartOrder(account.id, { enabled: e.target.checked })
+                                      }
+                                    />
+                                    <span>Smart Order (this account) — smart + signal order both</span>
+                                  </label>
+                                  {smart.enabled ? (
+                                    <div className="tg-auto-trade-default">
+                                      <label>
+                                        Smart lots
+                                        <input
+                                          inputMode="decimal"
+                                          value={smart.volume}
+                                          onChange={(e) =>
+                                            patchSmartOrder(account.id, { volume: e.target.value })
+                                          }
+                                          placeholder="0.01"
+                                        />
+                                      </label>
+                                      <label>
+                                        SL points
+                                        <input
+                                          inputMode="decimal"
+                                          value={smart.stopLossPoints}
+                                          onChange={(e) =>
+                                            patchSmartOrder(account.id, { stopLossPoints: e.target.value })
+                                          }
+                                          placeholder="e.g. 5"
+                                        />
+                                      </label>
+                                      <label>
+                                        TP points
+                                        <input
+                                          inputMode="decimal"
+                                          value={smart.takeProfitPoints}
+                                          onChange={(e) =>
+                                            patchSmartOrder(account.id, { takeProfitPoints: e.target.value })
+                                          }
+                                          placeholder="e.g. 10"
+                                        />
+                                      </label>
+                                    </div>
+                                  ) : null}
+                                </div>
                               <div className="tg-pp-panel">
                                 <label className="lab-inline-check tg-pp-toggle">
                                   <input
@@ -1197,6 +1333,7 @@ export function TelegramGroupSignalsPanel() {
                                   </>
                                 ) : null}
                               </div>
+                              </>
                             ) : null}
                           </article>
                         );
@@ -1476,7 +1613,7 @@ function SignalSummary({ row }: { row: SignalRow }) {
         </div>
       </div>
       <p className="tg-signal-meta">
-        SL {row.signal.stopLoss}
+        SL {row.signal.stopLoss ?? '—'}
         {tps ? <> · {tps}</> : null}
         {row.signal.source?.groupName ? <> · {row.signal.source.groupName}</> : null}
       </p>

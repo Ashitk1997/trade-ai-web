@@ -21,14 +21,6 @@ function canonicalTelegramStorageChatId(chatId: string): string {
   return chatId.trim();
 }
 
-function normalizeTelegramGroupTitleKey(title: string): string {
-  return title
-    .replace(/\s*\(channel\)\s*$/i, '')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, ' ');
-}
-
 type GroupListRow = { chatId: string; title: string; enabled: boolean; isOwnGroup: boolean };
 
 function preferGroupRow(a: GroupListRow, b: GroupListRow): GroupListRow {
@@ -51,14 +43,7 @@ export function dedupeTelegramGroupList(rows: GroupListRow[]): GroupListRow[] {
     const prev = byCanon.get(key);
     byCanon.set(key, prev ? preferGroupRow(prev, next) : next);
   }
-  const byTitle = new Map<string, GroupListRow>();
-  for (const row of byCanon.values()) {
-    const titleKey = normalizeTelegramGroupTitleKey(row.title);
-    if (!titleKey) continue;
-    const prev = byTitle.get(titleKey);
-    byTitle.set(titleKey, prev ? preferGroupRow(prev, row) : row);
-  }
-  return [...byTitle.values()].sort((a, b) => a.title.localeCompare(b.title));
+  return [...byCanon.values()].sort((a, b) => a.title.localeCompare(b.title));
 }
 
 export function normalizeGroupRow(
