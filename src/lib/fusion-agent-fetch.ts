@@ -81,8 +81,13 @@ export type FusionSettings = {
   perSymbol?: Record<string, string[]>;
   pushEnabled?: boolean;
   telegramEnabled?: boolean;
+  telegramChatId?: string;
+  newsTelegramChatId?: string;
   newsAlertsEnabled?: boolean;
   calendarAlertsEnabled?: boolean;
+  intelCautionTelegramEnabled?: boolean;
+  intelCautionTelegramIntervalMin?: number;
+  intelCautionTelegramCooldownMin?: number;
   weightTechnical?: number;
   weightNews?: number;
   weightSocial?: number;
@@ -131,9 +136,14 @@ const FUSION_SETTINGS_SAVE_KEYS = [
   'defaultAlertTimeframes',
   'perSymbol',
   'telegramEnabled',
+  'telegramChatId',
+  'newsTelegramChatId',
   'pushEnabled',
   'newsAlertsEnabled',
   'calendarAlertsEnabled',
+  'intelCautionTelegramEnabled',
+  'intelCautionTelegramIntervalMin',
+  'intelCautionTelegramCooldownMin',
   'weightTechnical',
   'weightNews',
   'weightSocial',
@@ -191,6 +201,12 @@ export function prepareFusionSettingsForSave(
   payload.mt5AutoTradeEnabled = settings.mt5AutoTradeEnabled === true;
   if (accounts.length > 0) payload.mt5AutoTradeAccounts = accounts;
   else if (settings.mt5AutoTradeEnabled === false) payload.mt5AutoTradeAccounts = [];
+  if ('telegramChatId' in payload) {
+    payload.telegramChatId = String(payload.telegramChatId ?? '').trim();
+  }
+  if ('newsTelegramChatId' in payload) {
+    payload.newsTelegramChatId = String(payload.newsTelegramChatId ?? '').trim();
+  }
   return payload;
 }
 
@@ -208,6 +224,16 @@ export type FusionMarketBias = {
   label_en: string;
   label_mr: string;
   label_hi: string;
+  action_en?: string;
+  action_mr?: string;
+  action_hi?: string;
+  closestToSignal?: {
+    symbol: string;
+    timeframe: string;
+    finalScore: number;
+    neededSide: 'BUY' | 'SELL';
+    pointsAway: number;
+  };
   buyCount: number;
   sellCount: number;
   waitCount: number;
@@ -348,6 +374,32 @@ export type FusionCalendarEvent = {
   symbols: string[];
 };
 
+export type FusionIntelCaution = {
+  symbol: string;
+  evaluatedAt: string;
+  price?: number;
+  priceLabel?: string;
+  atr15m?: number;
+  atrLabel?: string;
+  directionLean: 'BUY' | 'SELL' | 'NEUTRAL';
+  avgNewsSentiment: number;
+  eventRisk: 'normal' | 'elevated' | 'extreme';
+  tradeMode: 'trade_ok' | 'wait';
+  rangeLow?: number;
+  rangeHigh?: number;
+  stretchLow?: number;
+  stretchHigh?: number;
+  rangeLowLabel?: string;
+  rangeHighLabel?: string;
+  stretchLowLabel?: string;
+  stretchHighLabel?: string;
+  nearestHighEvent?: { title: string; minutesUntil: number; impact: string };
+  label_en: string;
+  label_mr: string;
+  label_hi: string;
+  candlesMissing?: boolean;
+};
+
 async function fusionFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api/fusion-agent${path}`, { ...init, cache: 'no-store' });
   if (!res.ok) {
@@ -419,4 +471,6 @@ export const fusionAgentApi = {
   pollNews: () => fusionFetch<{ ingested: number; alerted: number }>('/news/poll', { method: 'POST' }),
   calendar: () => fusionFetch<FusionCalendarEvent[]>('/news/calendar?limit=40&upcoming=1'),
   syncCalendar: () => fusionFetch<{ synced: number }>('/news/calendar/sync', { method: 'POST' }),
+  intelCaution: (symbol = 'XAUUSD') =>
+    fusionFetch<FusionIntelCaution>(`/news/caution?symbol=${encodeURIComponent(symbol)}`),
 };

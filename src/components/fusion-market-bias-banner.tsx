@@ -22,7 +22,14 @@ export function FusionMarketBiasBanner({ bias }: { bias: FusionMarketBias | null
     displayLean === 'BULLISH' ? TrendingUp : displayLean === 'BEARISH' ? TrendingDown : Minus;
   const label =
     locale === 'mr' ? bias.label_mr : locale === 'hi' ? bias.label_hi : bias.label_en;
+  const action =
+    locale === 'mr'
+      ? bias.action_mr ?? bias.action_en
+      : locale === 'hi'
+        ? bias.action_hi ?? bias.action_en
+        : bias.action_en ?? bias.action_mr;
   const evaluated = new Date(bias.evaluatedAt).toLocaleString('en-IN');
+  const closest = bias.closestToSignal;
 
   return (
     <div className={`fusion-market-bias ${tone}`} role="status">
@@ -38,6 +45,20 @@ export function FusionMarketBiasBanner({ bias }: { bias: FusionMarketBias | null
           ) : null}
         </strong>
         <p>{label}</p>
+        {action ? (
+          <p className="fusion-market-bias-action">
+            <strong>{tr('marketBiasActionTitle')}</strong> {action}
+          </p>
+        ) : null}
+        {closest ? (
+          <p className="fusion-market-bias-closest">
+            {tr('marketBiasClosest')}: {closest.symbol} {closest.timeframe} → {closest.neededSide}{' '}
+            <span className="fusion-muted">
+              ({tr('marketBiasScore')} {closest.finalScore.toFixed(1)}, {closest.pointsAway} {tr('marketBiasPtsToAlert')}{' '}
+              ±{bias.minScoreForAlert ?? 7})
+            </span>
+          </p>
+        ) : null}
         <p className="fusion-market-bias-counts">
           BUY {bias.buyCount} · SELL {bias.sellCount} · WAIT {bias.waitCount}
           {bias.minScoreForAlert != null ? ` · ${tr('alertThreshold')} ±${bias.minScoreForAlert}` : ''}

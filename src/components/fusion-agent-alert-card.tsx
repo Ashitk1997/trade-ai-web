@@ -1,7 +1,12 @@
 'use client';
 
 import type { FusionAlert } from '@/lib/fusion-agent-fetch';
-import { formatFusionPrice, fusionSymbolEmoji } from '@/lib/fusion-agent-format';
+import {
+  formatFusionPrice,
+  fusionLevelPips,
+  fusionPointsToPipsLabel,
+  fusionSymbolEmoji,
+} from '@/lib/fusion-agent-format';
 import { useFusionLocale } from './fusion-agent-locale';
 import { fusionPreferLocal } from '@/lib/fusion-agent-i18n';
 
@@ -37,17 +42,6 @@ function scoreTone(v: number | undefined): string {
   return 'neutral';
 }
 
-function fmtPts(n?: number): string {
-  if (n == null || !Number.isFinite(n)) return '—';
-  return n.toFixed(2);
-}
-
-function fmtSignedPts(n?: number): string {
-  if (n == null || !Number.isFinite(n)) return '—';
-  const sign = n > 0 ? '+' : '';
-  return `${sign}${n.toFixed(2)}`;
-}
-
 export function FusionAgentAlertCard({ alert }: { alert: FusionAlert }) {
   const { tr, locale } = useFusionLocale();
   const side = alert.decision ?? 'WAIT';
@@ -67,6 +61,7 @@ export function FusionAgentAlertCard({ alert }: { alert: FusionAlert }) {
   const slHit = confirmedSlHit(alert);
   const slWickOnly = Boolean(t?.slWickOnly && !slHit);
   const summary = fusionPreferLocal(locale, t?.summaryMr, t?.summaryEn);
+  const levelPipSub = (level?: number) => fusionLevelPips(sym, alert.entry, level);
 
   return (
     <article className={`fusion-alert-card-premium ${color}`}>
@@ -91,22 +86,31 @@ export function FusionAgentAlertCard({ alert }: { alert: FusionAlert }) {
       {showLevels && (
         <div className="fusion-alert-levels-grid" role="group" aria-label="Levels">
           <LevelBox label={tr('colEntry')} value={formatFusionPrice(sym, alert.entry)} kind="entry" />
-          <LevelBox label="SL" value={formatFusionPrice(sym, alert.sl)} kind="sl" hit={slHit} />
+          <LevelBox
+            label="SL"
+            value={formatFusionPrice(sym, alert.sl)}
+            sub={levelPipSub(alert.sl)}
+            kind="sl"
+            hit={slHit}
+          />
           <LevelBox
             label="TP①"
             value={formatFusionPrice(sym, alert.tp1)}
+            sub={levelPipSub(alert.tp1)}
             kind="tp"
             hit={t?.tp1Hit || !!alert.telegramTp1At}
           />
           <LevelBox
             label="TP②"
             value={formatFusionPrice(sym, alert.tp2)}
+            sub={levelPipSub(alert.tp2)}
             kind="tp"
             hit={t?.tp2Hit || !!alert.telegramTp2At}
           />
           <LevelBox
             label="TP③"
             value={formatFusionPrice(sym, alert.tp3)}
+            sub={levelPipSub(alert.tp3)}
             kind="tp"
             hit={t?.tp3Hit || !!alert.telegramTp3At}
           />
@@ -133,23 +137,23 @@ export function FusionAgentAlertCard({ alert }: { alert: FusionAlert }) {
           <div className="fusion-alert-pts-row">
             {slHit && t.slLossPts != null ? (
               <span>
-                {tr('alertSlLoss')}: <strong>{fmtSignedPts(t.slLossPts)}</strong> pts
+                {tr('alertSlLoss')}: <strong>{fusionPointsToPipsLabel(sym, t.slLossPts)}</strong>
               </span>
             ) : (
               <>
                 {t.maxHighPts != null && t.maxHighPts > 0.01 && (
                   <span>
-                    {tr('alertPtsHigh')}: <strong>+{fmtPts(t.maxHighPts)}</strong>
+                    {tr('alertPtsHigh')}: <strong>{fusionPointsToPipsLabel(sym, t.maxHighPts)}</strong>
                   </span>
                 )}
                 {t.bestHitPts != null && t.bestHitPts > 0.01 && (
                   <span>
-                    {tr('alertPtsBest')}: <strong>+{fmtPts(t.bestHitPts)}</strong>
+                    {tr('alertPtsBest')}: <strong>{fusionPointsToPipsLabel(sym, t.bestHitPts)}</strong>
                   </span>
                 )}
                 {t.returnFromHighPts != null && t.returnFromHighPts > 0.01 && (
                   <span>
-                    {tr('alertPtsReturn')}: <strong>~{fmtPts(t.returnFromHighPts)}</strong>
+                    {tr('alertPtsReturn')}: <strong>{fusionPointsToPipsLabel(sym, t.returnFromHighPts)}</strong>
                   </span>
                 )}
               </>
@@ -220,11 +224,13 @@ function HitChip({ label, on }: { label: string; on: boolean }) {
 function LevelBox({
   label,
   value,
+  sub,
   kind,
   hit,
 }: {
   label: string;
   value: string;
+  sub?: string;
   kind: 'entry' | 'sl' | 'tp';
   hit?: boolean;
 }) {
@@ -232,6 +238,7 @@ function LevelBox({
     <div className={`fusion-level-box ${kind}${hit ? ' hit' : ''}`}>
       <span className="fusion-level-label">{label}</span>
       <span className="fusion-level-value">{value}</span>
+      {sub ? <span className="fusion-level-pips">{sub}</span> : null}
     </div>
   );
 }

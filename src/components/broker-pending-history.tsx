@@ -1,6 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { connectPositionsRealtime } from '@/lib/positions-realtime';
+import {
+  mergePendingRows,
+  mergePendingRowsForAccount,
+  type PendingOrderRow,
+} from '@/lib/positions-merge';
+import {
+  notifyPositionsRefresh,
+  POSITIONS_REFRESH_EVENT,
+  syncPositionsConnection,
+  type PositionsRefreshDetail,
+} from '@/lib/positions-refresh-bus';
 import { LoaderCircle, RefreshCw, Trash2 } from 'lucide-react';
 import { brokerAccountTitle } from '@/lib/broker-account-label';
 import { shortAccountId } from '@/lib/account-id';
@@ -74,24 +86,108 @@ export function BrokerPendingHistory({
 
   const filterSet = useMemo(() => (accountIds.length > 0 ? new Set(accountIds) : null), [accountIds]);
 
+  const realtimeRef = useRef<Awaited<ReturnType<typeof connectPositionsRealtime>> | undefined>(undefined);
+  const pendingRef = useRef<PendingRow[]>([]);
+
+  const commitPending = useCallback((next: PendingRow[]) => {
+    pendingRef.current = next;
+    setPending(next);
+    setLoading(false);
+  }, []);
+
+  const applyPendingList = useCallback(
+    (list: unknown, hydrateForAccountId?: string | null) => {
+      const incoming = Array.isArray(list) ? (list as PendingOrderRow[]) : [];
+      const scope = hydrateForAccountId?.trim() || null;
+      const base = pendingRef.current as PendingOrderRow[];
+      const merged = scope
+        ? mergePendingRowsForAccount(base, scope, incoming)
+        : mergePendingRows(base, incoming);
+      commitPending(merged as PendingRow[]);
+    },
+    [commitPending],
+  );
+
+  const loadPendingSnapshot = useCallback(async () => {
+    try {
+      const response = await fetch('/api/positions/snapshot', { cache: 'no-store' });
+      if (!response.ok) return;
+      const payload = (await response.json()) as { pendingOrders?: unknown[] };
+      applyPendingList(payload.pendingOrders ?? [], null);
+    } catch {
+      /* WS primary */
+    }
+  }, [applyPendingList]);
+
+  useEffect(() => {
+    let closed = false;
+    void connectPositionsRealtime({
+      onHydrate: (payload) => {
+        const hydrateForAccountId =
+          payload.accountId != null && String(payload.accountId).trim() !== ''
+            ? String(payload.accountId)
+            : null;
+        applyPendingList(payload.pendingOrders ?? [], hydrateForAccountId);
+        setError('');
+      },
+      onPendingSnapshot: (payload) => {
+        const aid = payload.accountId != null ? String(payload.accountId) : '';
+        if (!Array.isArray(payload.orders)) return;
+        if (aid) applyPendingList(payload.orders, aid);
+        else applyPendingList(payload.orders, null);
+      },
+      onPendingUpdated: () => {
+        /* pending-orders:snapshot follows from API after MRPC OnTrade */
+      },
+      onError: (payload) => {
+        const message = typeof payload.message === 'string' ? payload.message : 'Pending stream error.';
+        setError(message);
+        setLoading(false);
+      },
+    })
+      .then((conn) => {
+        if (closed) {
+          conn.close();
+          return;
+        }
+        realtimeRef.current = conn;
+        void loadPendingSnapshot();
+        conn.requestSync();
+        conn.requestHydrate();
+      })
+      .catch(() => {
+        setError('Could not connect to the position WebSocket.');
+        setLoading(false);
+      });
+    return () => {
+      closed = true;
+      realtimeRef.current?.close();
+      realtimeRef.current = undefined;
+    };
+  }, [applyPendingList, loadPendingSnapshot]);
+
+  useEffect(() => {
+    const onRefresh = (event: Event) => {
+      const detail = (event as CustomEvent<PositionsRefreshDetail>).detail;
+      syncPositionsConnection(realtimeRef.current, detail?.accountIds);
+      void loadPendingSnapshot();
+    };
+    window.addEventListener(POSITIONS_REFRESH_EVENT, onRefresh);
+    return () => window.removeEventListener(POSITIONS_REFRESH_EVENT, onRefresh);
+  }, [loadPendingSnapshot]);
+
   const load = useCallback(async () => {
     setError('');
+    realtimeRef.current?.requestSync();
+    realtimeRef.current?.requestHydrate();
+    void loadPendingSnapshot();
+    if (!showTradeHistory) {
+      setHistory([]);
+      setByAccount([]);
+      setCurrency('');
+      return;
+    }
     try {
-      const pendingRes = await fetch('/api/brokers/accounts/pending-orders', { cache: 'no-store' });
-      const pendingPayload = (await pendingRes.json()) as { orders?: PendingRow[]; message?: string };
-      if (!pendingRes.ok) {
-        setError(typeof pendingPayload.message === 'string' ? pendingPayload.message : 'Could not load pending orders.');
-        return;
-      }
-      setPending(Array.isArray(pendingPayload.orders) ? pendingPayload.orders : []);
-
-      if (!showTradeHistory) {
-        setHistory([]);
-        setByAccount([]);
-        setCurrency('');
-        return;
-      }
-
       const historyRes = await fetch('/api/brokers/accounts/trade-history?pageSize=80', { cache: 'no-store' });
       const historyPayload = (await historyRes.json()) as {
         trades?: HistoryRow[];
@@ -107,15 +203,11 @@ export function BrokerPendingHistory({
       setCurrency(historyPayload.summary?.currency ?? '');
     } catch {
       setError('Broker ledger sync failed.');
-    } finally {
-      setLoading(false);
     }
-  }, [showTradeHistory]);
+  }, [showTradeHistory, loadPendingSnapshot]);
 
   useEffect(() => {
     void load();
-    const t = window.setInterval(() => void load(), 15_000);
-    return () => window.clearInterval(t);
   }, [load]);
 
   const visiblePending = useMemo(() => {
@@ -150,6 +242,7 @@ export function BrokerPendingHistory({
         return;
       }
       setActionMsg(`Deleted ${payload.canceled ?? 0}/${payload.requested ?? 0} pending order(s).`);
+      notifyPositionsRefresh(accountIds);
       await load();
     } catch {
       setActionMsg('Bulk delete failed.');
@@ -176,6 +269,7 @@ export function BrokerPendingHistory({
         return;
       }
       setActionMsg(`Deleted pending #${row.ticket} (${row.symbol}).`);
+      notifyPositionsRefresh([row.accountId]);
       await load();
     } catch {
       setActionMsg('Delete request failed.');

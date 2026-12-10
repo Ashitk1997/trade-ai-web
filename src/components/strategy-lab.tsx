@@ -26,6 +26,10 @@ import {
 import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { TRADING_TIMEFRAME_OPTIONS } from '@/lib/trading-timeframes';
 import { writeStrategySetup } from '@/lib/strategy-config-store';
+import {
+  chartMinutesToCandlestickTf,
+  isCandlestickCatalogEntry,
+} from '@/lib/candlestick-strategies';
 
 type BacktestResult = {
   totalTrades: number;
@@ -103,6 +107,38 @@ export function StrategyLab() {
     setError('');
     setBacktest(null);
     try {
+      const picked = chart.catalog.find((row) => row.id === chart.strategyId);
+      if (isCandlestickCatalogEntry(picked)) {
+        if (!chart.activeAccountId) {
+          setError('Connect and select a broker account for candlestick backtest.');
+          return;
+        }
+        const response = await fetch(`/api/candlestick-strategies/${chart.strategyId}/backtest`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            accountId: chart.activeAccountId,
+            symbol: chart.symbol.trim(),
+            timeframe: chartMinutesToCandlestickTf(Number(chart.timeframe)),
+          }),
+        });
+        const payload = await response.json();
+        if (!response.ok) {
+          setError(errorMessage(payload.message, 'Candlestick backtest failed.'));
+          return;
+        }
+        const r = payload.report as { totalTrades: number; wins: number; losses: number; winRate: number; netProfit: number };
+        setBacktest({
+          totalTrades: r.totalTrades,
+          wins: r.wins,
+          losses: r.losses,
+          winRate: r.winRate * 100,
+          netPoints: r.netProfit,
+          barsUsed: 0,
+          trades: [],
+        });
+        return;
+      }
       const response = await fetch('/api/strategies/backtest', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -166,6 +202,12 @@ export function StrategyLab() {
                     {chart.catalog.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                   </select>
                 </label>
+                {isCandlestickCatalogEntry(chart.catalog.find((row) => row.id === chart.strategyId)) ? (
+                  <p className="lab-strategy-desc">
+                    Candlestick engine — pattern alerts (not MT5 orders).{' '}
+                    <Link href={`/candlestick-strategies/${chart.strategyId}`}>Configure &amp; signals</Link>
+                  </p>
+                ) : null}
                 <label>
                   Timeframe
                   <select value={chart.timeframe} onChange={(e) => chart.setTimeframe(e.target.value)}>

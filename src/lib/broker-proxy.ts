@@ -46,7 +46,13 @@ export async function proxyBrokerRequest(
                 path.endsWith('/cancel-pending/bulk') ||
                 path.endsWith('/modify-order'))))
             ? 90_000
-            : 8_000,
+            : method === 'GET'
+              && (path === '/brokers/accounts/open-positions'
+                || path.endsWith('/positions')
+                || path === '/brokers/accounts/pending-orders'
+                || path.endsWith('/pending-orders'))
+              ? 30_000
+              : 8_000,
       ),
     });
     let payload: unknown;
@@ -57,6 +63,9 @@ export async function proxyBrokerRequest(
     }
     return NextResponse.json(payload, { status: response.status });
   } catch {
-    return NextResponse.json({ message: 'The broker API is unavailable.' }, { status: 503 });
+    return NextResponse.json(
+      { message: 'Could not reach the trade API. Check TRADEAI_API_URL and that trade-ai-api is running.' },
+      { status: 503 },
+    );
   }
 }

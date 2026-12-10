@@ -12,6 +12,13 @@ function impactClass(impact: string): 'high' | 'medium' | 'low' {
   return 'low';
 }
 
+function impactLabel(impact: string, tr: (key: FusionI18nKey) => string): string {
+  const c = impactClass(impact);
+  if (c === 'high') return tr('impactHigh');
+  if (c === 'medium') return tr('impactMed');
+  return tr('impactLow');
+}
+
 function istDateKey(iso: string): string {
   return new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 }
@@ -44,6 +51,13 @@ function minutesUntil(iso: string): number | null {
   if (!Number.isFinite(t)) return null;
   const m = Math.round((t - Date.now()) / 60_000);
   return m >= 0 && m < 24 * 60 ? m : null;
+}
+
+function formatCountdown(mins: number, tr: (key: FusionI18nKey) => string): string {
+  if (mins < 60) return `${tr('calStartsIn')} ${mins}m`;
+  const h = Math.floor(mins / 60);
+  const r = mins % 60;
+  return r > 0 ? `${tr('calStartsIn')} ${h}h ${r}m` : `${tr('calStartsIn')} ${h}h`;
 }
 
 export function FusionAgentCalendarSection({
@@ -88,7 +102,8 @@ export function FusionAgentCalendarSection({
       }));
   }, [sorted, tr]);
 
-  const nextMin = sorted[0] ? minutesUntil(sorted[0].eventAt) : null;
+  const nextEvent = sorted[0];
+  const nextMin = nextEvent ? minutesUntil(nextEvent.eventAt) : null;
 
   if (!events.length) return null;
 
@@ -99,11 +114,17 @@ export function FusionAgentCalendarSection({
           <span className="fusion-cal-dock-icon" aria-hidden>
             📅
           </span>
-          <div>
+          <div className="fusion-cal-dock-title-copy">
             <strong>{tr('sectionCalendar')}</strong>
-            {nextMin != null && (
+            <p className="fusion-cal-subtitle">{tr('calSubtitle')}</p>
+            {nextMin != null && nextEvent && (
               <span className="fusion-cal-next">
-                {tr('calNextIn')} {nextMin < 60 ? `${nextMin}m` : `${Math.round(nextMin / 60)}h`}
+                {tr('calNextIn')}{' '}
+                <strong>
+                  {nextMin < 60 ? `${nextMin}m` : `${Math.round(nextMin / 60)}h`}
+                </strong>
+                <span className="fusion-cal-next-sep"> · </span>
+                <span className="fusion-cal-next-name">{nextEvent.title}</span>
               </span>
             )}
           </div>
@@ -113,6 +134,7 @@ export function FusionAgentCalendarSection({
             type="button"
             className={highMediumOnly ? 'fusion-cal-chip active' : 'fusion-cal-chip'}
             onClick={() => setHighMediumOnly((v) => !v)}
+            title={tr('calHighMedOnly')}
           >
             {tr('calHighMedOnly')}
           </button>
@@ -121,6 +143,24 @@ export function FusionAgentCalendarSection({
           </button>
         </div>
       </header>
+
+      <div className="fusion-cal-legend" role="note">
+        <span className="fusion-cal-legend-item">
+          <span className="fusion-cal-legend-dot impact-high" aria-hidden />
+          {tr('impactHigh')}
+        </span>
+        <span className="fusion-cal-legend-item">
+          <span className="fusion-cal-legend-dot impact-medium" aria-hidden />
+          {tr('impactMed')}
+        </span>
+        <span className="fusion-cal-legend-item">
+          <span className="fusion-cal-legend-dot impact-low" aria-hidden />
+          {tr('impactLow')}
+        </span>
+        <span className="fusion-cal-legend-sep">·</span>
+        <span className="fusion-cal-legend-meta">{tr('calForecast')}</span>
+        <span className="fusion-cal-legend-meta">{tr('calPrevious')}</span>
+      </div>
 
       {sorted.length === 0 ? (
         <p className="fusion-cal-empty">{tr('calNoUpcoming')}</p>
@@ -133,26 +173,35 @@ export function FusionAgentCalendarSection({
                 {day.rows.map((ev, i) => {
                   const impact = impactClass(ev.impact);
                   const mins = minutesUntil(ev.eventAt);
+                  const showCountdown = mins != null && mins < 24 * 60;
                   return (
-                    <li key={`${ev.eventAt}-${ev.title}-${i}`} className={`fusion-cal-row impact-${impact}`}>
-                      <time className="fusion-cal-row-time" dateTime={ev.eventAt}>
-                        {istTimeShort(ev.eventAt)}
-                      </time>
-                      <span className={`fusion-cal-impact-dot impact-${impact}`} title={ev.impact} aria-hidden />
-                      <span className="fusion-cal-row-ccy">{ev.country}</span>
-                      <span className="fusion-cal-row-title" title={ev.title}>
-                        {ev.title}
-                      </span>
+                    <li key={`${ev.eventAt}-${ev.title}-${i}`} className={`fusion-cal-card impact-${impact}`}>
+                      <div className="fusion-cal-card-top">
+                        <time className="fusion-cal-card-time" dateTime={ev.eventAt}>
+                          {istTimeShort(ev.eventAt)}
+                          <span className="fusion-cal-card-time-ist">IST</span>
+                        </time>
+                        <span className={`fusion-cal-impact-pill impact-${impact}`}>{impactLabel(ev.impact, tr)}</span>
+                        {showCountdown ? (
+                          <span className="fusion-cal-card-countdown">{formatCountdown(mins, tr)}</span>
+                        ) : null}
+                      </div>
+                      <div className="fusion-cal-card-main">
+                        <span className="fusion-cal-ccy-pill">{ev.country}</span>
+                        <p className="fusion-cal-card-title">{ev.title}</p>
+                      </div>
                       {(ev.forecast || ev.previous) && (
-                        <span className="fusion-cal-row-data">
-                          {ev.forecast ? `F ${ev.forecast}` : null}
-                          {ev.forecast && ev.previous ? ' · ' : null}
-                          {ev.previous ? `P ${ev.previous}` : null}
-                        </span>
+                        <dl className="fusion-cal-card-figures">
+                          <div>
+                            <dt>{tr('calForecast')}</dt>
+                            <dd>{ev.forecast?.trim() || '—'}</dd>
+                          </div>
+                          <div>
+                            <dt>{tr('calPrevious')}</dt>
+                            <dd>{ev.previous?.trim() || '—'}</dd>
+                          </div>
+                        </dl>
                       )}
-                      {mins != null && mins < 180 ? (
-                        <span className="fusion-cal-row-soon">{mins}m</span>
-                      ) : null}
                     </li>
                   );
                 })}

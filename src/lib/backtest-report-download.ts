@@ -39,6 +39,8 @@ type Summary = {
   tp1Hits: number;
   tp2Hits: number;
   tp3Hits: number;
+  tpHitsAny?: number;
+  slHits?: number;
 };
 
 type Trade = {
@@ -149,6 +151,8 @@ function metricLine(summary: Summary) {
     `Win rate ${summary.winRate.toFixed(1)}%`,
     `Profit factor ${summary.profitFactor === null ? '—' : summary.profitFactor.toFixed(2)}`,
     ...hits,
+    `All TP hits ${summary.tpHitsAny ?? summary.tp1Hits}`,
+    `SL hits ${summary.slHits ?? '—'}`,
   ].join('   ·   ');
 }
 
@@ -190,7 +194,7 @@ function sheetRows(report: BacktestDownload, section: BacktestDownload['sections
         { text: String(report.lots) },
         { text: trade.stopLoss.toFixed(2) },
         { text: formatTradePoints(trade.grossPoints), sign: signOf(trade.grossPoints) },
-        { text: formatTradePipsFromPoints(trade.grossPoints), sign: signOf(trade.grossPoints) },
+        { text: formatTradePipsFromPoints(trade.grossPoints, report.symbol), sign: signOf(trade.grossPoints) },
         { text: formatUsdPnl(trade.pnlUsd), sign: signOf(trade.pnlUsd) },
         { text: inrText(trade.pnlInr), sign: report.suppressInr ? 0 : signOf(trade.pnlInr) },
         { text: formatBacktestTradeStatus(trade.exit, trade) },

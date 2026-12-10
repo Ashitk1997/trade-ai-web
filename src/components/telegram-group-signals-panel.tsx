@@ -222,6 +222,9 @@ type SignalRow = {
   rejectReason?: string;
   tradeTicket?: number;
   tradePending?: boolean;
+  tradeAccountId?: string;
+  tradeAccountLabel?: string;
+  brokerTicketState?: 'pending' | 'position' | 'missing';
   tradeExecutions?: Array<{ accountId: string; tradeTicket: number; tradePending?: boolean }>;
   tradeExecutionError?: string;
   rawMessage?: string;
@@ -229,6 +232,12 @@ type SignalRow = {
     symbol: string;
     direction: string;
     stopLoss: number | null;
+    entry?: {
+      type?: string;
+      price?: number | null;
+      low?: number | null;
+      high?: number | null;
+    };
     targets?: Array<{ target: number; price: number }>;
     source?: { groupName?: string; messageId?: number };
   };
@@ -1579,8 +1588,20 @@ export function TelegramGroupSignalsPanel() {
   );
 }
 
+function formatSignalEntry(signal: SignalRow['signal']): string | null {
+  const entry = signal.entry;
+  if (!entry?.type) return null;
+  if (entry.type === 'MARKET') return 'market';
+  if (entry.type === 'ZONE' && entry.low != null && entry.high != null) {
+    return `${entry.low}–${entry.high}`;
+  }
+  if (entry.price != null && entry.price > 0) return String(entry.price);
+  return null;
+}
+
 function SignalSummary({ row }: { row: SignalRow }) {
   const tps = row.signal.targets?.map((t) => `TP${t.target} ${t.price}`).join(' · ') ?? '';
+  const entryLabel = formatSignalEntry(row.signal);
   const raw = row.rawMessage?.replace(/\s+/g, ' ').trim() ?? '';
   const ticket =
     row.tradeTicket
@@ -1601,7 +1622,14 @@ function SignalSummary({ row }: { row: SignalRow }) {
             {row.status}
           </span>
           {ticket ? (
-            <span className="auto-trade-badge" title="MT5 order from channel auto-trade">
+            <span
+              className="auto-trade-badge"
+              title={
+                pending
+                  ? 'Limit/stop order on MT5 — check Terminal → Trade → Orders (not open Positions).'
+                  : 'Live position on MT5'
+              }
+            >
               {pending ? `Pending #${ticket}` : `MT5 #${ticket}`}
             </span>
           ) : row.status === 'NOTIFIED' && !row.tradeExecutionError ? (
@@ -1613,10 +1641,31 @@ function SignalSummary({ row }: { row: SignalRow }) {
         </div>
       </div>
       <p className="tg-signal-meta">
+        {entryLabel ? <>Entry {entryLabel} · </> : null}
         SL {row.signal.stopLoss ?? '—'}
         {tps ? <> · {tps}</> : null}
         {row.signal.source?.groupName ? <> · {row.signal.source.groupName}</> : null}
       </p>
+      {row.tradeAccountLabel ? (
+        <p className="tg-signal-reason" style={{ opacity: 0.85 }}>
+          Auto-trade account: <strong>{row.tradeAccountLabel}</strong> (Brokers page — same MT5 login).
+        </p>
+      ) : null}
+      {pending && ticket && row.brokerTicketState === 'pending' ? (
+        <p className="tg-signal-reason" style={{ opacity: 0.85 }}>
+          Pending on broker — MT5 <strong>Trade → Orders</strong> #{ticket} (not Positions).
+        </p>
+      ) : null}
+      {ticket && row.brokerTicketState === 'missing' ? (
+        <p className="tg-signal-reason">
+          Ticket #{ticket} not on that account now (cancelled, filled &amp; closed, or wrong terminal).
+        </p>
+      ) : null}
+      {pending && ticket && !row.brokerTicketState ? (
+        <p className="tg-signal-reason" style={{ opacity: 0.85 }}>
+          Stored as pending #{ticket} — connect broker to verify Orders tab (not Positions).
+        </p>
+      ) : null}
       {row.tradeExecutionError ? <p className="tg-signal-reason">{row.tradeExecutionError}</p> : null}
       {row.rejectReason ? <p className="tg-signal-reason">{row.rejectReason}</p> : null}
       {(row.status === 'REJECTED' || row.status === 'CANCELLED') && raw ? (

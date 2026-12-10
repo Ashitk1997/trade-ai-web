@@ -1,7 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CandlestickChart, Loader2, Plus, Save, Trash2 } from 'lucide-react';
+import { parseGroupList, tgFetchJson } from '@/lib/telegram-group-signals-fetch';
 import type { FusionSettings, FusionVerifyResult } from '@/lib/fusion-agent-fetch';
 import { FusionAgentHelpBox } from './fusion-agent-help-box';
 import { useFusionLocale } from './fusion-agent-locale';
@@ -49,6 +51,8 @@ export function FusionAgentSettingsTab({
 }) {
   const { tr } = useFusionLocale();
   const [brokers, setBrokers] = useState<BrokerPick[]>([]);
+  const [telegramGroups, setTelegramGroups] = useState<{ chatId: string; title: string }[]>([]);
+  const [groupsHint, setGroupsHint] = useState('');
   const mt5Accounts = brokers.filter((b) => b.platform === 'MT5' && brokerAccountId(b));
   const loadBrokers = useCallback(async () => {
     try {
@@ -59,9 +63,49 @@ export function FusionAgentSettingsTab({
       /* optional */
     }
   }, []);
+  const loadTelegramGroups = useCallback(async () => {
+    const { ok, payload } = await tgFetchJson('groups');
+    if (!ok) {
+      setGroupsHint('Connect Telegram under Group signals to load your groups.');
+      return;
+    }
+    const rows = parseGroupList(payload).map((row) => ({
+      chatId: row.chatId,
+      title: row.title,
+    }));
+    setTelegramGroups(rows);
+    setGroupsHint(
+      rows.length === 0 ? 'No groups yet — open Telegram group signals and tap Sync groups.' : '',
+    );
+  }, []);
+
   useEffect(() => {
     void loadBrokers();
-  }, [loadBrokers]);
+    void loadTelegramGroups();
+  }, [loadBrokers, loadTelegramGroups]);
+
+  const fusionTelegramGroupOptions = useMemo(() => {
+    const rows = [...telegramGroups];
+    const saved = settings.telegramChatId?.trim();
+    if (saved && !rows.some((row) => row.chatId === saved)) {
+      rows.unshift({ chatId: saved, title: `Saved (${saved})` });
+    }
+    return rows;
+  }, [settings.telegramChatId, telegramGroups]);
+
+  const newsTelegramGroupOptions = useMemo(() => {
+    const rows = [...telegramGroups];
+    const saved = settings.newsTelegramChatId?.trim();
+    if (saved && !rows.some((row) => row.chatId === saved)) {
+      rows.unshift({ chatId: saved, title: `Saved (${saved})` });
+    }
+    return rows;
+  }, [settings.newsTelegramChatId, telegramGroups]);
+
+  const newsGroupDisabled =
+    settings.newsAlertsEnabled === false &&
+    settings.calendarAlertsEnabled === false &&
+    settings.intelCautionTelegramEnabled === false;
 
   const accountRows = settings.mt5AutoTradeAccounts ?? [];
   const setAccountRows = (rows: typeof accountRows, persist = false) => {
@@ -132,6 +176,16 @@ export function FusionAgentSettingsTab({
             checked={settings.telegramEnabled !== false}
             onChange={(v) => onChange({ ...settings, telegramEnabled: v })}
           />
+          <TelegramGroupPick
+            label={tr('settingsFusionTelegramGroup')}
+            hint={tr('settingsFusionTelegramGroupHint')}
+            groupsHint={groupsHint}
+            placeholder={tr('settingsTelegramGroupPlaceholder')}
+            value={settings.telegramChatId ?? ''}
+            disabled={settings.telegramEnabled === false}
+            options={fusionTelegramGroupOptions}
+            onChange={(v) => onChange({ ...settings, telegramChatId: v })}
+          />
           <ToggleRow
             label={tr('newsAlertsOn')}
             checked={settings.newsAlertsEnabled !== false}
@@ -141,6 +195,55 @@ export function FusionAgentSettingsTab({
             label={tr('calendarAlertsOn')}
             checked={settings.calendarAlertsEnabled !== false}
             onChange={(v) => onChange({ ...settings, calendarAlertsEnabled: v })}
+          />
+          <ToggleRow
+            label={tr('intelCautionTelegramOn')}
+            hint={tr('intelCautionTelegramHint')}
+            checked={settings.intelCautionTelegramEnabled !== false}
+            onChange={(v) => onChange({ ...settings, intelCautionTelegramEnabled: v })}
+          />
+          <div className="fusion-intel-tg-timing">
+            <label className="fusion-min-occ-row">
+              <span>{tr('intelCautionIntervalMin')}</span>
+              <input
+                type="number"
+                min={2}
+                max={60}
+                value={settings.intelCautionTelegramIntervalMin ?? 5}
+                disabled={settings.intelCautionTelegramEnabled === false}
+                onChange={(e) =>
+                  onChange({
+                    ...settings,
+                    intelCautionTelegramIntervalMin: Number(e.target.value) || 5,
+                  })
+                }
+              />
+            </label>
+            <label className="fusion-min-occ-row">
+              <span>{tr('intelCautionCooldownMin')}</span>
+              <input
+                type="number"
+                min={5}
+                max={120}
+                value={settings.intelCautionTelegramCooldownMin ?? 15}
+                disabled={settings.intelCautionTelegramEnabled === false}
+                onChange={(e) =>
+                  onChange({
+                    ...settings,
+                    intelCautionTelegramCooldownMin: Number(e.target.value) || 15,
+                  })
+                }
+              />
+            </label>
+          </div>
+          <TelegramGroupPick
+            label={tr('settingsNewsTelegramGroup')}
+            hint={tr('settingsNewsTelegramGroupHint')}
+            placeholder={tr('settingsTelegramGroupPlaceholder')}
+            value={settings.newsTelegramChatId ?? ''}
+            disabled={settings.telegramEnabled === false || newsGroupDisabled}
+            options={newsTelegramGroupOptions}
+            onChange={(v) => onChange({ ...settings, newsTelegramChatId: v })}
           />
         </ul>
       </section>
@@ -475,6 +578,55 @@ export function FusionAgentSettingsTab({
         {verify && <VerifyBox verify={verify} tr={tr} />}
       </section>
     </div>
+  );
+}
+
+function TelegramGroupPick({
+  label,
+  hint,
+  groupsHint,
+  placeholder,
+  value,
+  options,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  groupsHint?: string;
+  placeholder: string;
+  value: string;
+  options: { chatId: string; title: string }[];
+  disabled?: boolean;
+  onChange: (chatId: string) => void;
+}) {
+  return (
+    <li className={disabled ? 'fusion-group-pick is-disabled' : 'fusion-group-pick'}>
+      <span className="fusion-group-pick-label">{label}</span>
+      <select
+        className="fusion-group-pick-select"
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">{placeholder}</option>
+        {options.map((row) => (
+          <option key={row.chatId} value={row.chatId}>
+            {row.title}
+          </option>
+        ))}
+      </select>
+      <span className="fusion-group-pick-hint">
+        {groupsHint ? (
+          <>
+            {groupsHint}{' '}
+            <Link href="/telegram-signals">Open Telegram group signals</Link>
+          </>
+        ) : (
+          hint
+        )}
+      </span>
+    </li>
   );
 }
 

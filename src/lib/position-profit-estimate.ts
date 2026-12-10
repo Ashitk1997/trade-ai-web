@@ -1,3 +1,9 @@
+import {
+  dollarsPerPipFromLots,
+  profitFromSignedPips,
+  signedPipMove,
+} from '@/lib/pip-calculation';
+
 export type PositionProfitRow = {
   accountId: string;
   ticket: number;
@@ -8,33 +14,74 @@ export type PositionProfitRow = {
   profit?: number;
 };
 
-export function normalizeSymbolKey(symbol: string): string {
-  const s = symbol.trim().toUpperCase();
-  return s.replace(/\..*$/, '').replace(/M$/i, '');
-}
-
 export type ProfitAnchor = { mark: number; profit: number };
 
+/** Reject cross-symbol or corrupted ticks (e.g. XAG ~45 used for XAU ~3700). */
+export function isPlausibleLiveMarkForPosition(
+  row: Pick<PositionProfitRow, 'priceOpen'> & {
+    priceCurrent?: number;
+    stopLoss?: number;
+    takeProfit?: number;
+  },
+  mark: number,
+): boolean {
+  if (!Number.isFinite(mark) || mark <= 0) return false;
+  const open = row.priceOpen;
+  if (!Number.isFinite(open) || open <= 0) return false;
+  const refs = [open, row.priceCurrent, row.stopLoss, row.takeProfit].filter(
+    (v): v is number => v !== undefined && Number.isFinite(v) && v > 0,
+  );
+  if (refs.length === 0) return false;
+  const nearest = refs.reduce((best, v) => (Math.abs(mark - v) < Math.abs(mark - best) ? v : best));
+  const rel = Math.abs(mark - nearest) / nearest;
+  return rel <= 0.12;
+}
+
+/** Live P/L between MT5 profit ticks: same slope as MT5 (profit vs priceCurrent vs entry). */
+export function extrapolateMt5FloatingProfit(
+  row: Pick<PositionProfitRow, 'priceOpen' | 'profit'> & { priceCurrent?: number },
+  liveMark: number,
+): number | undefined {
+  if (row.profit === undefined || !Number.isFinite(row.profit)) return undefined;
+  const brokerMark = row.priceCurrent;
+  if (brokerMark === undefined || !Number.isFinite(brokerMark) || brokerMark <= 0) return row.profit;
+  if (!Number.isFinite(liveMark) || liveMark <= 0) return row.profit;
+  const anchorDrift = brokerMark - row.priceOpen;
+  if (Math.abs(anchorDrift) < 1e-9) return row.profit;
+  const slope = row.profit / anchorDrift;
+  return row.profit + (liveMark - brokerMark) * slope;
+}
+
+/** @deprecated Use extrapolateMt5FloatingProfit for positions UI. */
 export function estimatePositionProfit(
   row: PositionProfitRow,
   anchor: ProfitAnchor,
   tick: { bid: number; ask: number },
 ): number {
   const mark = row.side === 'BUY' ? tick.bid : tick.ask;
-  const entryDrift = anchor.mark - row.priceOpen;
-  if (Math.abs(entryDrift) > 1e-9) {
-    const slope = anchor.profit / entryDrift;
-    return anchor.profit + (mark - anchor.mark) * slope;
+  if (!isPlausibleLiveMarkForPosition(row, mark)) return anchor.profit;
+
+  const brokerMark =
+    Number.isFinite(anchor.mark) && anchor.mark > 0 ? anchor.mark : row.priceOpen;
+  const brokerProfit = Number.isFinite(anchor.profit) ? anchor.profit : 0;
+
+  const pipsSinceBroker = signedPipMove(row.symbol, brokerMark, mark, row.side);
+  const pipsOpenToBroker = signedPipMove(row.symbol, row.priceOpen, brokerMark, row.side);
+
+  let dollarsPerPip = dollarsPerPipFromLots(row.volume);
+  if (Math.abs(pipsOpenToBroker) > 1e-6) {
+    dollarsPerPip = brokerProfit / pipsOpenToBroker;
   }
-  const contract = guessContractSize(row.symbol);
-  const move = row.side === 'BUY' ? mark - row.priceOpen : row.priceOpen - mark;
-  return move * row.volume * contract;
+
+  if (Math.abs(pipsOpenToBroker) <= 1e-6 && Math.abs(pipsSinceBroker) <= 1e-6) {
+    return brokerProfit;
+  }
+
+  return brokerProfit + pipsSinceBroker * dollarsPerPip;
 }
 
-/** Crude fallback when entry ≈ anchor mark (XAU ≈ 100 oz/lot). */
-function guessContractSize(symbol: string): number {
-  const key = normalizeSymbolKey(symbol);
-  if (key.startsWith('XAU') || key.startsWith('GOLD')) return 100;
-  if (key.length === 6) return 100_000;
-  return 1;
+/** Full pip P/L from entry (no live tick) — same 10 pips / $1 per 0.01 lot rule. */
+export function profitAtMark(row: PositionProfitRow, mark: number): number {
+  const pips = signedPipMove(row.symbol, row.priceOpen, mark, row.side);
+  return profitFromSignedPips(row.volume, pips);
 }

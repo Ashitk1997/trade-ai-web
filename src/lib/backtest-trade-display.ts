@@ -1,16 +1,17 @@
+import { priceDifferenceToPips } from './pip-calculation';
+
 type Side = 'BUY' | 'SELL';
 
-/** Backtest convention: 1.00 price point = 10 pips. */
-export function pricePointsToPips(points: number): number {
-  return Math.round(points * 1000) / 100;
+export function pricePointsToPips(points: number, symbol = 'XAUUSD'): number {
+  return Math.round(priceDifferenceToPips(symbol, points));
 }
 
 export function formatTradePoints(points: number): string {
   return `${points > 0 ? '+' : ''}${points.toFixed(2)}`;
 }
 
-export function formatTradePipsFromPoints(points: number): string {
-  const pips = pricePointsToPips(points);
+export function formatTradePipsFromPoints(points: number, symbol = 'XAUUSD'): string {
+  const pips = pricePointsToPips(points, symbol);
   return `${pips > 0 ? '+' : ''}${pips}`;
 }
 

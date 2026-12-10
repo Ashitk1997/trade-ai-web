@@ -25,7 +25,7 @@ async function proxyAutoTrade(request: Request, method: 'GET' | 'POST') {
       },
       body,
       cache: 'no-store',
-      signal: AbortSignal.timeout(method === 'POST' ? 15_000 : 8_000),
+      signal: AbortSignal.timeout(method === 'POST' ? 15_000 : 45_000),
     });
     const payload = await response.json().catch(() => ({ message: 'Auto-trade request failed.' }));
     return NextResponse.json(payload, { status: response.status });

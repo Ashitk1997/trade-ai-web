@@ -13,6 +13,7 @@ import { VOLUME_LOT_PRESETS, VOLUME_PRESET_CUSTOM, volumePresetKey } from '@/lib
 import { brokerAccountLabel, brokerAccountTitle } from '@/lib/broker-account-label';
 import { MultiTradePositions } from './multi-trade-positions';
 import { BrokerPendingHistory } from './broker-pending-history';
+import { notifyPositionsRefresh } from '@/lib/positions-refresh-bus';
 import { ProfitProtectPicker } from './profit-protect-picker';
 import type { ProfitProtectSettings } from '@/lib/profit-protect-types';
 
@@ -327,6 +328,9 @@ export function ManualTrade({
 
     setOutcomes(results);
     setBusy(false);
+
+    const placedAccountIds = results.filter((r) => r.ok).map((r) => r.accountId);
+    if (placedAccountIds.length > 0) notifyPositionsRefresh(placedAccountIds);
 
     const failed = results.filter((r) => !r.ok).length;
     if (failed === results.length) {

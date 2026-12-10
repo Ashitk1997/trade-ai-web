@@ -8,6 +8,7 @@ import { brokerAccountLabel, brokerAccountTitle } from '@/lib/broker-account-lab
 import { parseCloseLotsInput, partialPercentOf } from '@/lib/close-volume';
 import { POSITIONS_STRUCTURE_POLL_MS } from '@/lib/positions-poll';
 import { useHybridOpenPositions } from '@/hooks/use-hybrid-open-positions';
+import { notifyPositionsRefresh } from '@/lib/positions-refresh-bus';
 
 export type OpenPositionRow = {
   accountId: string;
@@ -19,6 +20,8 @@ export type OpenPositionRow = {
   side: 'BUY' | 'SELL';
   volume: number;
   priceOpen: number;
+  /** Broker mark from sync or OnPositionProfit (fallback when tick SSE is down). */
+  priceCurrent?: number;
   stopLoss?: number;
   takeProfit?: number;
   profit?: number;
@@ -102,6 +105,8 @@ function PositionTable({
   allowManualClose,
   closingTicket,
   tickLive,
+  hasTickEstimates,
+  mrpcLive,
   onRequestClose,
   onRequestModify,
 }: {
@@ -113,6 +118,8 @@ function PositionTable({
   allowManualClose: boolean;
   closingTicket: number | null;
   tickLive: boolean;
+  hasTickEstimates: boolean;
+  mrpcLive: boolean;
   onRequestClose: (row: OpenPositionRow) => void;
   onRequestModify: (row: OpenPositionRow) => void;
 }) {
@@ -154,7 +161,16 @@ function PositionTable({
             <td>{formatPrice(row.priceOpen)}</td>
             <td className="open-positions-live-cell">
               {row.liveMark !== undefined ? (
-                <span className={`open-positions-live-mark${tickLive ? ' is-streaming' : ''}`} title="Latest mark (stream or fallback; bid for BUY, ask for SELL)">
+                <span
+                  className={`open-positions-live-mark${tickLive ? ' is-streaming' : ''}`}
+                  title={
+                    hasTickEstimates
+                      ? 'Live price: MetaRPC OnSymbolTick (SSE)'
+                      : mrpcLive
+                        ? 'Live mark from MetaRPC OnPositionProfit'
+                        : 'Mark from last sync — waiting for MetaRPC stream'
+                  }
+                >
                   {formatPrice(row.liveMark)}
                   {!compact && row.liveBid !== undefined && row.liveAsk !== undefined ? (
                     <small className="open-positions-live-bidask">
@@ -171,12 +187,16 @@ function PositionTable({
             <td className="open-positions-pl-cell">
               {row.profit !== undefined ? (
                 compact ? (
-                  <span className={`open-positions-pl-plain ${row.profit >= 0 ? 'pos' : 'neg'}`}>
+                  <span
+                    className={`open-positions-pl-plain ${row.profit >= 0 ? 'pos' : 'neg'}${tickLive ? ' is-streaming' : ''}`}
+                  >
                     {row.profit >= 0 ? '+' : ''}
                     {row.profit.toFixed(2)}
                   </span>
                 ) : (
-                  <FloatingPnlChip value={row.profit} size="md" />
+                  <span className={mrpcLive ? 'open-positions-pl-streaming' : undefined}>
+                    <FloatingPnlChip value={row.profit} size="md" />
+                  </span>
                 )
               ) : (
                 '—'
@@ -237,11 +257,12 @@ export function OpenPositionsPanel({
   allowManualClose?: boolean;
   onSummary?: (summary: OpenPositionsSnapshot, rows: OpenPositionRow[]) => void;
 }) {
-  const { rows, summary, loading, refreshing, error, updatedAt, tickLive, hasTickEstimates, reload } = useHybridOpenPositions({
+  const { rows, summary, loading, refreshing, error, updatedAt, tickLive, positionsWsLive, hasTickEstimates, reload } =
+    useHybridOpenPositions({
     accountId,
-    pollMs,
     onSummary,
   });
+  const mrpcLive = tickLive;
   const [actionMsg, setActionMsg] = useState('');
   const [strategyForAccount, setStrategyForAccount] = useState<Record<string, string>>({});
   const [closeTarget, setCloseTarget] = useState<OpenPositionRow | null>(null);
@@ -319,6 +340,7 @@ export function OpenPositionsPanel({
       setActionMsg(
         volume === 0 ? `Position #${row.ticket} fully closed at market.` : `Closed ${volume} lots on #${row.ticket}.`,
       );
+      notifyPositionsRefresh([row.accountId]);
       await reload(true);
     } catch {
       setActionMsg('Close request failed.');
@@ -478,19 +500,6 @@ export function OpenPositionsPanel({
 
   const showStrategyColumn = !compact && groupBy !== 'strategy';
 
-  const liveSymbolQuotes = useMemo(() => {
-    const map = new Map<string, { symbol: string; bid: number; ask: number }>();
-    for (const row of rows) {
-      if (row.liveBid === undefined || row.liveAsk === undefined) continue;
-      map.set(row.symbol.toUpperCase(), {
-        symbol: row.symbol,
-        bid: row.liveBid,
-        ask: row.liveAsk,
-      });
-    }
-    return [...map.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
-  }, [rows]);
-
   const showBody = rows.length > 0;
   const showInitialLoad = loading && rows.length === 0 && !error;
   const showEmpty = rows.length === 0 && !loading && !error;
@@ -509,26 +518,13 @@ export function OpenPositionsPanel({
               {summary.totalPositions} POSITION{summary.totalPositions === 1 ? '' : 'S'}
             </span>
             <FloatingPnlChip value={summary.totalFloatingProfit} size="lg" label="Total floating P/L" />
-            {hasTickEstimates ? (
-              <span className="open-positions-live-tag" title="Estimated P/L from live ticks between broker syncs">
-                {tickLive ? 'Est. live P/L' : 'Est. P/L'}
+            {positionsWsLive ? (
+              <span
+                className={`open-positions-live-tag${mrpcLive ? ' is-streaming' : ''}`}
+                title="Positions & P/L stream: MetaRPC OnTrade + OnPositionProfit → app WebSocket"
+              >
+                {mrpcLive ? 'MetaRPC live' : 'MetaRPC connecting…'}
               </span>
-            ) : null}
-            {liveSymbolQuotes.length > 0 ? (
-              <div className="open-positions-symbol-live-row">
-                {liveSymbolQuotes.map((quote) => (
-                  <span
-                    key={quote.symbol}
-                    className={`open-positions-symbol-live${tickLive ? ' is-streaming' : ''}`}
-                    title="Current symbol · latest bid / ask (stream or fallback)"
-                  >
-                    <strong>{quote.symbol}</strong>
-                    <em>
-                      {formatPrice(quote.bid)} / {formatPrice(quote.ask)}
-                    </em>
-                  </span>
-                ))}
-              </div>
             ) : null}
           </div>
           <div className="open-positions-meta-actions">
@@ -705,6 +701,8 @@ export function OpenPositionsPanel({
               allowManualClose={allowManualClose}
               closingTicket={closingTicket}
               tickLive={tickLive}
+              hasTickEstimates={hasTickEstimates}
+              mrpcLive={mrpcLive}
               onRequestClose={requestClose}
               onRequestModify={requestModify}
             />

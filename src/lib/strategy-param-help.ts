@@ -82,9 +82,16 @@ const PARAM_HELP: Record<string, string> = {
   rangeExpiryBars: 'नवीन touch न मिळाल्यास range expire होण्यापूर्वीची candles ची संख्या.',
   initialLot: 'हा field सेव्ह होतो, पण सध्याच्या range strategy मध्ये trade volume ठरवण्यासाठी वापरला जात नाही. Auto-trade volume वेगळे सेट करा.',
   fibPivotBars: 'Fibonacci साठी swing pivot शोधताना बाजूला तपासायच्या candles.',
-  fibTp1Level: 'Fib target calculation मधील पहिला ratio; उदा. 0.382 म्हणजे 38.2%. Structural levels उपलब्ध असल्यास तेही वापरले जाऊ शकतात.',
-  fibTp2Level: 'Fib target calculation मधील दुसरा ratio; उदा. 0.618 म्हणजे 61.8%. Structural levels उपलब्ध असल्यास तेही वापरले जाऊ शकतात.',
-  fibTp3Level: 'तिसऱ्या Fib level साठीची value. सध्याच्या breakout-retest target calculation मध्ये TP3 swing extreme वर असतो.',
+  fibTp1Level: 'PDH/PDL FVG: Fib ratio 0–1 from PDL (0) to PDH (1). SELL TP1 = PDL + range×ratio; उदा. 0.786 → 3796 when PDL=3717, PDH=3818.',
+  fibTp2Level: 'दुसरा Fib ratio; उदा. 0.618 → 3779.',
+  fibTp3Level: 'तिसरा Fib ratio; उदा. 0.5 → 3767. TP4 (PDL 3717) साठी 0 set करा आणि ladder/exit TP3 वर.',
+  zoneBufferPoints: 'मागील दिवसाच्या PDH/PDL भोवती FVG ला मान्य मानण्यासाठीचे buffer (price points).',
+  vpValueAreaPct: 'Fixed-range volume profile मधील value area (उदा. 0.7 = 70% volume).',
+  vpBinCount: 'Volume profile साठी prior day range मधील price bins.',
+  vpFilterEnabled: '1 = TP3 साठी fixed-range volume profile filter; 0 = filter बंद.',
+  maxReentriesPerFvg: 'एकाच FVG साठी कमाल re-entry (0 = फक्त पहिली entry).',
+  maxBuysPerDay: 'IST दिवसाला कमाल BUY entries (default 1).',
+  maxSellsPerDay: 'IST दिवसाला कमाल SELL entries (default 1).',
 };
 
 const MRPC_HELP: Record<string, string> = {

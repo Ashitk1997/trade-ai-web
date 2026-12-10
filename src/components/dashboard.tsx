@@ -32,6 +32,8 @@ import { TelegramGroupSignalsPanel } from './telegram-group-signals-panel';
 import { TelegramAlertsWatch } from './telegram-alerts-watch';
 import { EconomicNewsPanel } from './economic-news-panel';
 import { FusionAgentPanel } from './fusion-agent-panel';
+import { CandlestickStrategiesPanel } from './candlestick-strategies-panel';
+import { IndiaCandlestickStrategiesPanel } from './india-candlestick-strategies-panel';
 import { NotificationsPanel } from './notifications-panel';
 import { PushNotificationBootstrap } from './push-notification-bootstrap';
 import { fetchNotificationFeed } from '@/lib/notifications';
@@ -55,6 +57,8 @@ type DashboardView =
   | 'telegram-signals'
   | 'telegram-alerts'
   | 'fusion-agent'
+  | 'candlestick-strategies'
+  | 'india-candlestick-strategies'
   | 'news';
 type ApiStatus = 'checking' | 'online' | 'offline';
 
@@ -75,7 +79,7 @@ const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: s
   strategies: { crumb: 'Strategies', eyebrow: 'STRATEGY LAB', title: 'Strategy setup & research', subtitle: 'Profiles, parameters, forward test, and backtest — live chart on Chart page.', footer: 'STRATEGY LAB', phase: 'PHASE 03' },
   chart: { crumb: 'Chart', eyebrow: 'PRO CHART', title: 'Live strategy chart', subtitle: 'Strategy, symbol, timeframe, ticks, and signals in one view.', footer: 'PRO CHART', phase: 'CHART' },
   'auto-trade': { crumb: 'AI auto trade', eyebrow: 'AUTO EXECUTION', title: 'AI auto trade', subtitle: 'Live MT5 execution with SL, target, and strategy signals.', footer: 'AUTO EXECUTION', phase: 'PHASE 04' },
-  reports: { crumb: 'Reports', eyebrow: 'TRADE REPORTS', title: 'Daily & weekly P&L', subtitle: '100 pips = 1.00 price = $1 on 0.01 lot. INR uses the dollar rate you enter.', footer: 'TRADE REPORTS', phase: 'PHASE 05' },
+  reports: { crumb: 'Reports', eyebrow: 'TRADE REPORTS', title: 'Daily & weekly P&L', subtitle: 'Pips: XAUUSD 0.1 · JPY 0.01 · other 0.0001. INR uses your USD rate.', footer: 'TRADE REPORTS', phase: 'PHASE 05' },
   'trade-history': {
     crumb: 'Trade history',
     eyebrow: 'CLOSED TRADES',
@@ -113,6 +117,22 @@ const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: s
     subtitle: '',
     footer: 'FUSION AGENT',
     phase: 'INTEL',
+  },
+  'candlestick-strategies': {
+    crumb: 'Candlestick',
+    eyebrow: 'PATTERN ENGINES',
+    title: 'Candlestick strategies',
+    subtitle: 'Six independent pattern scanners — alerts, SL buffer, swing / RR targets.',
+    footer: 'CANDLESTICK',
+    phase: 'PATTERNS',
+  },
+  'india-candlestick-strategies': {
+    crumb: 'India CS',
+    eyebrow: 'NSE · UPSTOX',
+    title: 'India candlestick strategies',
+    subtitle: 'Same six patterns on NSE cash — Upstox data, Telegram alerts only (no MT5).',
+    footer: 'INDIA PATTERNS',
+    phase: 'NSE',
   },
   news: {
     crumb: 'Economic news',
@@ -241,6 +261,8 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
           <Link className={`nav-item ${view === 'positions' ? 'active' : ''}`} href="/positions"><Activity size={17} /> Positions</Link>
           <Link className={`nav-item ${view === 'chart' ? 'active' : ''}`} href="/chart"><CandlestickChart size={17} /> Chart</Link>
           <Link className={`nav-item ${view === 'strategies' ? 'active' : ''}`} href="/strategies"><Gauge size={17} /> Strategies</Link>
+          <Link className={`nav-item ${view === 'candlestick-strategies' ? 'active' : ''}`} href="/candlestick-strategies"><CandlestickChart size={17} /> Candlestick</Link>
+          <Link className={`nav-item ${view === 'india-candlestick-strategies' ? 'active' : ''}`} href="/india-candlestick-strategies"><CandlestickChart size={17} /> India candlestick</Link>
           <Link className={`nav-item ${view === 'auto-trade' ? 'active' : ''}`} href="/auto-trade">
             <Sparkles size={17} /> AI auto trade
             {autoTradeLive && <span className="nav-run-dot" title="Auto trade running" />}
@@ -330,7 +352,7 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
             <>
               <SuitePageStrip
                 title="Live positions"
-                subtitle="Hybrid P/L: 5s MetaRPC sync + live ticks between refreshes."
+                subtitle="MT5 floating P/L and pending orders across all connected terminals."
                 actions={
                   <>
                     <Link className="submit-button compact-submit" href="/brokers/accounts">
@@ -380,7 +402,15 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
 
           {view === 'strategies' && (
             <>
-              <SuitePageStrip title="AI strategies" subtitle="Backtest, tune parameters, and save profiles." />
+              <SuitePageStrip
+                title="AI strategies"
+                subtitle="Backtest, tune parameters, and save profiles."
+                actions={
+                  <Link className="connect-button" href="/candlestick-strategies">
+                    Candlestick strategies (6)
+                  </Link>
+                }
+              />
               <StrategyLab />
             </>
           )}
@@ -456,6 +486,35 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
               <AiAnalysisPanel />
             </>
           )}
+          {view === 'candlestick-strategies' && (
+            <>
+              <SuitePageStrip
+                title="Candlestick suite"
+                subtitle="Six pattern engines · independent Telegram groups · timeframe SL buffer."
+                actions={
+                  <Link className="connect-button" href="/backtest">
+                    <FlaskConical size={14} /> Backtest
+                  </Link>
+                }
+              />
+              <CandlestickStrategiesPanel />
+            </>
+          )}
+          {view === 'india-candlestick-strategies' && (
+            <>
+              <SuitePageStrip
+                title="India candlestick suite"
+                subtitle="Six NSE pattern scanners · Upstox analytics · Telegram alerts · independent from Forex MT5 candlestick."
+                actions={
+                  <Link className="connect-button" href="/candlestick-strategies">
+                    <CandlestickChart size={14} /> Forex candlestick
+                  </Link>
+                }
+              />
+              <IndiaCandlestickStrategiesPanel />
+            </>
+          )}
+
           {view === 'fusion-agent' && (
             <>
               {/* <SuitePageStrip

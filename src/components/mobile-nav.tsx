@@ -39,6 +39,7 @@ const moreLinks = [
   { href: '/ai-analysis', label: 'AI scan', icon: Sparkles },
   { href: '/fusion-agent', label: 'Fusion agent', icon: Sparkles },
   { href: '/strategies', label: 'Strategies', icon: Gauge },
+  { href: '/candlestick-strategies', label: 'Candlestick', icon: CandlestickChart },
   { href: '/reports', label: 'Reports', icon: Activity },
   { href: '/trade-history', label: 'History', icon: History },
   { href: '/backtest', label: 'Backtest', icon: FlaskConical },

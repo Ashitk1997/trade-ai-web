@@ -41,6 +41,21 @@ import {
   deployUsesPointRisk,
   deployUsesPyramidAndTrail,
 } from '@/lib/auto-trade-deploy-fields';
+import {
+  buildCandlestickConfigUpsertBody,
+  chartMinutesToCandlestickTf,
+  isCandlestickCatalogEntry,
+} from '@/lib/candlestick-strategies';
+import {
+  autoTradeSessionToProfitProtectUi,
+  profitProtectPresetToAutoTradeSession,
+} from '@/lib/backtest-profit-protection';
+import { ProfitProtectionConfigPanel } from '@/components/profit-protection-config-panel';
+import { type ProfitProtectPresetId } from '@/lib/profit-protect-presets';
+import {
+  EMPTY_PROFIT_PROTECT_FORM,
+  type ProfitProtectForm,
+} from '@/lib/profit-protect-types';
 
 type StrategyId =
   | 'AI_MOMENTUM'
@@ -58,6 +73,7 @@ type StrategyId =
   | 'SILVER_BULLET'
   | 'VOLATILITY_BREAKOUT'
   | 'BREAKOUT_RETEST_FIB'
+  | 'PDH_PDL_FVG_FIB'
   | 'GOLD_SCALP'
   | 'GOLD_SCALP_H1'
   | 'GOLD_SCALP_M5'
@@ -67,7 +83,8 @@ type StrategyId =
   | 'SMART_SR_BREAKOUT'
   | 'XAUUSD_MRPC_SCALP'
   | 'XAUUSD_MRPC_SWING'
-  | 'XAUUSD_MRPC_SWING_H4';
+  | 'XAUUSD_MRPC_SWING_H4'
+  | 'XAUUSD_SESSION_BREAKOUT';
 
 /** One setting: what the engine does each ~45s cycle. */
 type EngineRunMode = 'off' | 'trade' | 'telegram' | 'both';
@@ -87,7 +104,13 @@ type BrokerAccount = {
   accountLogin: string;
   connectionStatus: string;
 };
-type StrategyDefinition = { id: StrategyId; name: string; description: string; defaults: Record<string, number> };
+type StrategyDefinition = {
+  id: string;
+  name: string;
+  description: string;
+  defaults: Record<string, number>;
+  engine?: string;
+};
 type AutoTradeLogEntry = { at: string; kind: string; message: string };
 type AutoTradeSession = {
   id: string;
@@ -140,8 +163,13 @@ type AutoTradeSession = {
   dailyProfitPointsTarget?: number;
   enableProfitProtect?: boolean;
   profitProtectMinPoints?: number;
+  profitProtectMinRiskPct?: number;
   profitProtectRetracePct?: number;
   profitProtectBookPct?: number;
+  profitProtectFullCloseRetracePct?: number;
+  profitProtectReEntryEnabled?: boolean;
+  profitProtectReEntrySlPoints?: number;
+  profitProtectMaxCycles?: number;
   realizedPointsToday?: number;
   closeOnOppositeSignal?: boolean;
   lastSignal?: 'BUY' | 'SELL' | 'HOLD';
@@ -240,7 +268,7 @@ type StrategyLaneStatus = 'off' | 'mt5' | 'telegram' | 'both' | 'addon' | 'addon
 
 function strategyLaneStatus(
   session: AutoTradeSession | null,
-  id: StrategyId,
+  id: string,
 ): StrategyLaneStatus {
   if (!session) return 'off';
   const primary = session.strategyId;
@@ -262,7 +290,7 @@ function strategyLaneStatus(
   return 'off';
 }
 
-function telegramAlertsSupported(id: StrategyId): boolean {
+function telegramAlertsSupported(id: string): boolean {
   return id !== 'AI_MOMENTUM';
 }
 
@@ -302,7 +330,7 @@ function istTodayCalendar(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 }
 
-function defaultTimeframeForStrategy(id: StrategyId): string {
+function defaultTimeframeForStrategy(id: string): string {
   if (id === 'GOLD_SCALP' || id === 'GOLD_SCALP_SWEEP') return '16388';
   if (id === 'GOLD_SCALP_H1') return '16385';
   if (id === 'GOLD_SCALP_M5' || id === 'XAUUSD_MRPC_SCALP') return '5';
@@ -310,13 +338,13 @@ function defaultTimeframeForStrategy(id: StrategyId): string {
   if (id === 'XAUUSD_MRPC_SWING_H4') return '16388';
   if (id === 'SMC_GOLD_PRO' || id === 'SMC_GOLD_CHALLENGE') return '15';
   if (id === 'MSM_SCALP') return '1';
-  if (id === 'BREAKOUT_RETEST_FIB') return '15';
+  if (id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'XAUUSD_SESSION_BREAKOUT') return '15';
   return '5';
 }
 
 /** Same numeric merge as Backtest → Chart “My setup” / catalog defaults. */
 function applyBacktestAlignedParams(
-  strategyId: StrategyId,
+  strategyId: string,
   catalogDefaults: Record<string, number>,
   setters: {
     setParams: (v: Record<string, string>) => void;
@@ -327,7 +355,7 @@ function applyBacktestAlignedParams(
     setTrailBufferPoints: (v: string) => void;
   },
 ) {
-  const numeric = effectiveNumericParamsForStrategy(strategyId, catalogDefaults);
+  const numeric = effectiveNumericParamsForStrategy(strategyId as StrategyId, catalogDefaults);
   const next: Record<string, string> = {};
   for (const [key, value] of Object.entries(numeric)) next[key] = String(value);
   setters.setParams(next);
@@ -346,7 +374,7 @@ export function AutoTradeConsole() {
   const [session, setSession] = useState<AutoTradeSession | null>(null);
   const [sessions, setSessions] = useState<AutoTradeSession[]>([]);
   const [busyAccountId, setBusyAccountId] = useState('');
-  const [strategyId, setStrategyId] = useState<StrategyId>('GOLD_SCALP');
+  const [strategyId, setStrategyId] = useState<string>('GOLD_SCALP');
   const [accountId, setAccountId] = useState('');
   const [symbol, setSymbol] = useState('XAUUSD');
   const [volume, setVolume] = useState('0.01');
@@ -374,8 +402,11 @@ export function AutoTradeConsole() {
   const [dailyProfitPointsTarget, setDailyProfitPointsTarget] = useState('10');
   const [enableProfitProtect, setEnableProfitProtect] = useState(false);
   const [profitProtectMinPoints, setProfitProtectMinPoints] = useState('10');
+  const [profitProtectMinRiskPct, setProfitProtectMinRiskPct] = useState('50');
   const [profitProtectRetracePct, setProfitProtectRetracePct] = useState('50');
   const [profitProtectBookPct, setProfitProtectBookPct] = useState('50');
+  const [protectPresetId, setProtectPresetId] = useState<ProfitProtectPresetId>('off');
+  const [protectCustomForm, setProtectCustomForm] = useState<ProfitProtectForm>({ ...EMPTY_PROFIT_PROTECT_FORM });
   const [closeOnOppositeSignal, setCloseOnOppositeSignal] = useState(false);
   const [engineRunMode, setEngineRunMode] = useState<EngineRunMode>('off');
   const [telegramChatId, setTelegramChatId] = useState('');
@@ -464,8 +495,12 @@ export function AutoTradeConsole() {
     if (row.dailyProfitPointsTarget !== undefined) setDailyProfitPointsTarget(String(row.dailyProfitPointsTarget));
     if (row.enableProfitProtect !== undefined) setEnableProfitProtect(row.enableProfitProtect);
     if (row.profitProtectMinPoints !== undefined) setProfitProtectMinPoints(String(row.profitProtectMinPoints));
+    if (row.profitProtectMinRiskPct !== undefined) setProfitProtectMinRiskPct(String(row.profitProtectMinRiskPct));
     if (row.profitProtectRetracePct !== undefined) setProfitProtectRetracePct(String(row.profitProtectRetracePct));
     if (row.profitProtectBookPct !== undefined) setProfitProtectBookPct(String(row.profitProtectBookPct));
+    const protectUi = autoTradeSessionToProfitProtectUi(row);
+    setProtectPresetId(protectUi.presetId);
+    setProtectCustomForm(protectUi.customForm);
     if (row.closeOnOppositeSignal !== undefined) setCloseOnOppositeSignal(row.closeOnOppositeSignal);
     setEngineRunMode(runModeFromSession(row));
     setTelegramChatId(row.telegramChatId ?? '');
@@ -607,6 +642,27 @@ export function AutoTradeConsole() {
   const showChallenge = deployUsesChallengePlan(strategyId);
   const showTrailPyramid = deployUsesPyramidAndTrail(strategyId, enableCapitalGrowthMode);
   const showTelegramForm = deployShowTelegramSection(engineRunMode);
+  const showProfitProtectPanel = showTrailPyramid && !enableCapitalGrowthMode && !enableTargetTrailing;
+
+  const applyProfitProtectUi = useCallback((id: ProfitProtectPresetId, form: ProfitProtectForm) => {
+    setProtectPresetId(id);
+    setProtectCustomForm(form);
+    const mapped = profitProtectPresetToAutoTradeSession(id, form);
+    setEnableProfitProtect(mapped.enableProfitProtect);
+    if (mapped.enableProfitProtect) setEnableTargetTrailing(false);
+    else if (id === 'off') setEnableTargetTrailing((prev) => prev);
+    setProfitProtectMinPoints(String(mapped.profitProtectMinPoints));
+    setProfitProtectMinRiskPct(String(mapped.profitProtectMinRiskPct));
+    setProfitProtectRetracePct(String(mapped.profitProtectRetracePct));
+    setProfitProtectBookPct(String(mapped.profitProtectBookPct));
+  }, []);
+
+  const deployProfitProtect = useMemo(() => {
+    if (enableCapitalGrowthMode || enableTargetTrailing) {
+      return profitProtectPresetToAutoTradeSession('off', { ...EMPTY_PROFIT_PROTECT_FORM, enabled: false });
+    }
+    return profitProtectPresetToAutoTradeSession(protectPresetId, protectCustomForm);
+  }, [enableCapitalGrowthMode, enableTargetTrailing, protectCustomForm, protectPresetId]);
 
   const telegramRuntimeActive = Boolean(
     session
@@ -757,6 +813,49 @@ export function AutoTradeConsole() {
   ) {
     event?.preventDefault();
     if (!activeAccountId) return;
+    const pickedStrategy = catalog.find((item) => item.id === strategyId);
+    if (isCandlestickCatalogEntry(pickedStrategy)) {
+      setBusy(busyKey ?? 'start');
+      setError('');
+      setInfo('');
+      try {
+        const lot = Number.parseFloat(volume);
+        const body = buildCandlestickConfigUpsertBody({}, {
+          enabled: mode !== 'off',
+          symbol: symbol.trim(),
+          timeframe: chartMinutesToCandlestickTf(Number(timeframe)),
+          accountId: activeAccountId,
+          telegramChatId: telegramChatId.trim(),
+          notificationsEnabled: mode === 'telegram' || mode === 'both',
+          mt5AutoTradeEnabled: mode === 'trade' || mode === 'both',
+          mt5Volume: Number.isFinite(lot) ? lot : 0.01,
+        });
+        const response = await fetch(`/api/candlestick-strategies/${strategyId}/config`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const payload = await response.json();
+        if (!response.ok) {
+          setError(errorMessage(payload.message, 'Could not enable candlestick strategy.'));
+          return;
+        }
+        setInfo(
+          mode === 'off'
+            ? 'Candlestick scanner disabled for this strategy.'
+            : mode === 'telegram'
+              ? 'Scanner + Telegram alerts on. MT5 auto-trade off.'
+              : mode === 'trade'
+                ? 'Scanner + MT5 auto-trade on. Telegram alerts off.'
+                : 'Scanner, Telegram alerts, and MT5 auto-trade on.',
+        );
+      } catch {
+        setError('Could not reach candlestick strategies API.');
+      } finally {
+        setBusy('');
+      }
+      return;
+    }
     if (opts?.activateTelegramOnly && !telegramAlertsSupported(strategyId)) {
       setError('AI Momentum is not available for Telegram alerts.');
       return;
@@ -780,7 +879,7 @@ export function AutoTradeConsole() {
     try {
       const catalogDefaults = selected?.defaults ?? {};
       const numericParams = {
-        ...effectiveNumericParamsForStrategy(strategyId, catalogDefaults),
+        ...effectiveNumericParamsForStrategy(strategyId as StrategyId, catalogDefaults),
         ...Object.fromEntries(
           Object.entries(params).map(([key, value]) => [key, Number(value)]),
         ),
@@ -826,10 +925,15 @@ export function AutoTradeConsole() {
           capitalGrowthContinuousEntry,
           capitalGrowthAutoFlip,
           dailyProfitPointsTarget: Number(dailyProfitPointsTarget),
-          enableProfitProtect,
-          profitProtectMinPoints: Number(profitProtectMinPoints),
-          profitProtectRetracePct: Number(profitProtectRetracePct),
-          profitProtectBookPct: Number(profitProtectBookPct),
+          enableProfitProtect: deployProfitProtect.enableProfitProtect,
+          profitProtectMinPoints: deployProfitProtect.profitProtectMinPoints,
+          profitProtectMinRiskPct: deployProfitProtect.profitProtectMinRiskPct,
+          profitProtectRetracePct: deployProfitProtect.profitProtectRetracePct,
+          profitProtectBookPct: deployProfitProtect.profitProtectBookPct,
+          profitProtectFullCloseRetracePct: deployProfitProtect.profitProtectFullCloseRetracePct,
+          profitProtectReEntryEnabled: deployProfitProtect.profitProtectReEntryEnabled,
+          profitProtectReEntrySlPoints: deployProfitProtect.profitProtectReEntrySlPoints,
+          profitProtectMaxCycles: deployProfitProtect.profitProtectMaxCycles,
           closeOnOppositeSignal: enableTargetTrailing ? false : closeOnOppositeSignal,
           telegramAlertsEnabled,
           preserveRuntime: opts?.preserveRuntime,
@@ -1176,6 +1280,12 @@ export function AutoTradeConsole() {
                   <span className={`auto-trade-form-lane auto-trade-form-lane-${selectedLaneStatus}`}>
                     Status: {selectedLaneLabel}
                   </span>
+                  {isCandlestickCatalogEntry(selected) ? (
+                    <span className="lab-strategy-desc">
+                      Candlestick engine — Run mode controls scanner, Telegram, and MT5 auto-trade separately.{' '}
+                      <Link href={`/candlestick-strategies/${strategyId}`}>Open settings</Link>
+                    </span>
+                  ) : null}
                 </label>
                 <label>
                   Timeframe
@@ -1435,14 +1545,6 @@ export function AutoTradeConsole() {
                     </label>
                     {!enableTargetTrailing && (
                       <>
-                        <label className="lab-toggle">
-                          <input type="checkbox" checked={enableProfitProtect} onChange={(e) => setEnableProfitProtect(e.target.checked)} />
-                          <span>Retrace partial close</span>
-                        </label>
-                        <label>
-                          Protect min (pts)
-                          <input value={profitProtectMinPoints} onChange={(e) => setProfitProtectMinPoints(e.target.value)} inputMode="decimal" disabled={!enableProfitProtect} />
-                        </label>
                         <label>
                           Early exit ($)
                           <input value={takeProfitMoney} onChange={(e) => setTakeProfitMoney(e.target.value)} inputMode="decimal" placeholder="0 = off" />
@@ -1463,6 +1565,43 @@ export function AutoTradeConsole() {
                 )}
               </div>
             </div>
+            )}
+
+            {showProfitProtectPanel && (
+            <div className="lab-section">
+              <h3 className="lab-section-title"><Shield size={14} /> Profit protection (MT5)</h3>
+              <p className="lab-strategy-desc">
+                Same presets as backtest (Off, Auto classic, Telegram standard / ladder, Custom). Target trailing must stay off. Save settings or Start to persist on the session.
+              </p>
+              <ProfitProtectionConfigPanel
+                presetId={protectPresetId}
+                onSelectPreset={applyProfitProtectUi}
+                customForm={protectCustomForm}
+                onCustomFormChange={(form) => {
+                  setProtectCustomForm(form);
+                  if (protectPresetId === 'custom') applyProfitProtectUi('custom', form);
+                }}
+                disabled={!!busy}
+                footer={(
+                  <div className="manual-trade-actions" style={{ marginTop: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <button
+                      type="button"
+                      className="lab-secondary-btn"
+                      disabled={!!busy || !activeAccountId}
+                      onClick={(e) => void deployRunMode(engineRunMode, e, 'save', { preserveRuntime: true })}
+                    >
+                      Save protection to session
+                    </button>
+                  </div>
+                )}
+              />
+            </div>
+            )}
+
+            {showTrailPyramid && enableTargetTrailing && !enableCapitalGrowthMode && (
+              <p className="lab-strategy-desc" style={{ marginTop: '-0.35rem' }}>
+                Turn off <strong>Backtest exits (wick high trail)</strong> above to use profit protection presets.
+              </p>
             )}
 
             {showTelegramForm && (
@@ -1511,6 +1650,11 @@ export function AutoTradeConsole() {
                     />
                   </label>
                 </div>
+                {!showProfitProtectPanel ? (
+                  <p className="lab-strategy-desc" style={{ marginTop: '0.65rem' }}>
+                    MT5 profit protection presets are in <strong>Profit protection (MT5)</strong> when target trailing is off.
+                  </p>
+                ) : null}
             </div>
             )}
 

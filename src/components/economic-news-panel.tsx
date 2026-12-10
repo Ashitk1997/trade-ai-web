@@ -1,7 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { parseGroupList, tgFetchJson } from '@/lib/telegram-group-signals-fetch';
 
 type CalendarItem = {
   eventId: string;
@@ -48,6 +50,7 @@ type RiskSettings = {
   spreadCheckEnabled?: boolean;
   maxSpreadPrice?: number;
   newsTelegramAlerts?: boolean;
+  telegramChatId?: string;
   volatilityCheckEnabled?: boolean;
   maxVolatilityRangeRatio?: number;
 };
@@ -103,6 +106,33 @@ export function EconomicNewsPanel({ isAdmin = false }: { isAdmin?: boolean }) {
   const [message, setMessage] = useState('');
   const [platform, setPlatform] = useState<PlatformNewsConfig | null>(null);
   const [showAdmin, setShowAdmin] = useState(false);
+  const [telegramGroups, setTelegramGroups] = useState<{ chatId: string; title: string }[]>([]);
+  const [groupsHint, setGroupsHint] = useState('');
+
+  const loadTelegramGroups = useCallback(async () => {
+    const { ok, payload } = await tgFetchJson('groups');
+    if (!ok) {
+      setGroupsHint('Connect Telegram under Group signals to load your groups.');
+      return;
+    }
+    const rows = parseGroupList(payload).map((row) => ({
+      chatId: row.chatId,
+      title: row.title,
+    }));
+    setTelegramGroups(rows);
+    setGroupsHint(
+      rows.length === 0 ? 'No groups yet — open Telegram group signals and tap Sync groups.' : '',
+    );
+  }, []);
+
+  const telegramGroupOptions = useMemo(() => {
+    const rows = [...telegramGroups];
+    const saved = settings?.telegramChatId?.trim();
+    if (saved && !rows.some((row) => row.chatId === saved)) {
+      rows.unshift({ chatId: saved, title: `Saved (${saved})` });
+    }
+    return rows;
+  }, [settings?.telegramChatId, telegramGroups]);
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -151,9 +181,10 @@ export function EconomicNewsPanel({ isAdmin = false }: { isAdmin?: boolean }) {
 
   useEffect(() => {
     void load();
+    void loadTelegramGroups();
     const t = window.setInterval(() => void load(), 60_000);
     return () => window.clearInterval(t);
-  }, [load]);
+  }, [load, loadTelegramGroups]);
 
   const riskClass = useMemo(() => {
     if (!risk) return 'allowed';
@@ -445,7 +476,33 @@ export function EconomicNewsPanel({ isAdmin = false }: { isAdmin?: boolean }) {
             onChange={(e) => void saveSettings({ newsTelegramAlerts: e.target.checked })}
             disabled={busy || !settings}
           />
-          Telegram news alerts (same group as auto-trade · TELEGRAM_CHAT_ID)
+          Telegram news alerts
+        </label>
+        <label className="news-toggle" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+          Telegram group
+          <select
+            value={settings?.telegramChatId ?? ''}
+            onChange={(e) => void saveSettings({ telegramChatId: e.target.value })}
+            disabled={busy || !settings || settings.newsTelegramAlerts === false}
+            style={{ minWidth: 240, maxWidth: '100%' }}
+          >
+            <option value="">Default (TELEGRAM_CHAT_ID)</option>
+            {telegramGroupOptions.map((row) => (
+              <option key={row.chatId} value={row.chatId}>
+                {row.title}
+              </option>
+            ))}
+          </select>
+          <span style={{ fontSize: 12, color: 'var(--quiet)' }}>
+            {groupsHint ? (
+              <>
+                {groupsHint}{' '}
+                <Link href="/telegram-signals">Open Telegram group signals</Link>
+              </>
+            ) : (
+              'Calendar approach, release read, and gold outlook alerts post to this group. Bot must be a member.'
+            )}
+          </span>
         </label>
         <button
           type="button"

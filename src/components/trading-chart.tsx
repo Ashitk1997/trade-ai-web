@@ -190,7 +190,7 @@ export function mt5TimeframeSeconds(timeframe: number): number {
 
 function priceFormatForSymbol(symbol: string) {
   const upper = symbol.toUpperCase();
-  if (upper.includes('XAU') || upper.includes('GOLD')) {
+  if (upper === 'XAUUSD') {
     return { type: 'price' as const, precision: 2, minMove: 0.01 };
   }
   if (upper.includes('JPY')) {

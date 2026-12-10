@@ -1,8 +1,24 @@
 'use client';
 
-import { FormEvent, Fragment, useEffect, useState } from 'react';
+import { FormEvent, Fragment, useEffect, useMemo, useState } from 'react';
 import { FileDown, ImageDown, LoaderCircle } from 'lucide-react';
 import { downloadBacktestImage, downloadBacktestPdf } from '@/lib/backtest-report-download';
+import {
+  buildCandlestickSheetModel,
+  candlestickToBacktestDownload,
+  type CandlestickBacktestReportMetrics,
+  type CandlestickBacktestTradeRow,
+} from '@/lib/candlestick-backtest-report';
+import {
+  buildBacktestProfitProtection,
+  autoTradeSessionToProfitProtectUi,
+} from '@/lib/backtest-profit-protection';
+import { type ProfitProtectPresetId } from '@/lib/profit-protect-presets';
+import { ProfitProtectionConfigPanel } from '@/components/profit-protection-config-panel';
+import {
+  EMPTY_PROFIT_PROTECT_FORM,
+  type ProfitProtectForm,
+} from '@/lib/profit-protect-types';
 import {
   formatBacktestTradeStatus,
   formatTradePipsFromPoints,
@@ -25,13 +41,66 @@ import {
   writeChallengePrefs,
   type ChallengeCapitalTier,
 } from '@/lib/challenge-plan';
+import {
+  chartMinutesToCandlestickTf,
+  isCandlestickCatalogEntry,
+} from '@/lib/candlestick-strategies';
 
-type StrategyDefinition = { id: StrategyId; name: string; description: string; defaults: Record<string, number> };
+type StrategyDefinition = {
+  id: string;
+  name: string;
+  description: string;
+  defaults: Record<string, number>;
+  engine?: string;
+};
+
+type CandlestickBacktestTrade = {
+  side: 'BUY' | 'SELL';
+  entryPrice: number;
+  exitPrice?: number;
+  entryTime: number;
+  exitTime?: number;
+  outcome?: string;
+  grossPoints: number;
+  stopLoss: number;
+  takeProfit: number;
+};
+
+type CandlestickBacktestSummary = {
+  market?: string;
+  dataSource?: string;
+  instrumentKey?: string;
+  symbol?: string;
+  fromDate?: string;
+  toDate?: string;
+  barsUsed?: number;
+  report: {
+    totalTrades: number;
+    wins: number;
+    losses: number;
+    winRate: number;
+    netProfit: number;
+    profitFactor: number | null;
+    tpHitRate: number;
+    slHitRate: number;
+    averageSlPips: number;
+    maxDrawdown?: number;
+    grossProfit?: number;
+    grossLoss?: number;
+  };
+  trades: CandlestickBacktestTrade[];
+};
 
 type BacktestTfChoice = (typeof TRADING_TIMEFRAME_OPTIONS)[number]['value'] | 'both';
+type BacktestExitChoice = 'TP1' | 'TP2' | 'TP3' | 'ALL';
 
-/** Backtest uses one ladder sheet (TP touches + P/L), not three separate TP1/TP2/TP3 reports. */
-const BACKTEST_EXIT_MODE = 'ALL' as const;
+function backtestExitSectionTitle(exitMode: string): string {
+  if (exitMode === 'ALL') return 'All TP (ladder — touches logged, P/L to highest TP or SL)';
+  if (exitMode === 'TP1') return 'TP1 only — each trade exits at TP1 or SL';
+  if (exitMode === 'TP2') return 'TP2 only — each trade exits at TP2 or SL';
+  if (exitMode === 'TP3') return 'TP3 only — each trade exits at TP3 or SL';
+  return `Exit ${exitMode}`;
+}
 
 const BACKTEST_LOT_OPTIONS = ['0.01', '0.02', '0.05', '0.1', '0.2', '0.5', '1'] as const;
 
@@ -131,6 +200,8 @@ type Report = {
     tp1Hits: number;
     tp2Hits: number;
     tp3Hits: number;
+    tpHitsAny?: number;
+    slHits?: number;
     targetLabels?: string[];
     targetHits?: number[];
   };
@@ -198,9 +269,72 @@ function formatInrPnl(value: number) {
   return `${sign}₹${formatted}`;
 }
 
-function groupTradesByDay(trades: TradeRow[]) {
+type PerformanceSheetTrade = Pick<
+  TradeRow,
+  | 'timeIst'
+  | 'time'
+  | 'timeGold'
+  | 'timeframe'
+  | 'side'
+  | 'entry'
+  | 'stopLoss'
+  | 'exit'
+  | 'exitPrice'
+  | 'grossPoints'
+  | 'pnlUsd'
+  | 'pnlInr'
+  | 'challengeDay'
+  | 'challengeLots'
+  | 'tp1Hit'
+  | 'tp2Hit'
+  | 'tp3Hit'
+  | 'stopGap'
+>;
+
+function normalizeCandlestickOutcome(
+  outcome?: string,
+): CandlestickBacktestTradeRow['outcome'] {
+  if (outcome === 'TP_HIT' || outcome === 'SL_HIT' || outcome === 'OPEN' || outcome === 'AMBIGUOUS') {
+    return outcome;
+  }
+  return undefined;
+}
+
+function toCandlestickReportMetrics(
+  report: CandlestickBacktestSummary['report'],
+): CandlestickBacktestReportMetrics {
+  return {
+    totalTrades: report.totalTrades,
+    wins: report.wins,
+    losses: report.losses,
+    winRate: report.winRate,
+    netProfit: report.netProfit,
+    profitFactor: report.profitFactor,
+    tpHitRate: report.tpHitRate,
+    slHitRate: report.slHitRate,
+    averageSlPips: report.averageSlPips,
+    grossProfit: report.grossProfit ?? 0,
+    grossLoss: report.grossLoss ?? 0,
+    maxDrawdown: report.maxDrawdown ?? 0,
+  };
+}
+
+function toCandlestickTradeRows(trades: CandlestickBacktestTrade[]): CandlestickBacktestTradeRow[] {
+  return trades.map((trade) => ({
+    side: trade.side,
+    entryPrice: trade.entryPrice,
+    exitPrice: trade.exitPrice,
+    entryTime: trade.entryTime,
+    outcome: normalizeCandlestickOutcome(trade.outcome),
+    grossPoints: trade.grossPoints,
+    stopLoss: trade.stopLoss,
+    takeProfit: trade.takeProfit,
+  }));
+}
+
+function groupTradesByDay(trades: PerformanceSheetTrade[]) {
   const sorted = [...trades].sort((a, b) => a.timeIst.localeCompare(b.timeIst));
-  const groups = new Map<string, TradeRow[]>();
+  const groups = new Map<string, PerformanceSheetTrade[]>();
   for (const trade of sorted) {
     const { dateKey } = splitTimeIst(trade.timeIst);
     const bucket = groups.get(dateKey) ?? [];
@@ -219,17 +353,15 @@ export function BacktestScreen() {
   const [timeframe, setTimeframe] = useState<BacktestTfChoice>('5');
   const [lots, setLots] = useState<string>('0.01');
   const [stopLoss, setStopLoss] = useState('');
-  const [protectionMode, setProtectionMode] = useState<'OFF' | 'AUTO' | 'TELEGRAM'>('OFF');
-  const [minRiskPct, setMinRiskPct] = useState('50');
-  const [minPeakPoints, setMinPeakPoints] = useState('0');
-  const [retracePct, setRetracePct] = useState('50');
-  const [bookPct, setBookPct] = useState('50');
-  const [fullCloseRetracePct, setFullCloseRetracePct] = useState('40');
-  const [reEntryEnabled, setReEntryEnabled] = useState(true);
-  const [reEntrySlPoints, setReEntrySlPoints] = useState('5');
-  const [maxCycles, setMaxCycles] = useState('0');
+  const [protectPresetId, setProtectPresetId] = useState<ProfitProtectPresetId>('off');
+  const [protectCustomForm, setProtectCustomForm] = useState<ProfitProtectForm>({ ...EMPTY_PROFIT_PROTECT_FORM });
   const [reportStopLoss, setReportStopLoss] = useState<number | null>(null);
+  const [backtestExitMode, setBacktestExitMode] = useState<BacktestExitChoice>('ALL');
+  /** When exit = ALL, which TP sheet to show (API returns four; UI shows one at a time). */
+  const [reportSheet, setReportSheet] = useState<BacktestExitChoice>('ALL');
   const [report, setReport] = useState<Report | null>(null);
+  const [backtestUsdInr, setBacktestUsdInr] = useState(84);
+  const [candlestickSummary, setCandlestickSummary] = useState<CandlestickBacktestSummary | null>(null);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState<'pdf' | 'image' | ''>('');
   const [error, setError] = useState('');
@@ -238,6 +370,30 @@ export function BacktestScreen() {
   const [challengeTier, setChallengeTier] = useState<ChallengeCapitalTier>(() => readChallengeTier());
 
   const selected = catalog.find((item) => item.id === strategyId);
+  const isForexCandlestick = isCandlestickCatalogEntry(selected);
+  const profitProtectionPayload = useMemo(
+    () => buildBacktestProfitProtection(protectPresetId, protectCustomForm),
+    [protectCustomForm, protectPresetId],
+  );
+  const profitProtectionOn = profitProtectionPayload !== undefined;
+
+  function applyProtectPreset(id: ProfitProtectPresetId, form: ProfitProtectForm) {
+    setProtectPresetId(id);
+    setProtectCustomForm(form);
+  }
+
+  async function syncProfitProtectFromAutoTrade() {
+    try {
+      const response = await fetch('/api/auto-trade', { cache: 'no-store' });
+      const session = await response.json();
+      if (!response.ok) return;
+      const synced = autoTradeSessionToProfitProtectUi(session);
+      applyProtectPreset(synced.presetId, synced.customForm);
+    } catch {
+      // ignore — user can pick preset manually
+    }
+  }
+
   useEffect(() => {
     void fetch('/api/strategies/catalog')
       .then((response) => response.json())
@@ -295,7 +451,9 @@ export function BacktestScreen() {
     else if (strategyId === 'GOLD_SCALP_H1' || strategyId === 'XAUUSD_MRPC_SWING') setTimeframe('16385');
     else if (strategyId === 'XAUUSD_MRPC_SWING_H4') setTimeframe('16388');
     else if (strategyId === 'GOLD_SCALP_M5' || strategyId === 'XAUUSD_MRPC_SCALP') setTimeframe('5');
+    else if (strategyId === 'XAUUSD_SESSION_BREAKOUT' || strategyId === 'BREAKOUT_RETEST_FIB' || strategyId === 'PDH_PDL_FVG_FIB') setTimeframe('15');
     else setTimeframe('5');
+    if (strategyId === 'PDH_PDL_FVG_FIB') setBacktestExitMode('TP3');
     if (strategyId === 'SMC_GOLD_CHALLENGE') {
       setFromDate(readChallengeStartDateIst());
       setToDate(istDate(0));
@@ -306,28 +464,56 @@ export function BacktestScreen() {
     event.preventDefault();
     setBusy(true);
     setError('');
+    setCandlestickSummary(null);
+    setReport(null);
     try {
       const definition = catalog.find((item) => item.id === strategyId);
-      const params = definition ? effectiveNumericParamsForStrategy(strategyId, definition.defaults) : {};
+      const storedAccountId = readStrategySetup()?.accountId;
+
+      if (isForexCandlestick) {
+        if (!storedAccountId) {
+          setError('Select a broker account on Strategies or Chart first (saved in “My setup”).');
+          return;
+        }
+        const tfMinutes = timeframe === 'both' ? 15 : Number(timeframe);
+        const lotsNumCs = Number(lots);
+        const csResponse = await fetch(`/api/candlestick-strategies/${strategyId}/backtest`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            accountId: storedAccountId,
+            symbol: symbol.trim(),
+            timeframe: chartMinutesToCandlestickTf(tfMinutes),
+            lots: Number.isFinite(lotsNumCs) && lotsNumCs >= 0.01 ? lotsNumCs : 0.01,
+            ...(profitProtectionPayload ? { profitProtection: profitProtectionPayload } : {}),
+          }),
+        });
+        const csPayload = await csResponse.json();
+        if (!csResponse.ok) {
+          setError(errorMessage(csPayload.message, 'Candlestick backtest failed.'));
+          return;
+        }
+        setCandlestickSummary(csPayload as CandlestickBacktestSummary);
+        return;
+      }
+
+      const params = definition ? effectiveNumericParamsForStrategy(strategyId as StrategyId, definition.defaults) : {};
       const stopLossNum = Number(stopLoss);
       if (strategyId !== 'SMC_GOLD_CHALLENGE' && stopLoss.trim() &&
           (!Number.isFinite(stopLossNum) || stopLossNum < 0.1 || stopLossNum > 5000)) {
-        setError('Stop loss must be between 0.1 and 5000 price points.');
+        setError('Stop loss / max SL must be between 0.1 and 5000 price points.');
         return;
       }
       if (strategyId !== 'SMC_GOLD_CHALLENGE' && stopLoss.trim()) {
         params.stopLossPoints = stopLossNum;
+      } else if (strategyId === 'XAUUSD_SESSION_BREAKOUT' && (params.stopLossPoints ?? 10) > 30) {
+        // Older saves used 100 for “100 pips”; max SL cap is in price points (default 10).
+        params.stopLossPoints = 10;
       }
-      const storedAccountId = readStrategySetup()?.accountId;
       const lotsNum = Number(lots);
       if (!Number.isFinite(lotsNum) || lotsNum < 0.01) {
         setError('Lot size must be at least 0.01.');
         setBusy(false);
-        return;
-      }
-      if (protectionMode === 'TELEGRAM' && Number(fullCloseRetracePct) > 0
-        && Number(fullCloseRetracePct) <= Number(retracePct)) {
-        setError('Full close retrace must be greater than first retrace, or 0 to disable.');
         return;
       }
       const response = await fetch('/api/strategies/backtest-report', {
@@ -339,26 +525,13 @@ export function BacktestScreen() {
           fromDate,
           toDate,
           lots: lotsNum,
-          exitMode: BACKTEST_EXIT_MODE,
+          exitMode: backtestExitMode,
           tradingDays,
           ...(timeframe === 'both' ? { bothTimeframes: true } : { timeframe: Number(timeframe) }),
           ...(Object.keys(params).length > 0 ? { params } : {}),
           ...(storedAccountId ? { accountId: storedAccountId } : {}),
           ...(strategyId === 'SMC_GOLD_CHALLENGE' ? { challengeTier } : {}),
-          ...(protectionMode === 'OFF' ? {} : {
-            profitProtection: {
-              mode: protectionMode,
-              minRiskPct: protectionMode === 'AUTO' ? Number(minRiskPct) : 50,
-              minPeakPoints: protectionMode === 'TELEGRAM' ? Number(minPeakPoints) : 0,
-              retracePct: Number(retracePct),
-              bookPct: Number(bookPct),
-              fullCloseRetracePct: protectionMode === 'TELEGRAM' ? Number(fullCloseRetracePct) : 0,
-              reEntryEnabled: protectionMode === 'TELEGRAM' && reEntryEnabled,
-              reEntrySlPoints: protectionMode === 'TELEGRAM' && reEntryEnabled ? Number(reEntrySlPoints) : 5,
-              reEntryUseLastBookVolume: true,
-              maxCycles: protectionMode === 'TELEGRAM' && reEntryEnabled ? Number(maxCycles) : 0,
-            },
-          }),
+          ...(profitProtectionPayload ? { profitProtection: profitProtectionPayload } : {}),
         }),
       });
       const payload = await response.json();
@@ -366,7 +539,15 @@ export function BacktestScreen() {
         setError(errorMessage(payload.message, 'Backtest failed.'));
         return;
       }
-      setReport(payload as Report);
+      const nextReport = payload as Report;
+      setReport(nextReport);
+      if (nextReport.usdInr > 1) setBacktestUsdInr(nextReport.usdInr);
+      const sheets = nextReport.exitResults?.map((row) => row.exitMode) ?? [];
+      if (backtestExitMode === 'ALL' && sheets.length > 1) {
+        setReportSheet('ALL');
+      } else {
+        setReportSheet(backtestExitMode);
+      }
       setReportStopLoss(strategyId === 'SMC_GOLD_CHALLENGE' ? null : params.stopLossPoints ?? null);
       if (strategyId === 'EMA_200_CROSS') {
         sessionStorage.setItem('tradeai.backtest.strategyId', strategyId);
@@ -382,7 +563,58 @@ export function BacktestScreen() {
     }
   }
 
+  const candlestickStrategyName = selected?.name ?? strategyId.replaceAll('_', ' ');
+
+  const timeframeLabel =
+    TRADING_TIMEFRAME_OPTIONS.find((item) => item.value === timeframe)?.label
+    ?? (timeframe === 'both' ? 'M5+M15' : `TF${timeframe}`);
+
+  const candlestickSheet = useMemo(() => {
+    if (!candlestickSummary) return null;
+    const lotsNum = Number(lots);
+    return buildCandlestickSheetModel({
+      strategyName: candlestickStrategyName,
+      symbol: candlestickSummary.symbol ?? symbol.trim(),
+      timeframe: timeframeLabel,
+      lots: Number.isFinite(lotsNum) && lotsNum > 0 ? lotsNum : 0.01,
+      usdInr: backtestUsdInr,
+      market: candlestickSummary.market === 'INDIA' ? 'INDIA' : 'FOREX',
+      dataSource: candlestickSummary.dataSource ?? 'MT5',
+      barsUsed: candlestickSummary.barsUsed,
+      fromDate: candlestickSummary.fromDate ?? fromDate,
+      toDate: candlestickSummary.toDate ?? toDate,
+      report: toCandlestickReportMetrics(candlestickSummary.report),
+      trades: toCandlestickTradeRows(candlestickSummary.trades),
+    });
+  }, [
+    backtestUsdInr,
+    candlestickStrategyName,
+    candlestickSummary,
+    fromDate,
+    lots,
+    symbol,
+    timeframeLabel,
+    toDate,
+  ]);
+
   async function downloadReport(kind: 'pdf' | 'image') {
+    if (candlestickSheet && !report) {
+      const rangeFrom = candlestickSummary?.fromDate ?? fromDate;
+      const rangeTo = candlestickSummary?.toDate ?? toDate;
+      const rangeLabel = `${rangeFrom.split('-').reverse().join('/')} — ${rangeTo.split('-').reverse().join('/')} (IST)`;
+      const model = candlestickToBacktestDownload(candlestickSheet, rangeLabel);
+      setExporting(kind);
+      setError('');
+      try {
+        if (kind === 'pdf') await downloadBacktestPdf(model);
+        else await downloadBacktestImage(model);
+      } catch {
+        setError('The report could not be downloaded.');
+      } finally {
+        setExporting('');
+      }
+      return;
+    }
     if (!report) return;
     setExporting(kind);
     setError('');
@@ -393,9 +625,11 @@ export function BacktestScreen() {
         rangeLabel: `${fromDate.split('-').reverse().join('/')} — ${toDate.split('-').reverse().join('/')} (IST)`,
         exitLabel: report.profitProtection
           ? `${report.profitProtection.mode} profit protection (estimated)`
-          : strategyId === 'EMA_200_CROSS'
-            ? 'TP1 → TP2 → EMA 200 (one report)'
-            : 'TP1 → TP2 → TP3 (one report)',
+          : backtestExitMode === 'ALL'
+            ? (strategyId === 'EMA_200_CROSS'
+              ? 'TP1 / TP2 / TP3 / ladder (EMA 200)'
+              : 'TP1 / TP2 / TP3 / ladder (all TP)')
+            : `${backtestExitMode} only`,
         historyNote: report.profitProtection
           ? `${report.historyNote}${report.usdInr <= 1 ? ' INR P/L unavailable: no USD/INR exchange rate was supplied.' : ''}`
           : `${report.historyNote} One report: TP touches logged; P/L uses the highest target reached (else SL).`,
@@ -403,7 +637,7 @@ export function BacktestScreen() {
         suppressInr: Boolean(report.profitProtection && report.usdInr <= 1),
         lots: report.lots,
         ema200: strategyId === 'EMA_200_CROSS',
-        sections: views.map((view) => ({
+        sections: reportSections.map((view) => ({
           exitMode: view.exitMode,
           summary: view.summary,
           trades: view.trades,
@@ -418,12 +652,42 @@ export function BacktestScreen() {
     }
   }
 
-  const views = !report
+  const reportSections = !report
     ? []
     : report.exitResults?.length
       ? report.exitResults
       : [{ exitMode: report.exitMode, summary: report.summary, trades: report.trades }];
-  const inrPnl = (value: number) => report?.profitProtection && report.usdInr <= 1 ? '—' : formatInrPnl(value);
+  const views =
+    reportSections.length > 1
+      ? reportSections.filter((row) => row.exitMode === reportSheet).length
+        ? reportSections.filter((row) => row.exitMode === reportSheet)
+        : [reportSections[0]]
+      : reportSections;
+
+  const activeViews = report ? views : (candlestickSheet?.views ?? []);
+  const activeReport: Pick<
+    Report,
+    'strategyName' | 'symbol' | 'lots' | 'usdInr' | 'historyNote' | 'exitMode' | 'profitProtection' | 'challengePlan'
+  > | null = report ?? (candlestickSheet
+    ? {
+        strategyName: candlestickSheet.strategyName,
+        symbol: candlestickSheet.symbol,
+        lots: candlestickSheet.lots,
+        usdInr: candlestickSheet.usdInr,
+        historyNote: profitProtectionPayload
+          ? `${candlestickSheet.historyNote} Profit protection (${profitProtectionPayload.mode}) estimated on each pattern trade.`
+          : candlestickSheet.historyNote,
+        exitMode: 'TP',
+        profitProtection: profitProtectionPayload
+          ? { mode: profitProtectionPayload.mode }
+          : undefined,
+      }
+    : null);
+  const contractOzPerLot = candlestickSheet?.contractOzPerLot ?? String(XAU_OZ_PER_LOT);
+  const suppressInrPnl = Boolean(
+    (report?.profitProtection && report.usdInr <= 1) || candlestickSheet?.suppressInr,
+  );
+  const inrPnl = (value: number) => (suppressInrPnl ? '—' : formatInrPnl(value));
 
   return (
     <section className="section-panel backtest-screen">
@@ -447,20 +711,34 @@ export function BacktestScreen() {
           <select
             value={strategyId}
             onChange={(event) => {
-              const id = event.target.value as StrategyId;
-              setStrategyId(id);
+              setStrategyId(event.target.value as StrategyId);
             }}
           >
-            {catalog.map((item) => (
-              <option key={item.id} value={item.id}>{item.name}</option>
-            ))}
+            {catalog
+              .filter((item) => !isCandlestickCatalogEntry(item))
+              .map((item) => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+            <optgroup label="Forex candlestick (MT5)">
+              {catalog
+                .filter((item) => isCandlestickCatalogEntry(item))
+                .map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+            </optgroup>
           </select>
         </label>
-        <p className="bt-desc">{strategyId === 'SMC_GOLD_CHALLENGE' ? selected?.description.replace('100-pip SL', '1-point (10-pip) SL') : selected?.description}</p>
+        <p className="bt-desc">{strategyId === 'SMC_GOLD_CHALLENGE' ? selected?.description.replace('100-pip SL', '10.00 price (100-pip) SL') : selected?.description}</p>
+        {isForexCandlestick ? (
+          <p className="bt-note">
+            Candlestick engine: timeframe SL buffer + RR 1:2 or swing TP. Configure live alerts on{' '}
+            <a href={`/candlestick-strategies/${strategyId}`}>Candlestick strategies</a>.
+          </p>
+        ) : null}
         <p className="bt-note">
           Parameters: {paramsMode === 'setup' ? 'My setup (Strategies / Chart)' : 'Strategy catalog defaults'} — SL, targets, trail, and logic fields match your saved configuration.
           {strategyId === 'SMC_GOLD_CHALLENGE'
-            ? ` From date = IST day 1 (${challengeTierLabel(challengeTier)}): 1-point (10-pip) SL, daily cap, plan lots. M15 exits.`
+            ? ` From date = IST day 1 (${challengeTierLabel(challengeTier)}): 10.00 price (100-pip) SL, daily cap, plan lots. M15 exits.`
             : strategyId === 'SMC_GOLD_PRO'
               ? ' SMC reads H4/H1/5M structure; the timeframe you pick is where exits are simulated (M15 recommended).'
               : strategyId === 'RANGE_TRADING'
@@ -473,7 +751,7 @@ export function BacktestScreen() {
             variant="compact"
             showTable={false}
             showStartDate={false}
-            stopLossLabel="1-point (10-pip) SL"
+            stopLossLabel="10.00 price (100-pip) SL"
             startDateIst={fromDate}
             onTierChange={setChallengeTier}
           />
@@ -495,17 +773,20 @@ export function BacktestScreen() {
           <label>From (IST)<input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} required /></label>
           <label>To (IST)<input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} required /></label>
           <label>
-            Exit
-            <input
-              value={
-                protectionMode !== 'OFF'
-                  ? 'Profit protection + TP3 / SL (estimated)'
-                  : strategyId === 'EMA_200_CROSS'
-                  ? 'TP1 → TP2 → EMA 200 (one report)'
-                  : 'TP1 → TP2 → TP3 (one report)'
-              }
-              readOnly
-            />
+            Exit / TP report
+            {profitProtectionOn ? (
+              <input value="Profit protection + TP / SL (estimated)" readOnly />
+            ) : (
+              <select
+                value={backtestExitMode}
+                onChange={(event) => setBacktestExitMode(event.target.value as BacktestExitChoice)}
+              >
+                <option value="ALL">Compare all — TP1, TP2, TP3 &amp; ladder</option>
+                <option value="TP1">TP1 only (exit at TP1 or SL)</option>
+                <option value="TP2">TP2 only (exit at TP2 or SL)</option>
+                <option value="TP3">TP3 only (exit at TP3 or SL)</option>
+              </select>
+            )}
           </label>
           <label>Days
             <select value={tradingDays} onChange={(event) => setTradingDays(event.target.value as 'ALL' | 'MON_WED')}>
@@ -520,7 +801,10 @@ export function BacktestScreen() {
               ))}
             </select>
           </label>
-          <label>Stop loss / max SL (price points)
+          <label>
+            {strategyId === 'XAUUSD_SESSION_BREAKOUT'
+              ? 'Max SL cap (price points · 10 ≈ 100 pips on XAU)'
+              : 'Stop loss / max SL (price points)'}
             <input
               type="number"
               min="0.1"
@@ -528,55 +812,25 @@ export function BacktestScreen() {
               step="any"
               value={stopLoss}
               onChange={(event) => setStopLoss(event.target.value)}
-              placeholder="Use strategy setup"
+              placeholder={strategyId === 'XAUUSD_SESSION_BREAKOUT' ? '10 (default)' : 'Use strategy setup'}
               disabled={strategyId === 'SMC_GOLD_CHALLENGE'}
             />
           </label>
         </div>
-        <div className="bt-form-grid">
-          <label>Profit protection
-            <select value={protectionMode} onChange={(event) => {
-              const mode = event.target.value as 'OFF' | 'AUTO' | 'TELEGRAM';
-              setProtectionMode(mode);
-              setRetracePct(mode === 'TELEGRAM' ? '20' : '50');
-              setBookPct(mode === 'TELEGRAM' ? '100' : '50');
-            }}>
-              <option value="OFF">Off (existing backtest)</option>
-              <option value="AUTO">Auto Trade protection</option>
-              <option value="TELEGRAM">Telegram protection on strategy trades</option>
-            </select>
-          </label>
-          {protectionMode === 'AUTO' ? (
-            <label>Minimum peak (% of initial SL risk)<input type="number" min="1" max="99" step="1" value={minRiskPct} onChange={(e) => setMinRiskPct(e.target.value)} required /></label>
-          ) : null}
-          {protectionMode === 'TELEGRAM' ? (
-            <label>Minimum peak (price points)<input type="number" min="0" max="5000" step="any" value={minPeakPoints} onChange={(e) => setMinPeakPoints(e.target.value)} required /></label>
-          ) : null}
-          {protectionMode !== 'OFF' ? (
-            <>
-              <label>First retrace %<input type="number" min="1" max="99" step="1" value={retracePct} onChange={(e) => setRetracePct(e.target.value)} required /></label>
-              <label>Close lots %<input type="number" min="1" max={protectionMode === 'AUTO' ? '99' : '100'} step="1" value={bookPct} onChange={(e) => setBookPct(e.target.value)} required /></label>
-            </>
-          ) : null}
-          {protectionMode === 'TELEGRAM' ? (
-            <>
-              <label>Full close retrace % (0 = off)<input type="number" min="0" max="99" step="1" value={fullCloseRetracePct} onChange={(e) => setFullCloseRetracePct(e.target.value)} required /></label>
-              <label>Re-entry
-                <select value={reEntryEnabled ? 'yes' : 'no'} onChange={(e) => setReEntryEnabled(e.target.value === 'yes')}>
-                  <option value="yes">On</option><option value="no">Off</option>
-                </select>
-              </label>
-              {reEntryEnabled ? (
-                <>
-                  <label>Re-entry SL (price points)<input type="number" min="0.01" max="5000" step="any" value={reEntrySlPoints} onChange={(e) => setReEntrySlPoints(e.target.value)} required /></label>
-                  <label>Max re-entry cycles (0 = unlimited)<input type="number" min="0" max="100" step="1" value={maxCycles} onChange={(e) => setMaxCycles(e.target.value)} required /></label>
-                </>
-              ) : null}
-            </>
-          ) : null}
+        <div className="bt-form-grid" style={{ gridColumn: '1 / -1' }}>
+          <div>
+            <ProfitProtectionConfigPanel
+              presetId={protectPresetId}
+              onSelectPreset={applyProtectPreset}
+              customForm={protectCustomForm}
+              onCustomFormChange={setProtectCustomForm}
+              headerNote="Same profiles as Auto Trade / Telegram manual protection (XAUUSD). Pick a preset or sync from your running Auto Trade session."
+              syncFromAutoTrade={() => void syncProfitProtectFromAutoTrade()}
+            />
+          </div>
         </div>
-        {protectionMode !== 'OFF' ? (
-          <p className="bt-note">XAUUSD only; P/L assumes 100 oz per lot. Strategy entries only; TP3 and SL with adverse wick first. Partial lots follow the live 1–99% and 0.01-lot rounding rule, even for 100%; too-small partials close fully. Telegram re-entry uses last booked lots, before TP3 or original SL. Auto Trade re-entry and opposite-signal exits are not simulated. This candle estimate does not change live settings.</p>
+        {profitProtectionOn ? (
+          <p className="bt-note">XAUUSD only; 100 oz/lot. Telegram standard uses peak lock → retrace mapping (75% lock ≈ 25% retrace) like live Telegram. Partial closes, full retrace exit, and re-entry are simulated; opposite-signal exits are not. Does not change live Auto Trade settings.</p>
         ) : null}
         <p className="bt-note">
           {strategyId === 'SMC_GOLD_CHALLENGE'
@@ -588,7 +842,7 @@ export function BacktestScreen() {
           Leave blank to use the strategy setup. Challenge uses its fixed plan stop. Backtest changes do not update auto-trade.
           Past results do not guarantee future profit.
         </p>
-        <p className="bt-note">Backtest pip convention: 1 price point = 10 pips. Price, stop-loss distance and USD P/L are unchanged.</p>
+        <p className="bt-note">Pips follow symbol grid: XAUUSD 0.1 · JPY 0.01 · other 0.0001 per pip. USD P/L logic unchanged.</p>
 
         {error && <p className="form-error">{error}</p>}
         <div className="bt-actions">
@@ -598,20 +852,49 @@ export function BacktestScreen() {
         </div>
       </form>
 
-      {report && views.length > 0 && (
+      {activeReport && activeViews.length > 0 && (
         <>
           <p className="bt-note">
-            {report.historyNote}
-            {report.profitProtection ? '' : report.exitMode === 'LADDER'
-              ? strategyId === 'EMA_200_CROSS'
-                ? ' One report: TP touches are logged; P/L is exit to trail SL or EMA 200 (TP3).'
-                : ' One report: TP touches are logged; P/L is the highest TP reached, otherwise SL.'
-              : ` Exit ${report.exitMode}.`}
+            {activeReport.historyNote}
+            {report && !report.profitProtection
+              ? report.exitMode === 'LADDER'
+                ? strategyId === 'EMA_200_CROSS'
+                  ? ' One report: TP touches are logged; P/L is exit to trail SL or EMA 200 (TP3).'
+                  : ' One report: TP touches are logged; P/L is the highest TP reached, otherwise SL.'
+                : ` Exit ${report.exitMode}.`
+              : ''}
           </p>
-          {reportStopLoss !== null ? <p className="bt-note">Stop loss / max SL tested: {reportStopLoss} price points.</p> : null}
-          {report.profitProtection && report.usdInr <= 1 ? <p className="bt-note">INR P/L unavailable: no USD/INR exchange rate was supplied.</p> : null}
-          {report.challengePlan ? (
+          {reportStopLoss !== null ? (
+            <p className="bt-note">
+              {strategyId === 'XAUUSD_SESSION_BREAKOUT'
+                ? `Max SL cap tested: ${reportStopLoss} price points from entry (session extreme if tighter).`
+                : `Stop loss / max SL tested: ${reportStopLoss} price points.`}
+            </p>
+          ) : null}
+          {suppressInrPnl && report?.profitProtection ? (
+            <p className="bt-note">INR P/L unavailable: no USD/INR exchange rate was supplied.</p>
+          ) : null}
+          {report?.profitProtection && reportSections.length > 1 ? (
+            <p className="bt-note">
+              TP1 / TP2 / TP3 tabs assume a fixed exit at that target or SL (no profit protection). The &quot;All TP&quot; tab uses your protection settings.
+            </p>
+          ) : null}
+          {report?.challengePlan ? (
             <p className="bt-note">{report.challengePlan.note}</p>
+          ) : null}
+          {reportSections.length > 1 ? (
+            <div className="bt-download" style={{ marginBottom: '0.5rem', gap: '0.35rem', flexWrap: 'wrap' }}>
+              {(['TP1', 'TP2', 'TP3', 'ALL'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={reportSheet === mode ? '' : 'secondary'}
+                  onClick={() => setReportSheet(mode)}
+                >
+                  {mode === 'ALL' ? 'All TP (ladder)' : `${mode} only`}
+                </button>
+              ))}
+            </div>
           ) : null}
           <div className="bt-download">
             <button type="button" onClick={() => void downloadReport('pdf')} disabled={exporting !== ''}>
@@ -621,21 +904,21 @@ export function BacktestScreen() {
               {exporting === 'image' ? <LoaderCircle size={14} className="spin" /> : <ImageDown size={14} />} Download image
             </button>
           </div>
-          {views.map((view) => {
+          {activeViews.map((view) => {
             const summary = view.summary;
             const performanceGroups = groupTradesByDay(view.trades);
             const grandTotalUsd = summary.pnlUsd;
             const grandTotalInr = summary.pnlInr;
             return (
           <Fragment key={view.exitMode}>
-          {views.length > 1 ? <h3 className="bt-note">Exit {view.exitMode}</h3> : null}
+          {reportSections.length > 1 ? <h3 className="bt-note">{backtestExitSectionTitle(view.exitMode)}</h3> : null}
           <div className="bt-metrics">
             <article><span>Points</span><strong className={summary.grossPoints >= 0 ? 'pos' : 'neg'}>{points(summary.grossPoints)}</strong></article>
             <article><span>Win pts / loss pts</span><strong>{points(summary.winPoints)} / {points(summary.lossPoints)}</strong></article>
             <article><span>Max drawdown (points)</span><strong className="neg">{summary.maxDrawdownUsd.toFixed(2)}</strong></article>
           </div>
           <div className="bt-stats">
-            {report.challengePlan ? (
+            {report?.challengePlan ? (
               <>
                 <article>
                   <span>Plan balance (from $100)</span>
@@ -659,8 +942,8 @@ export function BacktestScreen() {
                 </strong>
               </article>
             )}
-            <article><span>Lots</span><strong>{report.challengePlan ? 'Plan table' : report.lots.toFixed(2)}</strong></article>
-            {!report.challengePlan ? (
+            <article><span>Lots</span><strong>{report?.challengePlan ? 'Plan table' : activeReport.lots.toFixed(2)}</strong></article>
+            {!report?.challengePlan ? (
             <article>
               <span>Total P/L (₹)</span>
               <strong className={grandTotalInr >= 0 ? 'pos' : 'neg'}>{inrPnl(grandTotalInr)}</strong>
@@ -676,8 +959,20 @@ export function BacktestScreen() {
                 <strong>{summary.targetHits?.[index] ?? (index === 0 ? summary.tp1Hits : index === 1 ? summary.tp2Hits : summary.tp3Hits)}</strong>
               </article>
             ))}
+            {view.exitMode === 'ALL' || activeViews.length === 1 ? (
+              <>
+                <article>
+                  <span>All TP hits (any)</span>
+                  <strong>{summary.tpHitsAny ?? (summary.tp1Hits + summary.tp2Hits + summary.tp3Hits)}</strong>
+                </article>
+                <article>
+                  <span>SL hits</span>
+                  <strong>{summary.slHits ?? '—'}</strong>
+                </article>
+              </>
+            ) : null}
           </div>
-          {report.challengePlan && report.challengePlan.dailyBreakdown.length > 0 ? (
+          {report?.challengePlan && report.challengePlan.dailyBreakdown.length > 0 ? (
             <div className="bt-sheet-table-wrap" style={{ marginBottom: '1rem' }}>
               <h3 className="bt-note">
                 {report.challengePlan.tierLabel ?? challengeTierLabel(challengeTier)} plan — daily sheet (IST)
@@ -715,15 +1010,15 @@ export function BacktestScreen() {
           <div className="bt-sheet">
             <div className="bt-sheet-banner">Backtest performance sheet</div>
             <div className="bt-sheet-meta">
-              <strong>{report.strategyName}</strong>
-              <span>{report.symbol}</span>
+              <strong>{activeReport.strategyName}</strong>
+              <span>{activeReport.symbol}</span>
               <span>
                 {fromDate.split('-').reverse().join('/')} — {toDate.split('-').reverse().join('/')} (IST)
               </span>
               <span className="bt-sheet-tz-hint">Indian time = IST · Gold time = London (XAU)</span>
             </div>
             <div className="bt-sheet-section">
-              {report.strategyName.toUpperCase()} ({view.trades.length})
+              {activeReport.strategyName.toUpperCase()} ({view.trades.length})
             </div>
             <div className="bt-sheet-table-wrap">
               <table className="bt-sheet-table">
@@ -734,7 +1029,7 @@ export function BacktestScreen() {
                     <th>Gold time</th>
                     <th>Script</th>
                     <th>Strategy</th>
-                    {report.challengePlan ? <th>Ch. day</th> : null}
+                    {report?.challengePlan ? <th>Ch. day</th> : null}
                     <th>Entry</th>
                     <th>Exit</th>
                     <th>Contract size (oz/lot)</th>
@@ -762,22 +1057,22 @@ export function BacktestScreen() {
                           const usdClass = trade.pnlUsd > 0 ? 'pos' : trade.pnlUsd < 0 ? 'neg' : '';
                           const inrClass = trade.pnlInr > 0 ? 'pos' : trade.pnlInr < 0 ? 'neg' : '';
                           const ptsClass = trade.grossPoints > 0 ? 'pos' : trade.grossPoints < 0 ? 'neg' : '';
-                          const script = `${report.symbol} ${trade.side} · ${trade.timeframe}`;
+                          const script = `${activeReport.symbol} ${trade.side} · ${trade.timeframe}`;
                           return (
                             <tr key={`${trade.timeIst}-${index}`}>
                               <td>{sheetDay}</td>
-                              <td>{formatIstClock(trade)}</td>
-                              <td title="London (XAU spot)">{formatGoldClock(trade)}</td>
+                              <td>{formatIstClock(trade as TradeRow)}</td>
+                              <td title="London (XAU spot)">{formatGoldClock(trade as TradeRow)}</td>
                               <td>{script}</td>
-                              <td>{report.strategyName}</td>
-                              {report.challengePlan ? <td>{trade.challengeDay ?? '—'}</td> : null}
+                              <td>{activeReport.strategyName}</td>
+                              {report?.challengePlan ? <td>{trade.challengeDay ?? '—'}</td> : null}
                               <td>{trade.entry.toFixed(2)}</td>
                               <td>{exitPx.toFixed(2)}</td>
-                              <td>{XAU_OZ_PER_LOT}</td>
-                              <td>{trade.challengeLots ?? report.lots}</td>
+                              <td>{contractOzPerLot}</td>
+                              <td>{trade.challengeLots ?? activeReport.lots}</td>
                               <td>{trade.stopLoss.toFixed(2)}</td>
                               <td className={ptsClass}>{formatTradePoints(trade.grossPoints)}</td>
-                              <td className={ptsClass}>{formatTradePipsFromPoints(trade.grossPoints)}</td>
+                              <td className={ptsClass}>{formatTradePipsFromPoints(trade.grossPoints, activeReport.symbol)}</td>
                               <td className={usdClass}>{formatUsdPnl(trade.pnlUsd)}</td>
                               <td className={inrClass}>{inrPnl(trade.pnlInr)}</td>
                               <td>{formatBacktestTradeStatus(trade.exit, trade)}</td>
@@ -794,7 +1089,7 @@ export function BacktestScreen() {
                     );
                   })}
                   <tr className="bt-sheet-strategy-total">
-                    <td colSpan={12}>{report.strategyName} total</td>
+                    <td colSpan={12}>{activeReport.strategyName} total</td>
                     <td className={grandTotalUsd > 0 ? 'pos' : grandTotalUsd < 0 ? 'neg' : ''}>
                       {formatUsdPnl(grandTotalUsd)}
                     </td>

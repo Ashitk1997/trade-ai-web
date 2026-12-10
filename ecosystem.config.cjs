@@ -14,6 +14,9 @@ module.exports = {
         PORT: 3000,
         HOSTNAME: '0.0.0.0',
         TRADEAI_API_URL: 'http://127.0.0.1:4000',
+        // Browser / iPhone Safari Socket.IO — must reach API :4000 (open AWS SG + redeploy web)
+        TRADEAI_PUBLIC_API_URL: 'http://13.204.64.121:4000',
+        NEXT_PUBLIC_TRADEAI_API_URL: 'http://13.204.64.121:4000',
         SESSION_COOKIE_SECURE: 'false',
       },
     },

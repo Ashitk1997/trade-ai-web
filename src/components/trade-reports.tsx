@@ -108,7 +108,7 @@ export function TradeReports() {
         </div>
       </div>
       <p className="manual-trade-note">
-        4101 → 4102 = 100 pips = $1 on 0.01 lot. Bigger lots scale the dollar result. INR = USD × the rate below.
+        Pips use symbol grid (XAU 0.1 · JPY 0.01 · FX 0.0001). USD P/L scales with lots. INR = USD × rate below.
       </p>
       <label className="report-rate">
         USD → INR
@@ -147,7 +147,7 @@ export function TradeReports() {
           )}
           <div className="metrics-grid report-totals" aria-label="Report totals">
             <article className="metric-panel"><div className="metric-top"><span>TRADES</span></div><strong>{report?.totals.trades ?? 0}</strong><small>{report?.totals.wins ?? 0} wins · {report?.totals.losses ?? 0} losses</small></article>
-            <article className="metric-panel"><div className="metric-top"><span>PIPS</span></div><strong>{money(report?.totals.pips ?? 0)}</strong><small>100 pips = $1 / 0.01 lot</small></article>
+            <article className="metric-panel"><div className="metric-top"><span>PIPS</span></div><strong>{money(report?.totals.pips ?? 0)}</strong><small>XAU 0.1 · JPY 0.01 · FX 0.0001 / pip</small></article>
             <article className="metric-panel"><div className="metric-top"><span>USD</span></div><strong>{money(report?.totals.usd ?? 0)}</strong><small>Total profit and loss</small></article>
             <article className="metric-panel"><div className="metric-top"><span>INR</span></div><strong>{money(report?.totals.inr ?? 0)}</strong><small>At {report?.usdInr ?? usdInr} per dollar</small></article>
           </div>

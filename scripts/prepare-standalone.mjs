@@ -78,7 +78,7 @@ writeFileSync(
     '3. curl http://127.0.0.1:3000/api/deploy-check  → ok: true',
     '4. If routes 500: rebuild ON Linux (npm run build) or re-upload full release-web.',
     '',
-    'Env: TRADEAI_API_URL=http://127.0.0.1:4000, SESSION_COOKIE_SECURE=false',
+    'Env: TRADEAI_API_URL=http://127.0.0.1:4000 (server proxy). Browser WS: TRADEAI_PUBLIC_API_URL=http://<EC2_PUBLIC_IP>:4000 or redeploy web.',
     'Logs: pm2 logs trade-ai-web',
   ].join('\n'),
   'utf8',

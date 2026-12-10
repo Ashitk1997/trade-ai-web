@@ -6,7 +6,7 @@ import {
   Brain, Crown, LineChart, Shield, Sparkles, TrendingUp, WalletCards, Zap,
 } from 'lucide-react';
 import { brokerAccountTitle } from '@/lib/broker-account-label';
-import { POSITIONS_STRUCTURE_POLL_MS } from '@/lib/positions-poll';
+import { connectPositionsRealtime } from '@/lib/positions-realtime';
 import { pickStrategyLabAccountId } from '@/lib/broker-connection';
 import type { SessionUser } from '@/lib/session';
 import type { OpenPositionRow, OpenPositionsSnapshot } from './open-positions-panel';
@@ -72,26 +72,33 @@ export function NexusOverviewDashboard({
   const [riskLevel, setRiskLevel] = useState('Medium Risk');
   const [strategyMode, setStrategyMode] = useState('Balanced');
 
-  const refreshPositionSummary = useCallback(async () => {
-    try {
-      const response = await fetch('/api/brokers/accounts/open-positions', { cache: 'no-store' });
-      const payload = (await response.json()) as {
-        positions?: OpenPositionRow[];
-        summary?: OpenPositionsSnapshot;
-      };
-      if (!response.ok || !payload.summary) return;
-      setSummary(payload.summary);
-      onSummary?.(payload.summary, payload.positions ?? []);
-    } catch {
-      /* ignore */
-    }
-  }, [onSummary]);
-
   useEffect(() => {
-    void refreshPositionSummary();
-    const id = window.setInterval(() => void refreshPositionSummary(), POSITIONS_STRUCTURE_POLL_MS);
-    return () => window.clearInterval(id);
-  }, [refreshPositionSummary]);
+    let closed = false;
+    let conn: Awaited<ReturnType<typeof connectPositionsRealtime>> | undefined;
+    void connectPositionsRealtime({
+      onHydrate: (payload) => {
+        const nextSummary = payload.summary as OpenPositionsSnapshot | undefined;
+        if (!nextSummary) return;
+        setSummary(nextSummary);
+        onSummary?.(nextSummary, (payload.positions ?? []) as OpenPositionRow[]);
+      },
+      onPositionProfit: () => {
+        /* floating P/L updates on Positions tab; overview uses last hydrate + auto-trade */
+      },
+    })
+      .then((c) => {
+        if (closed) {
+          c.close();
+          return;
+        }
+        conn = c;
+      })
+      .catch(() => undefined);
+    return () => {
+      closed = true;
+      conn?.close();
+    };
+  }, [onSummary]);
 
   useEffect(() => {
     Promise.all([
