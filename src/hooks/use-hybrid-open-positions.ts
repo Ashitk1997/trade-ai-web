@@ -140,6 +140,7 @@ export function useHybridOpenPositions(opts?: {
       const tick = ticks[positionTickKey(row.accountId, row.symbol)];
       if (!tick) return base;
       const liveMark = row.side === 'BUY' ? tick.bid : tick.ask;
+      const tickOnly = { liveBid: tick.bid, liveAsk: tick.ask };
       if (
         !isPlausibleLiveMarkForPosition(
           {
@@ -151,7 +152,7 @@ export function useHybridOpenPositions(opts?: {
           liveMark,
         )
       ) {
-        return base;
+        return { ...base, ...tickOnly };
       }
       const liveProfit = extrapolateMt5FloatingProfit(
         {

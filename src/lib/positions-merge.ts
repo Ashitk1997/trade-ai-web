@@ -4,6 +4,31 @@ function rowKey(row: Pick<OpenPositionRow, 'accountId' | 'ticket'>) {
   return `${row.accountId}:${row.ticket}`;
 }
 
+type AccountMeta = Pick<OpenPositionRow, 'displayName' | 'brokerName' | 'accountLogin'>;
+
+function accountMetaFromRows(rows: OpenPositionRow[]): AccountMeta | undefined {
+  for (const row of rows) {
+    if (row.displayName?.trim() || row.brokerName?.trim() || row.accountLogin?.trim()) {
+      return {
+        displayName: row.displayName,
+        brokerName: row.brokerName,
+        accountLogin: row.accountLogin,
+      };
+    }
+  }
+  return undefined;
+}
+
+function withAccountMeta(row: OpenPositionRow, meta?: AccountMeta): OpenPositionRow {
+  if (!meta) return row;
+  return {
+    ...row,
+    displayName: row.displayName ?? meta.displayName,
+    brokerName: row.brokerName?.trim() ? row.brokerName : meta.brokerName,
+    accountLogin: row.accountLogin?.trim() ? row.accountLogin : meta.accountLogin,
+  };
+}
+
 function asRow(payload: Record<string, unknown>, existing?: OpenPositionRow): OpenPositionRow | null {
   const accountId = String(payload.accountId ?? existing?.accountId ?? '');
   const ticket = Number(payload.ticket ?? existing?.ticket ?? 0);
@@ -47,8 +72,12 @@ export function replacePositionRowsForAccount(
 ): OpenPositionRow[] {
   const scope = accountId.trim();
   if (!scope) return mergePositionRows(base, incoming);
+  const removed = base.filter((row) => row.accountId === scope);
+  const meta = accountMetaFromRows(removed);
   const withoutAccount = base.filter((row) => row.accountId !== scope);
-  return mergePositionRows(withoutAccount, incoming);
+  const merged = mergePositionRows(withoutAccount, incoming);
+  if (!meta) return merged;
+  return merged.map((row) => (row.accountId === scope ? withAccountMeta(row, meta) : row));
 }
 
 export function mergePositionRows(base: OpenPositionRow[], incoming: unknown[]): OpenPositionRow[] {

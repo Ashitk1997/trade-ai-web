@@ -46,12 +46,14 @@ export async function proxyBrokerRequest(
                 path.endsWith('/cancel-pending/bulk') ||
                 path.endsWith('/modify-order'))))
             ? 90_000
-            : method === 'GET'
-              && (path === '/brokers/accounts/open-positions'
+              : method === 'GET'
+              && (path === '/brokers/accounts'
+                || path.startsWith('/brokers/accounts?')
+                || path === '/brokers/accounts/open-positions'
                 || path.endsWith('/positions')
                 || path === '/brokers/accounts/pending-orders'
                 || path.endsWith('/pending-orders'))
-              ? 30_000
+              ? 45_000
               : 8_000,
       ),
     });

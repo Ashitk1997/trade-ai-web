@@ -144,7 +144,6 @@ export function ManualTrade({
   const [lastElapsedMs, setLastElapsedMs] = useState<number | null>(null);
   const [profitProtectBusy, setProfitProtectBusy] = useState(false);
   const [profitProtectMsg, setProfitProtectMsg] = useState('');
-
   useEffect(() => {
     setPicked((prev) => {
       const next = { ...prev };

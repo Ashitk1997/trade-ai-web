@@ -3211,11 +3211,38 @@ a { color: inherit; text-decoration: none; }
 .open-positions-table-wide td {
   padding: 8px 7px;
 }
+.open-positions-table-wide td.open-positions-account-cell {
+  white-space: normal;
+}
 .open-positions-table-wide .open-positions-account-cell {
-  max-width: 10rem;
+  min-width: 8.5rem;
+  max-width: none;
   white-space: normal;
   line-height: 1.35;
-  font-size: 9px;
+  font-size: 10px;
+  overflow: visible;
+  vertical-align: top;
+}
+.open-positions-account-name {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+  white-space: normal;
+  word-break: break-word;
+}
+.open-positions-account-login {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font: 9px var(--font-data);
+  white-space: nowrap;
+}
+.open-positions-table-wide .open-positions-live-cell {
+  min-width: 6.75rem;
+}
+.open-positions-live-bidask {
+  display: block;
+  margin-top: 1px;
 }
 .open-positions-table-wide th:last-child,
 .open-positions-table-wide td:last-child {
@@ -3974,6 +4001,12 @@ a { color: inherit; text-decoration: none; }
 .fusion-mt5-pnl { font-family: var(--font-data); font-size: 14px; font-weight: 700; }
 .fusion-mt5-pnl.up { color: var(--mint); }
 .fusion-mt5-pnl.down { color: var(--red); }
+.fusion-mt5-daily-limits { margin: 12px 0 16px; padding-top: 4px; border-top: 1px solid var(--line); }
+.fusion-mt5-pnl-table-wrap { margin-top: 12px; overflow-x: auto; }
+.fusion-mt5-pnl-table { width: 100%; border-collapse: collapse; font-size: 12px; font-family: var(--font-data); }
+.fusion-mt5-pnl-table th,
+.fusion-mt5-pnl-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.fusion-mt5-pnl-stopped td { color: var(--red); }
 .fusion-foot-chip.tone-neg { border-color: color-mix(in srgb, var(--red) 50%, var(--line)); color: var(--red); }
 .fusion-tab-bar { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0; }
 .fusion-tab {

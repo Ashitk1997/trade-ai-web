@@ -22,8 +22,10 @@ export async function GET(request: Request) {
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: 'text/event-stream',
+        Connection: 'keep-alive',
       },
       cache: 'no-store',
+      signal: AbortSignal.timeout(330_000),
     },
   );
 

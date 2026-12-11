@@ -26,4 +26,22 @@ describe('getPublicApiUrl', () => {
     process.env.TRADEAI_API_URL = 'https://api.example.com';
     expect(getPublicApiUrl()).toBe('https://api.example.com');
   });
+
+  it('treats localhost:3000 Host header as loopback and returns internal API', () => {
+    process.env.TRADEAI_API_URL = 'http://127.0.0.1:4000';
+    delete process.env.TRADEAI_PUBLIC_API_URL;
+    const req = new Request('http://ignored', {
+      headers: { host: 'localhost:3000' },
+    });
+    expect(getPublicApiUrl(req)).toBe('http://127.0.0.1:4000');
+  });
+
+  it('builds a valid public API URL from forwarded host (no quadruple slash)', () => {
+    process.env.TRADEAI_API_URL = 'http://127.0.0.1:4000';
+    delete process.env.TRADEAI_PUBLIC_API_URL;
+    const req = new Request('http://ignored', {
+      headers: { host: '13.204.64.121:3000', 'x-forwarded-proto': 'http' },
+    });
+    expect(getPublicApiUrl(req)).toBe('http://13.204.64.121:4000');
+  });
 });

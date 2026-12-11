@@ -97,8 +97,31 @@ export type FusionSettings = {
   mt5AutoTradeAccounts?: FusionMt5AccountRow[];
   mt5AutoTradeEntryTolerancePoints?: number;
   mt5AutoTradeOmitTakeProfit?: boolean;
+  /** Minimum IST-day P&L (USD) — floor only; trading continues after met. 0 = off. */
+  mt5AutoTradeDailyMinProfitUsd?: number;
+  /** Close Fusion losers when P&L within this USD above min (after min met). 0 = auto. */
+  mt5AutoTradeDailyMinProfitApproachUsd?: number;
   /** Client-side bundle; merged into mt5AutoTradeAccounts on save. */
   mt5ProfitProtect?: FusionMt5ProfitProtectUi;
+};
+
+export type FusionMt5DailyPnlAccount = {
+  accountId: string;
+  istDay: string;
+  realizedUsd: number;
+  floatingUsd: number;
+  totalPnlUsd: number;
+  dailyMinProfitUsd: number;
+  dailyMinProfitApproachUsd: number;
+  minProfitMet: boolean;
+  floorGuardActive: boolean;
+  stopReason?: string;
+};
+
+export type FusionMt5DailyPnlSnapshot = {
+  mt5AutoTradeDailyMinProfitUsd: number;
+  mt5AutoTradeDailyMinProfitApproachUsd: number;
+  accounts: FusionMt5DailyPnlAccount[];
 };
 
 function normalizeAccountId(id: unknown): string {
@@ -152,6 +175,8 @@ const FUSION_SETTINGS_SAVE_KEYS = [
   'mt5AutoTradeEnabled',
   'mt5AutoTradeEntryTolerancePoints',
   'mt5AutoTradeOmitTakeProfit',
+  'mt5AutoTradeDailyMinProfitUsd',
+  'mt5AutoTradeDailyMinProfitApproachUsd',
 ] as const satisfies readonly (keyof FusionSettings)[];
 
 /** Merge UI profit-protect into each account before save; strip Mongo / read-only fields. */
@@ -169,7 +194,13 @@ export function prepareFusionSettingsForSave(
     bookRetraceRaw !== undefined && bookRetraceRaw !== null && String(bookRetraceRaw).trim() !== ''
       ? Math.min(99, Math.max(1, Number(bookRetraceRaw) || 0))
       : undefined;
-  const validAccounts = (settings.mt5AutoTradeAccounts ?? []).filter((a) => normalizeAccountId(a.accountId));
+  const seenAccountIds = new Set<string>();
+  const validAccounts = (settings.mt5AutoTradeAccounts ?? []).filter((a) => {
+    const id = normalizeAccountId(a.accountId);
+    if (!id || seenAccountIds.has(id)) return false;
+    seenAccountIds.add(id);
+    return true;
+  });
   const accounts = validAccounts.map((a) => ({
     accountId: normalizeAccountId(a.accountId),
     volume: a.volume,
@@ -423,6 +454,7 @@ export const fusionAgentApi = {
     fusionFetch<{ removed: number }>('/alerts/cleanup-duplicates', { method: 'POST' }),
   deleteAllAlerts: () => fusionFetch<{ deleted: number }>('/alerts', { method: 'DELETE' }),
   settings: () => fusionFetch<FusionSettings>('/settings'),
+  mt5DailyPnl: () => fusionFetch<FusionMt5DailyPnlSnapshot>('/settings/mt5-daily-pnl'),
   saveSettings: (body: Partial<FusionSettings>) =>
     fusionFetch<FusionSettings>('/settings', {
       method: 'PUT',

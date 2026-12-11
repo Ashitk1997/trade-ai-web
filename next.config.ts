@@ -1,5 +1,7 @@
 import type { NextConfig } from 'next';
 
+const tradeAiApiUrl = (process.env.TRADEAI_API_URL ?? 'http://127.0.0.1:4000').replace(/\/$/, '');
+
 const nextConfig: NextConfig = {
   experimental: {
     turbopackFileSystemCacheForDev: false,
@@ -12,6 +14,14 @@ const nextConfig: NextConfig = {
           { key: 'Service-Worker-Allowed', value: '/' },
           { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
         ],
+      },
+    ];
+  },
+  async rewrites() {
+    return [
+      {
+        source: '/socket.io/:path*',
+        destination: `${tradeAiApiUrl}/socket.io/:path*`,
       },
     ];
   },

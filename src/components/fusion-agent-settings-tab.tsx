@@ -4,7 +4,12 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CandlestickChart, Loader2, Plus, Save, Trash2 } from 'lucide-react';
 import { parseGroupList, tgFetchJson } from '@/lib/telegram-group-signals-fetch';
-import type { FusionSettings, FusionVerifyResult } from '@/lib/fusion-agent-fetch';
+import {
+  fusionAgentApi,
+  type FusionMt5DailyPnlAccount,
+  type FusionSettings,
+  type FusionVerifyResult,
+} from '@/lib/fusion-agent-fetch';
 import { FusionAgentHelpBox } from './fusion-agent-help-box';
 import { useFusionLocale } from './fusion-agent-locale';
 
@@ -30,6 +35,26 @@ function brokerLabel(b: BrokerPick): string {
   return name ? `${name} (${tail})` : tail;
 }
 
+function normalizeRowAccountId(id: unknown): string {
+  if (id == null) return '';
+  return String(id).trim();
+}
+
+/** Next connected MT5 broker row not already listed (multi-account auto-trade). */
+function nextUnusedMt5AccountId(
+  accountRows: { accountId?: string }[],
+  mt5Accounts: BrokerPick[],
+): string {
+  const used = new Set(
+    accountRows.map((r) => normalizeRowAccountId(r.accountId)).filter(Boolean),
+  );
+  for (const b of mt5Accounts) {
+    const id = brokerAccountId(b);
+    if (id && !used.has(id)) return id;
+  }
+  return '';
+}
+
 export function FusionAgentSettingsTab({
   settings,
   onChange,
@@ -53,6 +78,7 @@ export function FusionAgentSettingsTab({
   const [brokers, setBrokers] = useState<BrokerPick[]>([]);
   const [telegramGroups, setTelegramGroups] = useState<{ chatId: string; title: string }[]>([]);
   const [groupsHint, setGroupsHint] = useState('');
+  const [dailyPnl, setDailyPnl] = useState<FusionMt5DailyPnlAccount[]>([]);
   const mt5Accounts = brokers.filter((b) => b.platform === 'MT5' && brokerAccountId(b));
   const loadBrokers = useCallback(async () => {
     try {
@@ -84,6 +110,28 @@ export function FusionAgentSettingsTab({
     void loadTelegramGroups();
   }, [loadBrokers, loadTelegramGroups]);
 
+  useEffect(() => {
+    if (!settings.mt5AutoTradeEnabled) {
+      setDailyPnl([]);
+      return;
+    }
+    let cancelled = false;
+    const load = () => {
+      void fusionAgentApi
+        .mt5DailyPnl()
+        .then((snap) => {
+          if (!cancelled) setDailyPnl(snap.accounts ?? []);
+        })
+        .catch(() => {});
+    };
+    load();
+    const id = setInterval(load, 12_000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [settings.mt5AutoTradeEnabled, settings.mt5AutoTradeAccounts]);
+
   const fusionTelegramGroupOptions = useMemo(() => {
     const rows = [...telegramGroups];
     const saved = settings.telegramChatId?.trim();
@@ -108,6 +156,14 @@ export function FusionAgentSettingsTab({
     settings.intelCautionTelegramEnabled === false;
 
   const accountRows = settings.mt5AutoTradeAccounts ?? [];
+  const usedMt5AccountIds = useMemo(
+    () => new Set(accountRows.map((r) => normalizeRowAccountId(r.accountId)).filter(Boolean)),
+    [accountRows],
+  );
+  const canAddMoreMt5Accounts = mt5Accounts.some((b) => {
+    const id = brokerAccountId(b);
+    return id && !usedMt5AccountIds.has(id);
+  });
   const setAccountRows = (rows: typeof accountRows, persist = false) => {
     const next = { ...settings, mt5AutoTradeAccounts: rows };
     onChange(next);
@@ -306,6 +362,79 @@ export function FusionAgentSettingsTab({
           />
         </ul>
         {settings.mt5AutoTradeEnabled ? (
+          <>
+          <div className="fusion-mt5-daily-limits">
+            <h3 className="fusion-mt5-pp-title">{tr('mt5DailyLimitsTitle')}</h3>
+            <p className="fusion-muted fusion-mt5-pp-hint">{tr('mt5DailyLimitsHint')}</p>
+            <div className="fusion-mt5-pp-fields">
+              <label className="fusion-min-occ-row">
+                <span>{tr('mt5DailyMinProfit')}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={settings.mt5AutoTradeDailyMinProfitUsd ?? 0}
+                  onChange={(e) =>
+                    onChange({
+                      ...settings,
+                      mt5AutoTradeDailyMinProfitUsd: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  onBlur={() => onMt5Persist?.(settings)}
+                />
+              </label>
+              <label className="fusion-min-occ-row">
+                <span>{tr('mt5DailyApproach')}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={settings.mt5AutoTradeDailyMinProfitApproachUsd ?? 0}
+                  onChange={(e) =>
+                    onChange({
+                      ...settings,
+                      mt5AutoTradeDailyMinProfitApproachUsd: Math.max(0, Number(e.target.value) || 0),
+                    })
+                  }
+                  onBlur={() => onMt5Persist?.(settings)}
+                />
+              </label>
+            </div>
+            {dailyPnl.length > 0 ? (
+              <div className="fusion-mt5-pnl-table-wrap">
+                <h4 className="fusion-mt5-pp-title">{tr('mt5DailyPnlTitle')}</h4>
+                <table className="fusion-mt5-pnl-table">
+                  <thead>
+                    <tr>
+                      <th>Account</th>
+                      <th>Realized</th>
+                      <th>Float</th>
+                      <th>Total</th>
+                      <th>{tr('mt5DailyMinMet')}</th>
+                      <th>{tr('mt5DailyFloorGuard')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dailyPnl.map((row) => {
+                      const label = brokerLabel(mt5Accounts.find((b) => brokerAccountId(b) === row.accountId) ?? { id: row.accountId });
+                      return (
+                        <tr key={row.accountId} className={row.floorGuardActive ? 'fusion-mt5-pnl-stopped' : ''}>
+                          <td>{label}</td>
+                          <td>${row.realizedUsd.toFixed(2)}</td>
+                          <td>${row.floatingUsd.toFixed(2)}</td>
+                          <td>
+                            <strong>${row.totalPnlUsd.toFixed(2)}</strong>
+                          </td>
+                          <td>{row.minProfitMet ? '✓' : '—'}</td>
+                          <td title={row.stopReason}>{row.floorGuardActive ? '✓' : '—'}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </div>
           <div className="fusion-mt5-accounts">
             {mt5Accounts.length === 0 ? (
               <p className="fusion-muted">{tr('mt5NoBrokers')}</p>
@@ -314,18 +443,26 @@ export function FusionAgentSettingsTab({
                 {accountRows.map((row, i) => (
                   <div key={i} className="fusion-mt5-row">
                     <select
-                      value={row.accountId}
+                      value={normalizeRowAccountId(row.accountId)}
                       onChange={(e) => {
+                        const picked = e.target.value;
+                        const taken = accountRows.some(
+                          (r, j) => j !== i && normalizeRowAccountId(r.accountId) === picked,
+                        );
+                        if (picked && taken) return;
                         const next = [...accountRows];
-                        next[i] = { ...next[i], accountId: e.target.value };
+                        next[i] = { ...next[i], accountId: picked };
                         setAccountRows(next, true);
                       }}
                     >
                       <option value="">{tr('mt5PickAccount')}</option>
                       {mt5Accounts.map((b) => {
                         const id = brokerAccountId(b);
+                        const takenElsewhere = accountRows.some(
+                          (r, j) => j !== i && normalizeRowAccountId(r.accountId) === id,
+                        );
                         return (
-                          <option key={id} value={id}>
+                          <option key={id} value={id} disabled={takenElsewhere && normalizeRowAccountId(row.accountId) !== id}>
                             {brokerLabel(b)} ({b.connectionStatus ?? '—'})
                           </option>
                         );
@@ -367,22 +504,29 @@ export function FusionAgentSettingsTab({
                 <button
                   type="button"
                   className="connect-button"
-                  onClick={() =>
+                  disabled={!canAddMoreMt5Accounts}
+                  title={!canAddMoreMt5Accounts ? tr('mt5AllAccountsUsedHint') : undefined}
+                  onClick={() => {
+                    const accountId = nextUnusedMt5AccountId(accountRows, mt5Accounts);
+                    if (!accountId) return;
                     setAccountRows(
                       [
                         ...accountRows,
                         {
-                          accountId: brokerAccountId(mt5Accounts[0] ?? {}),
+                          accountId,
                           volume: 0.01,
                           profitProtect: { enabled: true },
                         },
                       ],
                       true,
-                    )
-                  }
+                    );
+                  }}
                 >
                   <Plus size={14} /> {tr('mt5AddAccount')}
                 </button>
+                {!canAddMoreMt5Accounts && mt5Accounts.length > 0 ? (
+                  <p className="fusion-muted fusion-mt5-add-hint">{tr('mt5AllAccountsUsedHint')}</p>
+                ) : null}
               </>
             )}
             <div className="fusion-mt5-pp-block">
@@ -517,6 +661,7 @@ export function FusionAgentSettingsTab({
               </div>
             </div>
           </div>
+          </>
         ) : null}
       </section>
 

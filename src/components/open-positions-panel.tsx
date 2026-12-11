@@ -149,8 +149,17 @@ function PositionTable({
             {showStrategy && (
               <td>{strategyForAccount[row.accountId] ? strategyLabel(strategyForAccount[row.accountId]!) : '—'}</td>
             )}
-            <td className="open-positions-account-cell">
-              {compact ? row.accountLogin : brokerAccountLabel(row)}
+            <td className="open-positions-account-cell" title={brokerAccountLabel(row)}>
+              {compact ? (
+                row.accountLogin || '—'
+              ) : (
+                <>
+                  <span className="open-positions-account-name">{brokerAccountTitle(row)}</span>
+                  {row.accountLogin ? (
+                    <span className="open-positions-account-login">{row.accountLogin}</span>
+                  ) : null}
+                </>
+              )}
             </td>
             <td>{row.ticket}</td>
             <td>

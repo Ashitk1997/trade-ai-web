@@ -24,6 +24,24 @@ export function positionTickKey(accountId: string, symbol: string) {
 
 const UI_THROTTLE_MS = 150;
 const TICK_LIVE_MS = 5_000;
+const TICK_POLL_MS = 3_000;
+const TICK_POLL_STALE_MS = 4_000;
+
+async function pollSymbolQuote(accountId: string, symbol: string): Promise<{ bid: number; ask: number } | undefined> {
+  try {
+    const qs = new URLSearchParams({ symbol });
+    const response = await fetch(
+      `/api/brokers/accounts/${encodeURIComponent(accountId)}/symbol-quote?${qs.toString()}`,
+      { cache: 'no-store' },
+    );
+    if (!response.ok) return undefined;
+    const payload = (await response.json()) as { bid?: number; ask?: number };
+    if (typeof payload.bid !== 'number' || typeof payload.ask !== 'number') return undefined;
+    return { bid: payload.bid, ask: payload.ask };
+  } catch {
+    return undefined;
+  }
+}
 
 export function usePositionSymbolTicks(targets: PositionTickTarget[], enabled: boolean) {
   const [ticks, setTicks] = useState<Record<string, SymbolTick>>({});
@@ -144,9 +162,37 @@ export function usePositionSymbolTicks(targets: PositionTickTarget[], enabled: b
       }
     }, 1_000);
 
+    let pollCursor = 0;
+    const pollTimer = setInterval(() => {
+      if (streamTargets.length === 0) return;
+      const now = Date.now();
+      let staleTarget: (typeof streamTargets)[number] | undefined;
+      for (let i = 0; i < streamTargets.length; i += 1) {
+        const target = streamTargets[(pollCursor + i) % streamTargets.length]!;
+        const key = positionTickKey(target.accountId, target.symbol);
+        const tick = ticksRef.current[key];
+        if (!tick || now - tick.receivedAt >= TICK_POLL_STALE_MS) {
+          staleTarget = target;
+          pollCursor = (pollCursor + i + 1) % streamTargets.length;
+          break;
+        }
+      }
+      if (!staleTarget) return;
+      const key = positionTickKey(staleTarget.accountId, staleTarget.symbol);
+      void pollSymbolQuote(staleTarget.accountId, staleTarget.symbol).then((quote) => {
+        if (!quote) return;
+        ticksRef.current = {
+          ...ticksRef.current,
+          [key]: { bid: quote.bid, ask: quote.ask, receivedAt: Date.now(), source: 'poll' },
+        };
+        scheduleFlush();
+      });
+    }, TICK_POLL_MS);
+
     return () => {
       if (uiTimer) clearTimeout(uiTimer);
       clearInterval(expiry);
+      clearInterval(pollTimer);
       cleanups.forEach((fn) => fn());
       ticksRef.current = {};
       setTicks({});

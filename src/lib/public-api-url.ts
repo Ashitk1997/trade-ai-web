@@ -27,7 +27,7 @@ export function getPublicApiUrl(request?: Request): string {
     try {
       const reqUrl = request.url ? new URL(request.url) : null;
       if (reqUrl && !isLoopbackHost(reqUrl.hostname)) {
-        return publicApiBaseForHost(reqUrl.hostname, `${reqUrl.protocol}//`);
+        return publicApiBaseForHost(reqUrl.hostname, reqUrl.protocol.replace(/:$/, ''));
       }
     } catch {
       /* ignore */
@@ -36,9 +36,9 @@ export function getPublicApiUrl(request?: Request): string {
   }
 
   const proto = (request.headers.get('x-forwarded-proto') ?? 'http').split(',')[0]?.trim() || 'http';
-  const hostname = host.includes(':') ? host.slice(0, host.indexOf(':')) : host;
+  const hostname = hostnameFromHostHeader(host);
 
-  return publicApiBaseForHost(hostname, `${proto}://`);
+  return publicApiBaseForHost(hostname, proto);
 }
 
 function isLoopbackApiUrl(url: string): boolean {
@@ -51,8 +51,19 @@ function isLoopbackApiUrl(url: string): boolean {
 }
 
 export function isLoopbackHost(host: string): boolean {
-  const h = host.toLowerCase();
-  return h === 'localhost' || h === '127.0.0.1' || h.startsWith('127.');
+  const h = hostnameFromHostHeader(host).toLowerCase();
+  return h === 'localhost' || h === '127.0.0.1' || h.startsWith('127.') || h === '[::1]' || h === '::1';
+}
+
+function hostnameFromHostHeader(host: string): string {
+  const trimmed = host.trim();
+  if (!trimmed) return trimmed;
+  if (trimmed.startsWith('[')) {
+    const end = trimmed.indexOf(']');
+    return end > 0 ? trimmed.slice(1, end) : trimmed;
+  }
+  const colon = trimmed.indexOf(':');
+  return colon > -1 ? trimmed.slice(0, colon) : trimmed;
 }
 
 function defaultPublicApiPort(): string {
@@ -65,7 +76,17 @@ function defaultPublicApiPort(): string {
 
 function publicApiBaseForHost(hostname: string, proto: string): string {
   const port = defaultPublicApiPort();
-  return `${proto}//${hostname}:${port}`;
+  const scheme = proto.trim().replace(/:$/, '') || 'http';
+  return `${scheme}://${hostname}:${port}`;
+}
+
+/** Route Socket.IO through Next (same origin) — needs next.config rewrites to trade-ai-api. */
+export function positionsSocketProxyInBrowser(): boolean {
+  const forced = process.env.NEXT_PUBLIC_TRADEAI_SOCKET_PROXY?.trim().toLowerCase();
+  if (forced === 'true' || forced === '1') return true;
+  if (forced === 'false' || forced === '0') return false;
+  if (typeof window === 'undefined') return false;
+  return isLoopbackHost(window.location.hostname);
 }
 
 /**
@@ -78,18 +99,25 @@ export function positionsSocketApiBase(configUrlFromServer: string): string {
   const trimmed = configUrlFromServer.replace(/\/$/, '');
 
   if (typeof window !== 'undefined') {
+    if (positionsSocketProxyInBrowser()) {
+      return window.location.origin;
+    }
     const pageHost = window.location.hostname;
     if (pageHost && !isLoopbackHost(pageHost)) {
       // Phone Safari / EC2: page is :3000, API Socket.IO is public :4000 (same host).
       if (isLoopbackApiUrl(trimmed) || sameHostDifferentPort(trimmed, pageHost)) {
-        return publicApiBaseForHost(pageHost, window.location.protocol);
+        return publicApiBaseForHost(pageHost, window.location.protocol.replace(/:$/, ''));
       }
     }
   }
 
   if (!isLoopbackApiUrl(trimmed)) return trimmed;
 
-  return trimmed;
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return trimmed;
+  }
 }
 
 function sameHostDifferentPort(configUrl: string, pageHostname: string): boolean {

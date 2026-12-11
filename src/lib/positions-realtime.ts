@@ -54,6 +54,7 @@ export async function connectPositionsRealtime(handlers: PositionsRealtimeHandle
     reconnectionAttempts: Infinity,
     reconnectionDelay: 2_000,
     reconnectionDelayMax: 30_000,
+    autoConnect: true,
   });
 
   const touch = () => handlers.onActivity?.();
@@ -121,7 +122,10 @@ export async function connectPositionsRealtime(handlers: PositionsRealtimeHandle
     },
     close: () => {
       socket.removeAllListeners();
-      socket.close();
+      socket.io.opts.reconnection = false;
+      if (socket.active) {
+        socket.disconnect();
+      }
     },
   };
 }

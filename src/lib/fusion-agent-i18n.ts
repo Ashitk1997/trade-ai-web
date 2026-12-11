@@ -247,11 +247,39 @@ const dict = {
   mt5PickAccount: { en: 'MT5 account', mr: 'MT5 account', hi: 'MT5 account' },
   mt5Lots: { en: 'Lots', mr: 'Lots', hi: 'Lots' },
   mt5AddAccount: { en: 'Add account', mr: 'Account जोडा', hi: 'Account जोड़ें' },
+  mt5AllAccountsUsedHint: {
+    en: 'Each row must be a different MT5 account. Connect more brokers on the Brokers page to add another row.',
+    mr: 'प्रति row वेगळे MT5 account. अजून account साठी Brokers → Connect करा, मग पुन्हा Add करा.',
+    hi: 'हर row अलग MT5 account। और accounts के लिए Brokers → Connect करें, फिर Add करें।',
+  },
   mt5NoBrokers: {
     en: 'Connect an MT5 broker first (Brokers page).',
     mr: 'आधी Brokers → MT5 Connect करा.',
     hi: 'पहले Brokers → MT5 Connect करें.',
   },
+  mt5DailyLimitsTitle: {
+    en: 'Daily profit floor (IST, per account)',
+    mr: 'दैनिक profit floor (IST, प्रति account)',
+    hi: 'Daily profit floor (IST, प्रति account)',
+  },
+  mt5DailyLimitsHint: {
+    en: 'No daily loss limit. Set min profit (e.g. $100) — after it is met, trading continues. When P&L drifts back near that floor, only Fusion trades in loss close; winners keep profit protect.',
+    mr: 'Daily loss limit नाही. Min profit (उदा. $100) — पूर्ण झाल्यावर trading सुरू. P&L परत limit जवळ आला की फक्त loss मधले Fusion trades बंद; नफ्यावर profit protect.',
+    hi: 'Daily loss limit नहीं। Min profit (जैसे $100) — पूरा होने के बाद trading जारी। P&L floor के पास आने पर सिर्फ loss Fusion trades बंद; profit पर profit protect।',
+  },
+  mt5DailyMinProfit: {
+    en: 'Min daily profit / floor (USD, 0=off)',
+    mr: 'किमान दैनिक नफा / floor (USD, 0=बंद)',
+    hi: 'Min daily profit / floor (USD, 0=off)',
+  },
+  mt5DailyApproach: {
+    en: 'Near-floor band (USD above min, 0=auto)',
+    mr: 'Limit जवळ band (min वर USD, 0=auto)',
+    hi: 'Floor के पास band (min से USD ऊपर, 0=auto)',
+  },
+  mt5DailyPnlTitle: { en: 'Account P&L today (IST)', mr: 'आजचे account P&L (IST)', hi: 'आज का account P&L (IST)' },
+  mt5DailyMinMet: { en: 'Min met', mr: 'Min पूर्ण', hi: 'Min पूरा' },
+  mt5DailyFloorGuard: { en: 'Near floor', mr: 'Limit जवळ', hi: 'Floor के पास' },
   mt5PpTitle: {
     en: 'Profit protect (peak book + re-entry)',
     mr: 'Profit protect (peak book + re-entry)',
