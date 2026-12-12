@@ -111,10 +111,6 @@ export function FusionAgentSettingsTab({
   }, [loadBrokers, loadTelegramGroups]);
 
   useEffect(() => {
-    if (!settings.mt5AutoTradeEnabled) {
-      setDailyPnl([]);
-      return;
-    }
     let cancelled = false;
     const load = () => {
       void fusionAgentApi
@@ -130,7 +126,7 @@ export function FusionAgentSettingsTab({
       cancelled = true;
       clearInterval(id);
     };
-  }, [settings.mt5AutoTradeEnabled, settings.mt5AutoTradeAccounts]);
+  }, []);
 
   const fusionTelegramGroupOptions = useMemo(() => {
     const rows = [...telegramGroups];
@@ -365,41 +361,7 @@ export function FusionAgentSettingsTab({
           <>
           <div className="fusion-mt5-daily-limits">
             <h3 className="fusion-mt5-pp-title">{tr('mt5DailyLimitsTitle')}</h3>
-            <p className="fusion-muted fusion-mt5-pp-hint">{tr('mt5DailyLimitsHint')}</p>
-            <div className="fusion-mt5-pp-fields">
-              <label className="fusion-min-occ-row">
-                <span>{tr('mt5DailyMinProfit')}</span>
-                <input
-                  type="number"
-                  min={0}
-                  step={1}
-                  value={settings.mt5AutoTradeDailyMinProfitUsd ?? 0}
-                  onChange={(e) =>
-                    onChange({
-                      ...settings,
-                      mt5AutoTradeDailyMinProfitUsd: Math.max(0, Number(e.target.value) || 0),
-                    })
-                  }
-                  onBlur={() => onMt5Persist?.(settings)}
-                />
-              </label>
-              <label className="fusion-min-occ-row">
-                <span>{tr('mt5DailyApproach')}</span>
-                <input
-                  type="number"
-                  min={0}
-                  step={1}
-                  value={settings.mt5AutoTradeDailyMinProfitApproachUsd ?? 0}
-                  onChange={(e) =>
-                    onChange({
-                      ...settings,
-                      mt5AutoTradeDailyMinProfitApproachUsd: Math.max(0, Number(e.target.value) || 0),
-                    })
-                  }
-                  onBlur={() => onMt5Persist?.(settings)}
-                />
-              </label>
-            </div>
+            <p className="fusion-muted fusion-mt5-pp-hint">{tr('mt5DailyLimitsBrokerHint')}</p>
             {dailyPnl.length > 0 ? (
               <div className="fusion-mt5-pnl-table-wrap">
                 <h4 className="fusion-mt5-pp-title">{tr('mt5DailyPnlTitle')}</h4>

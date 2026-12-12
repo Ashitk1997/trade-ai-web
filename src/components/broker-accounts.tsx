@@ -26,6 +26,8 @@ type BrokerAccount = {
   margin?: number;
   freeMargin?: number;
   currency?: string;
+  dailyMinProfitUsd?: number;
+  dailyMinProfitApproachUsd?: number;
 };
 
 type EditDraft = {
@@ -35,6 +37,8 @@ type EditDraft = {
   password: string;
   connectionMode: 'CLUSTER' | 'HOST';
   port: string;
+  dailyMinProfitUsd: string;
+  dailyMinProfitApproachUsd: string;
 };
 
 type ApiResult<T> = T & { message?: string | string[] };
@@ -125,6 +129,8 @@ export function BrokerAccounts() {
       password: '',
       connectionMode: account.connectionMode,
       port: account.port ? String(account.port) : '443',
+      dailyMinProfitUsd: String(account.dailyMinProfitUsd ?? 0),
+      dailyMinProfitApproachUsd: String(account.dailyMinProfitApproachUsd ?? 0),
     });
   }
 
@@ -352,6 +358,10 @@ export function BrokerAccounts() {
       connectionMode: editDraft.connectionMode,
     };
     if (editDraft.password.trim()) body.password = editDraft.password;
+    if (accounts.find((a) => a.id === accountId)?.platform === 'MT5') {
+      body.dailyMinProfitUsd = Math.max(0, Number(editDraft.dailyMinProfitUsd) || 0);
+      body.dailyMinProfitApproachUsd = Math.max(0, Number(editDraft.dailyMinProfitApproachUsd) || 0);
+    }
     if (editDraft.connectionMode === 'HOST') {
       const port = Number(editDraft.port);
       if (!Number.isFinite(port) || port < 1) {
@@ -414,6 +424,12 @@ export function BrokerAccounts() {
                     ) : (
                       <p className="broker-balance-line broker-balance-line-muted">Connect to see balance</p>
                     )}
+                    {account.platform === 'MT5' && (account.dailyMinProfitUsd ?? 0) > 0 ? (
+                      <p className="broker-balance-line broker-balance-line-muted">
+                        Daily min profit floor: <strong>${Number(account.dailyMinProfitUsd).toFixed(0)}</strong>
+                        {' '}(all trades on this account)
+                      </p>
+                    ) : null}
                   </div>
                   <span className={`connection-badge ${account.connectionStatus.toLowerCase()}`}>
                     <i />
@@ -518,8 +534,40 @@ export function BrokerAccounts() {
                           />
                         </label>
                       )}
+                      {account.platform === 'MT5' ? (
+                        <>
+                          <label>
+                            Daily min profit (USD, 0 = off)
+                            <input
+                              value={editDraft.dailyMinProfitUsd}
+                              onChange={(event) =>
+                                setEditDraft({ ...editDraft, dailyMinProfitUsd: event.target.value })
+                              }
+                              type="number"
+                              min={0}
+                              step={1}
+                            />
+                          </label>
+                          <label>
+                            Floor approach band (USD, 0 = auto)
+                            <input
+                              value={editDraft.dailyMinProfitApproachUsd}
+                              onChange={(event) =>
+                                setEditDraft({ ...editDraft, dailyMinProfitApproachUsd: event.target.value })
+                              }
+                              type="number"
+                              min={0}
+                              step={1}
+                            />
+                          </label>
+                        </>
+                      ) : null}
                     </div>
-                    <p className="broker-edit-note">Saving disconnects any active terminal session. Connect again after updating password or server.</p>
+                    <p className="broker-edit-note">
+                      Credential changes disconnect the terminal. Daily min profit applies to every trade on this MT5
+                      account (Telegram, Fusion, manual, auto-trade). Losers close near the floor after the min is met;
+                      winners keep profit protect.
+                    </p>
                     {editError && <p className="form-error" role="alert">{editError}</p>}
                     <button className="submit-button broker-submit broker-edit-save" type="submit" disabled={editSaving}>
                       {editSaving ? <LoaderCircle size={15} className="spin" /> : <Pencil size={15} />}

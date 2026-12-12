@@ -175,8 +175,6 @@ const FUSION_SETTINGS_SAVE_KEYS = [
   'mt5AutoTradeEnabled',
   'mt5AutoTradeEntryTolerancePoints',
   'mt5AutoTradeOmitTakeProfit',
-  'mt5AutoTradeDailyMinProfitUsd',
-  'mt5AutoTradeDailyMinProfitApproachUsd',
 ] as const satisfies readonly (keyof FusionSettings)[];
 
 /** Merge UI profit-protect into each account before save; strip Mongo / read-only fields. */
@@ -454,7 +452,14 @@ export const fusionAgentApi = {
     fusionFetch<{ removed: number }>('/alerts/cleanup-duplicates', { method: 'POST' }),
   deleteAllAlerts: () => fusionFetch<{ deleted: number }>('/alerts', { method: 'DELETE' }),
   settings: () => fusionFetch<FusionSettings>('/settings'),
-  mt5DailyPnl: () => fusionFetch<FusionMt5DailyPnlSnapshot>('/settings/mt5-daily-pnl'),
+  mt5DailyPnl: async () => {
+    const res = await fetch('/api/brokers/accounts/daily-min-profit-pnl', {
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+    const payload = (await res.json()) as { accounts?: FusionMt5DailyPnlAccount[] };
+    return { accounts: payload.accounts ?? [] };
+  },
   saveSettings: (body: Partial<FusionSettings>) =>
     fusionFetch<FusionSettings>('/settings', {
       method: 'PUT',

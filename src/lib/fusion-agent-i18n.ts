@@ -267,6 +267,11 @@ const dict = {
     mr: 'Daily loss limit नाही. Min profit (उदा. $100) — पूर्ण झाल्यावर trading सुरू. P&L परत limit जवळ आला की फक्त loss मधले Fusion trades बंद; नफ्यावर profit protect.',
     hi: 'Daily loss limit नहीं। Min profit (जैसे $100) — पूरा होने के बाद trading जारी। P&L floor के पास आने पर सिर्फ loss Fusion trades बंद; profit पर profit protect।',
   },
+  mt5DailyLimitsBrokerHint: {
+    en: 'Set daily min profit per MT5 account under Brokers → Edit account (applies to Telegram, Fusion, manual, and auto-trade). Live P&L below when configured.',
+    mr: 'Brokers → Edit मध्ये प्रत्येक MT5 account साठी min profit सेट करा (TG, Fusion, manual, auto-trade — सर्वांवर). खाली live P&L.',
+    hi: 'Brokers → Edit में हर MT5 account पर min profit सेट करें (TG, Fusion, manual, auto-trade सब पर)। नीचे live P&L।',
+  },
   mt5DailyMinProfit: {
     en: 'Min daily profit / floor (USD, 0=off)',
     mr: 'किमान दैनिक नफा / floor (USD, 0=बंद)',
