@@ -258,9 +258,9 @@ const dict = {
     hi: 'पहले Brokers → MT5 Connect करें.',
   },
   mt5DailyLimitsTitle: {
-    en: 'Daily profit floor (IST, per account)',
-    mr: 'दैनिक profit floor (IST, प्रति account)',
-    hi: 'Daily profit floor (IST, प्रति account)',
+    en: 'Daily profit lock (IST, per account)',
+    mr: 'दैनिक profit lock (IST, प्रति account)',
+    hi: 'Daily profit lock (IST, प्रति account)',
   },
   mt5DailyLimitsHint: {
     en: 'No daily loss limit. Set min profit (e.g. $100) — after it is met, trading continues. When P&L drifts back near that floor, only Fusion trades in loss close; winners keep profit protect.',
@@ -268,9 +268,9 @@ const dict = {
     hi: 'Daily loss limit नहीं। Min profit (जैसे $100) — पूरा होने के बाद trading जारी। P&L floor के पास आने पर सिर्फ loss Fusion trades बंद; profit पर profit protect।',
   },
   mt5DailyLimitsBrokerHint: {
-    en: 'Set daily min profit per MT5 account under Brokers → Edit account (applies to Telegram, Fusion, manual, and auto-trade). Live P&L below when configured.',
-    mr: 'Brokers → Edit मध्ये प्रत्येक MT5 account साठी min profit सेट करा (TG, Fusion, manual, auto-trade — सर्वांवर). खाली live P&L.',
-    hi: 'Brokers → Edit में हर MT5 account पर min profit सेट करें (TG, Fusion, manual, auto-trade सब पर)। नीचे live P&L।',
+    en: 'Set the profit lock per MT5 account under Brokers → Edit account (start amount + give-back %; covers Telegram, Fusion, manual and auto-trade). Once the start is reached the lock trails the day\'s peak; if the profit falls back to it, every trade closes and new trades stay off until tomorrow. Live P&L below.',
+    mr: 'Brokers → Edit मध्ये प्रत्येक MT5 account साठी profit lock सेट करा (start रक्कम + give-back %; TG, Fusion, manual, auto-trade सर्वांवर). Start गाठल्यावर lock आजच्या peak मागे वर सरकतो; profit परत lock पर्यंत आला की सगळे trades बंद आणि उद्यापर्यंत नवीन trades बंद. खाली live P&L.',
+    hi: 'Brokers → Edit में हर MT5 account पर profit lock सेट करें (start रकम + give-back %; TG, Fusion, manual, auto-trade सब पर)। Start पूरा होने पर lock आज के peak के पीछे ऊपर चलता है; profit वापस lock तक आए तो सारे trades बंद और कल तक नए trades बंद। नीचे live P&L।',
   },
   mt5DailyMinProfit: {
     en: 'Min daily profit / floor (USD, 0=off)',
@@ -283,8 +283,8 @@ const dict = {
     hi: 'Floor के पास band (min से USD ऊपर, 0=auto)',
   },
   mt5DailyPnlTitle: { en: 'Account P&L today (IST)', mr: 'आजचे account P&L (IST)', hi: 'आज का account P&L (IST)' },
-  mt5DailyMinMet: { en: 'Min met', mr: 'Min पूर्ण', hi: 'Min पूरा' },
-  mt5DailyFloorGuard: { en: 'Near floor', mr: 'Limit जवळ', hi: 'Floor के पास' },
+  mt5DailyMinMet: { en: 'Lock on', mr: 'Lock चालू', hi: 'Lock चालू' },
+  mt5DailyFloorGuard: { en: 'Lock hit', mr: 'Lock लागला', hi: 'Lock लगा' },
   mt5PpTitle: {
     en: 'Profit protect (peak book + re-entry)',
     mr: 'Profit protect (peak book + re-entry)',

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Crown } from 'lucide-react';
 
 type UsagePayload = {
+  owner?: boolean;
   plan?: { name?: string };
   status?: string;
   trial?: {
@@ -33,6 +34,19 @@ export function PlanUsageBanner() {
   }, []);
 
   if (!data?.limits) return null;
+
+  if (data.owner) {
+    return (
+      <section className="section-panel plan-usage-banner" aria-label="Plan usage">
+        <div className="plan-usage-head">
+          <span className="eyebrow">
+            <Crown size={12} /> Owner account
+            <span className="plan-trial-chip">All features · no plan limits</span>
+          </span>
+        </div>
+      </section>
+    );
+  }
 
   const plan = data.plan?.name ?? 'Starter';
   const trial = data.trial;

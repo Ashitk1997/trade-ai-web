@@ -1,8 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Crown, Loader2, QrCode } from 'lucide-react';
+import { Check, Crown, Loader2, Lock, Plus, QrCode } from 'lucide-react';
 import { ManualPaymentWizard } from './manual-payment-wizard';
+import { BillingHistory } from './billing-history';
+import type { PaymentHistoryRow } from '@/lib/invoices';
+import { invalidatePlanAccess, PLAN_FEATURE_LABELS, type PlanFeature } from '@/lib/plan-access';
+
+const LEGACY_PLANS = ['starter', 'pro', 'nexus'];
 
 type Plan = {
   id: string;
@@ -15,10 +20,14 @@ type Plan = {
 };
 
 type Subscription = {
+  owner?: boolean;
   planId: string;
   status: string;
   currentPeriodEnd?: string;
   plan?: Plan;
+  addons?: Array<{ planId: string; name: string; currentPeriodEnd: string; source: string; active: boolean }>;
+  features?: PlanFeature[];
+  featureAccessEnforced?: boolean;
   trial?: {
     active?: boolean;
     phase?: 'free_trial' | 'starter_paid';
@@ -45,37 +54,45 @@ type PaymentMode = {
   gateways?: GatewayOption[];
 };
 
-type MineRow = {
-  id: string;
-  planId: string;
-  status: string;
-  utr: string;
-  reviewNote?: string;
-  amountInr?: number;
-};
+type MineRow = PaymentHistoryRow;
 
 export function BillingPanel() {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [paymentMode, setPaymentMode] = useState<PaymentMode | null>(null);
   const [myRequests, setMyRequests] = useState<MineRow[]>([]);
-  const [manualPlan, setManualPlan] = useState<'starter' | 'pro' | 'nexus' | null>(null);
+  const [addons, setAddons] = useState<Plan[]>([]);
+  const [manualPlan, setManualPlan] = useState<string | null>(null);
+  const [wantedFeature, setWantedFeature] = useState<PlanFeature | null>(null);
+
+  useEffect(() => {
+    const f = new URLSearchParams(window.location.search).get('feature');
+    if (f && f in PLAN_FEATURE_LABELS) setWantedFeature(f as PlanFeature);
+  }, []);
   const [busy, setBusy] = useState('');
+  const [loadCount, setLoadCount] = useState(0);
 
   const load = useCallback(async () => {
-    const [planRes, subRes, modeRes, mineRes] = await Promise.all([
+    invalidatePlanAccess();
+    const [planRes, subRes, modeRes, mineRes, addonRes] = await Promise.all([
       fetch('/api/billing/plans', { cache: 'no-store' }),
       fetch('/api/billing/usage', { cache: 'no-store' }),
       fetch('/api/billing/payment-mode', { cache: 'no-store' }),
       fetch('/api/billing/manual-payment/mine', { cache: 'no-store' }),
+      fetch('/api/billing/addons', { cache: 'no-store' }),
     ]);
     if (planRes.ok) setPlans(await planRes.json());
+    if (addonRes.ok) {
+      const rows = await addonRes.json();
+      setAddons(Array.isArray(rows) ? rows : []);
+    }
     if (subRes.ok) setSubscription(await subRes.json());
     if (modeRes.ok) setPaymentMode(await modeRes.json());
     if (mineRes.ok) {
       const rows = await mineRes.json();
       setMyRequests(Array.isArray(rows) ? rows : []);
     }
+    setLoadCount((n) => n + 1);
   }, []);
 
   useEffect(() => {
@@ -98,8 +115,9 @@ export function BillingPanel() {
 
   async function selectPlan(planId: string) {
     const gateway = paymentMode?.activeGateway ?? paymentMode?.mode ?? 'manual';
-    if (gateway === 'manual' && (planId === 'starter' || planId === 'pro' || planId === 'nexus')) {
-      setManualPlan(planId as 'starter' | 'pro' | 'nexus');
+    // Manual UPI sells every plan; gateways sell only the original three.
+    if (gateway === 'manual' || !LEGACY_PLANS.includes(planId)) {
+      setManualPlan(planId);
       return;
     }
     if (planId === 'starter' && gateway === 'catalog') {
@@ -134,7 +152,7 @@ export function BillingPanel() {
         return;
       }
       if (payload.status === 'manual_required') {
-        setManualPlan(planId as 'starter' | 'pro' | 'nexus');
+        setManualPlan(planId);
         return;
       }
       if (payload.status === 'pending_integration') {
@@ -155,13 +173,22 @@ export function BillingPanel() {
 
   return (
     <div className="billing-layout">
+      {wantedFeature && (
+        <section className="section-panel plan-lock-banner">
+          <Lock size={16} /> <b>{PLAN_FEATURE_LABELS[wantedFeature]}</b> is not in your current plan. Choose a plan or add-on below that includes it.
+        </section>
+      )}
       {subscription && (
         <section className="section-panel billing-current">
           <span className="eyebrow">CURRENT PLAN</span>
           <h2>
-            {subscription.plan?.name ?? current} · {subscription.status}
+            {subscription.owner ? 'Owner account' : `${subscription.plan?.name ?? current} · ${subscription.status}`}
           </h2>
-          {subscription.trial?.active ? (
+          {subscription.owner ? (
+            <p className="billing-renew">
+              You are the platform owner: every feature is open and no plan, trial or limit applies. Nothing to buy.
+            </p>
+          ) : subscription.trial?.active ? (
             <p className="billing-renew">
               {subscription.trial.phase === 'starter_paid' ? 'Starter' : 'Free trial'}:{' '}
               {subscription.trial.marketDaysRemaining ?? 0} market day
@@ -172,6 +199,11 @@ export function BillingPanel() {
           ) : subscription.currentPeriodEnd ? (
             <p className="billing-renew">Renews {new Date(subscription.currentPeriodEnd).toLocaleDateString()}</p>
           ) : null}
+          {(subscription.addons ?? []).filter((a) => a.active).map((a) => (
+            <p className="billing-renew" key={a.planId}>
+              <Plus size={13} /> {a.name}{a.source === 'trial' ? ' (free trial)' : ''} until {new Date(a.currentPeriodEnd).toLocaleString()}
+            </p>
+          ))}
           <p className="billing-note">
             {mode === 'manual'
               ? (paymentMode?.note ??
@@ -249,7 +281,7 @@ export function BillingPanel() {
               {busy === plan.id ? <Loader2 className="spin" size={16} /> : null}
               {current === plan.id ? (
                 'Current plan'
-              ) : mode === 'manual' && (plan.id === 'pro' || plan.id === 'nexus') ? (
+              ) : (mode === 'manual' && plan.id !== 'starter') || !LEGACY_PLANS.includes(plan.id) ? (
                 <>
                   <QrCode size={16} /> Pay with UPI
                 </>
@@ -261,10 +293,43 @@ export function BillingPanel() {
         ))}
       </div>
 
+      {addons.length > 0 && (
+        <section className="section-panel">
+          <span className="eyebrow">ADD-ONS</span>
+          <h2>Add to your plan</h2>
+          <div className="plans-grid">
+            {addons.map((addon) => {
+              const owned = (subscription?.addons ?? []).find((a) => a.planId === addon.id && a.active);
+              return (
+                <article key={addon.id} className={`section-panel plan-card${owned ? ' plan-active' : ''}`}>
+                  <h3>{addon.name}</h3>
+                  <p className="plan-price"><strong>${addon.priceMonthlyUsd}</strong><span>/ mo</span></p>
+                  <ul className="plan-features">
+                    {addon.features.map((f) => <li key={f}><Check size={14} /> {f}</li>)}
+                  </ul>
+                  {owned && <p className="billing-renew">Active until {new Date(owned.currentPeriodEnd).toLocaleDateString()}{owned.source === 'trial' ? ' (trial)' : ''}</p>}
+                  <button
+                    type="button"
+                    className="submit-button compact-submit"
+                    disabled={Boolean(pending) || mode !== 'manual'}
+                    title={mode !== 'manual' ? 'Add-ons are sold through manual UPI payment' : undefined}
+                    onClick={() => setManualPlan(addon.id)}
+                  >
+                    <QrCode size={16} /> {owned ? 'Extend 1 month (UPI)' : 'Add with UPI'}
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <BillingHistory payments={myRequests} refreshKey={loadCount} />
+
       {manualPlan && (
         <ManualPaymentWizard
           planId={manualPlan}
-          planName={plans.find((p) => p.id === manualPlan)?.name ?? manualPlan}
+          planName={[...plans, ...addons].find((p) => p.id === manualPlan)?.name ?? manualPlan}
           open
           onClose={() => setManualPlan(null)}
           onSubmitted={() => void load()}

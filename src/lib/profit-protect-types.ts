@@ -1,5 +1,64 @@
+/** Early exit before the SL + re-entry (API: auto-trade/loss-guard.util.ts). Independent of `enabled`. */
+export type LossGuardBufferMode = 'usd' | 'pips';
+export type LossGuardSettings = {
+  enabled: boolean;
+  /** 'usd': bufferUsdPer001 dollars per 0.01 lot (0.02 lot = twice). 'pips': bufferPips. */
+  bufferMode?: LossGuardBufferMode;
+  bufferPips?: number;
+  bufferUsdPer001?: number;
+  reEntryDelaySec?: number;
+};
+export type LossGuardForm = {
+  enabled: boolean;
+  bufferMode: LossGuardBufferMode;
+  bufferPips: string;
+  bufferUsd: string;
+  reEntryDelaySec: string;
+};
+export const EMPTY_LOSS_GUARD_FORM: LossGuardForm = {
+  enabled: false,
+  bufferMode: 'usd',
+  bufferPips: '30',
+  bufferUsd: '1',
+  reEntryDelaySec: '10',
+};
+
+export function lossGuardToForm(raw?: LossGuardSettings | null): LossGuardForm {
+  if (!raw) return { ...EMPTY_LOSS_GUARD_FORM };
+  // Settings saved before the dollar mode have no mode: they were pips.
+  const mode: LossGuardBufferMode = raw.bufferMode ?? (raw.enabled && raw.bufferPips != null ? 'pips' : 'usd');
+  return {
+    enabled: Boolean(raw.enabled),
+    bufferMode: mode,
+    bufferPips: String(raw.bufferPips ?? 30),
+    bufferUsd: String(raw.bufferUsdPer001 ?? 1),
+    reEntryDelaySec: String(raw.reEntryDelaySec ?? 10),
+  };
+}
+
+export function lossGuardFromForm(form: LossGuardForm): LossGuardSettings {
+  const pips = Number.parseFloat(form.bufferPips);
+  const usd = Number.parseFloat(form.bufferUsd);
+  const delay = Number.parseInt(form.reEntryDelaySec, 10);
+  return {
+    enabled: form.enabled,
+    bufferMode: form.bufferMode,
+    bufferPips: Number.isFinite(pips) ? Math.min(100000, Math.max(1, pips)) : 30,
+    bufferUsdPer001: Number.isFinite(usd) && usd > 0 ? Math.min(100000, Math.max(0.01, Math.round(usd * 100) / 100)) : 1,
+    reEntryDelaySec: Number.isFinite(delay) ? Math.min(600, Math.max(3, delay)) : 10,
+  };
+}
+
+/** "0.01 = $1 · 0.02 = $2 · 0.05 = $5" for the dollar mode hint. */
+export function lossGuardUsdExamples(usdPer001: string): string {
+  const v = Number.parseFloat(usdPer001);
+  if (!Number.isFinite(v) || v <= 0) return '';
+  return [0.01, 0.02, 0.05, 0.1].map((lot) => `${lot} lot = $${Number((v * lot * 100).toFixed(2))}`).join(' · ');
+}
+
 export type ProfitProtectSettings = {
   enabled?: boolean;
+  lossGuard?: LossGuardSettings;
   bookPct?: number;
   bookRetracePct?: number;
   bookVolumePct?: number;
@@ -20,6 +79,7 @@ export type ProfitProtectSettings = {
 
 export type ProfitProtectForm = {
   enabled: boolean;
+  lossGuard?: LossGuardForm;
   bookPct: string;
   bookRetracePct: string;
   bookVolumePct: string;
@@ -77,6 +137,7 @@ export function settingsToForm(raw: ProfitProtectSettings): ProfitProtectForm {
     targetLadderEnabled: Boolean(raw.targetLadderEnabled),
     targetLadderTp1Pct: String(raw.targetLadderTp1Pct ?? 25),
     targetLadderTp2Pct: String(raw.targetLadderTp2Pct ?? 25),
+    lossGuard: lossGuardToForm(raw.lossGuard),
   };
 }
 
@@ -111,5 +172,6 @@ export function formToPayload(form: ProfitProtectForm): ProfitProtectSettings {
     targetLadderEnabled: form.targetLadderEnabled,
     targetLadderTp1Pct: Number.isFinite(ladderTp1) ? Math.min(99, Math.max(1, ladderTp1)) : 25,
     targetLadderTp2Pct: Number.isFinite(ladderTp2) ? Math.min(99, Math.max(1, ladderTp2)) : 25,
+    ...(form.lossGuard ? { lossGuard: lossGuardFromForm(form.lossGuard) } : {}),
   };
 }

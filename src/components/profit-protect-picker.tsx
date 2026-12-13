@@ -3,7 +3,9 @@
 import { useMemo, useState } from 'react';
 import { LoaderCircle, Shield } from 'lucide-react';
 import { PROFIT_PROTECT_PRESETS, type ProfitProtectPresetId } from '@/lib/profit-protect-presets';
+import { LossGuardFields } from './loss-guard-fields';
 import {
+  EMPTY_LOSS_GUARD_FORM,
   EMPTY_PROFIT_PROTECT_FORM,
   formToPayload,
   settingsToForm,
@@ -24,7 +26,7 @@ export function ProfitProtectPicker({
   onApply: (payload: ReturnType<typeof formToPayload>) => void | Promise<void>;
 }) {
   const [presetId, setPresetId] = useState<ProfitProtectPresetId>('off');
-  const [form, setForm] = useState<ProfitProtectForm>({ ...EMPTY_PROFIT_PROTECT_FORM });
+  const [form, setForm] = useState<ProfitProtectForm>({ ...EMPTY_PROFIT_PROTECT_FORM, lossGuard: { ...EMPTY_LOSS_GUARD_FORM } });
 
   const activePreset = useMemo(
     () => PROFIT_PROTECT_PRESETS.find((p) => p.id === presetId) ?? PROFIT_PROTECT_PRESETS[0]!,
@@ -35,7 +37,8 @@ export function ProfitProtectPicker({
     setPresetId(id);
     const preset = PROFIT_PROTECT_PRESETS.find((p) => p.id === id);
     if (!preset) return;
-    setForm(settingsToForm(preset.settings));
+    // Presets cover the profit side only; keep the loss guard as the user set it.
+    setForm((prev) => ({ ...settingsToForm(preset.settings), lossGuard: prev.lossGuard ?? { ...EMPTY_LOSS_GUARD_FORM } }));
   }
 
   const showCustom = presetId === 'custom' || presetId !== 'off';
@@ -157,6 +160,11 @@ export function ProfitProtectPicker({
           Active: <strong>{activePreset.title}</strong> — {activePreset.hint}
         </p>
       ) : null}
+      <LossGuardFields
+        value={form.lossGuard ?? EMPTY_LOSS_GUARD_FORM}
+        onChange={(lossGuard) => setForm((f) => ({ ...f, lossGuard }))}
+        disabled={busy}
+      />
       {statusMessage ? <p className="trade-success">{statusMessage}</p> : null}
       <button
         type="button"

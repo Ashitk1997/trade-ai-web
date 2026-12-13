@@ -6,7 +6,10 @@ import {
   Activity, ArrowDownToLine, ArrowLeftRight, ArrowUpRight, Bell, CandlestickChart, CreditCard, Crown, FlaskConical,
   CircleHelp, Command, Gauge, History, LayoutDashboard, LogOut, PanelLeftClose, PanelLeftOpen,
   Radio, Newspaper, Search, Settings2, ShieldCheck, Sparkles, TrendingUp, WalletCards,
+  Lock, Users, Layers, Receipt, Server, ScrollText, Store, FileText,
 } from 'lucide-react';
+import { OwnerConsole, type OwnerSection } from './owner/owner-console';
+import { PLAN_FEATURE_LABELS, usePlanAccess, VIEW_FEATURE } from '@/lib/plan-access';
 import type { SessionUser } from '@/lib/session';
 import { AutoTradeConsole } from './auto-trade-console';
 import { BrokerAccounts } from './broker-accounts';
@@ -35,6 +38,9 @@ import { FusionAgentPanel } from './fusion-agent-panel';
 import { CandlestickStrategiesPanel } from './candlestick-strategies-panel';
 import { IndiaCandlestickStrategiesPanel } from './india-candlestick-strategies-panel';
 import { NotificationsPanel } from './notifications-panel';
+import { ProfileMenu } from './profile-menu';
+import { ProfilePage } from './profile-page';
+import { UserAvatar, useLiveProfile } from './user-avatar';
 import { PushNotificationBootstrap } from './push-notification-bootstrap';
 import { fetchNotificationFeed } from '@/lib/notifications';
 
@@ -52,8 +58,10 @@ type DashboardView =
   | 'market-watch'
   | 'ai-analysis'
   | 'settings'
+  | 'profile'
   | 'billing'
   | 'admin'
+  | 'owner'
   | 'telegram-signals'
   | 'telegram-alerts'
   | 'fusion-agent'
@@ -92,7 +100,9 @@ const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: s
   'market-watch': { crumb: 'Market watch', eyebrow: 'MARKET WATCH', title: 'Multi-instrument watchlist', subtitle: 'Symbols from your auto-trade sessions and default majors.', footer: 'MARKET DATA', phase: 'PHASE 08' },
   'ai-analysis': { crumb: 'AI analysis', eyebrow: 'AI ANALYSIS', title: 'Rule + momentum scanner', subtitle: 'Forward-test the latest bar with your chosen strategy engine.', footer: 'DECISION ENGINE', phase: 'PHASE 09' },
   settings: { crumb: 'Settings', eyebrow: 'SETTINGS', title: 'Workspace settings', subtitle: 'Profile, display, and local UI preferences.', footer: 'PREFERENCES', phase: 'SYSTEM' },
+  profile: { crumb: 'Profile', eyebrow: 'ACCOUNT', title: 'Your profile', subtitle: 'Photo, personal details and password.', footer: 'PROFILE', phase: 'ACCOUNT' },
   billing: { crumb: 'Billing', eyebrow: 'SUBSCRIPTION', title: 'Plans & entitlements', subtitle: 'Choose Starter, Pro, or Nexus AI capacity tiers.', footer: 'BILLING', phase: 'COMMERCE' },
+  owner: { crumb: 'Owner console', eyebrow: 'OWNER', title: 'Owner console', subtitle: 'Customers, plans, payments, MRPC cost and operations.', footer: 'OWNER CONSOLE', phase: 'OWNER' },
   admin: { crumb: 'Admin', eyebrow: 'ADMIN', title: 'Platform overview', subtitle: 'User, broker, and automation totals across the tenant.', footer: 'ADMIN CONSOLE', phase: 'OPS' },
   'telegram-signals': {
     crumb: 'TG signals',
@@ -144,7 +154,18 @@ const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: s
   },
 };
 
-export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view?: DashboardView }) {
+const OWNER_TITLES: Record<OwnerSection, { crumb: string; title: string; subtitle: string }> = {
+  overview: { crumb: 'Owner dashboard', title: 'Owner dashboard', subtitle: 'Customers, revenue, MRPC cost and what needs attention.' },
+  customers: { crumb: 'Customers', title: 'Customers', subtitle: 'Plans, end dates, add-ons, limits and account status.' },
+  plans: { crumb: 'Plans & access', title: 'Plans & access', subtitle: 'Prices, limits, add-ons and which features each plan gives.' },
+  payments: { crumb: 'Payments', title: 'UPI payments', subtitle: 'Approve or reject customer payments (plans and add-ons).' },
+  invoices: { crumb: 'Invoices', title: 'Invoices', subtitle: 'Every invoice and receipt issued, monthly totals, Excel export and seller details.' },
+  mrpc: { crumb: 'MRPC cost', title: 'MRPC cost', subtitle: 'Terminal-hours, provider wallet, recharges and monthly reconciliation.' },
+  operations: { crumb: 'Operations', title: 'Operations', subtitle: 'Automated orders that need a check and every MT5 terminal.' },
+  audit: { crumb: 'Audit', title: 'Audit log', subtitle: 'Owner actions and customer trading actions.' },
+};
+
+export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }: { user: SessionUser; view?: DashboardView; ownerSection?: OwnerSection }) {
   const [apiStatus, setApiStatus] = useState<ApiStatus>('checking');
   const [autoTradeLive, setAutoTradeLive] = useState(false);
   const [overviewSummary, setOverviewSummary] = useState<OpenPositionsSnapshot | null>(null);
@@ -154,7 +175,16 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
   const handleOverviewSummary = useCallback((summary: OpenPositionsSnapshot) => {
     setOverviewSummary(summary);
   }, []);
-  const meta = viewMeta[view];
+  const isSuper = user.role === 'super_admin';
+  const isOwnerView = view === 'owner' && isSuper;
+  const meta = view === 'owner' ? { ...viewMeta.owner, ...OWNER_TITLES[ownerSection] } : viewMeta[view];
+  const access = usePlanAccess(user.role);
+  const lockedFeature = VIEW_FEATURE[view] && !access.allows(VIEW_FEATURE[view]) ? VIEW_FEATURE[view] : undefined;
+  /** Trading nav item: shows a lock and opens Billing when the plan does not include the page. */
+  const navClass = (v: DashboardView) => `nav-item ${view === v ? 'active' : ''}${access.allows(VIEW_FEATURE[v]) ? '' : ' nav-locked'}`;
+  const navHref = (v: DashboardView, href: string) => (access.allows(VIEW_FEATURE[v]) ? href : `/billing?feature=${VIEW_FEATURE[v]}`);
+  const lockMark = (v: DashboardView) => (access.allows(VIEW_FEATURE[v]) ? null : <Lock size={13} className="nav-lock" aria-label="Not in your plan" />);
+  const ownerNav = (s: OwnerSection) => `nav-item ${view === 'owner' && ownerSection === s ? 'active' : ''}`;
 
   useEffect(() => {
     if (typeof window === 'undefined' || window.location.hash !== '#positions') return;
@@ -228,6 +258,8 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
     return () => { active = false; };
   }, []);
 
+  const sidebarProfile = useLiveProfile({ name: user.name, avatarVersion: user.avatarVersion });
+
   async function signOut() {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
     window.location.assign('/');
@@ -249,48 +281,70 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
           </button>
         </div>
         <nav className="side-nav" aria-label="Main navigation">
+          {isSuper && (
+            <div className="owner-mode-switch" role="tablist" aria-label="Workspace mode">
+              <Link role="tab" aria-selected={isOwnerView} className={isOwnerView ? 'active' : ''} href="/owner"><Store size={14} /> Owner</Link>
+              <Link role="tab" aria-selected={!isOwnerView} className={!isOwnerView ? 'active' : ''} href="/"><TrendingUp size={14} /> Trading</Link>
+            </div>
+          )}
+          {isOwnerView ? (
+            <>
+              <span className="nav-section">OWNER CONSOLE</span>
+              <Link className={ownerNav('overview')} href="/owner"><LayoutDashboard size={17} /> Dashboard</Link>
+              <Link className={ownerNav('customers')} href="/owner/customers"><Users size={17} /> Customers</Link>
+              <Link className={ownerNav('plans')} href="/owner/plans"><Layers size={17} /> Plans &amp; access</Link>
+              <Link className={ownerNav('payments')} href="/owner/payments"><Receipt size={17} /> Payments</Link>
+              <Link className={ownerNav('invoices')} href="/owner/invoices"><FileText size={17} /> Invoices</Link>
+              <Link className={ownerNav('mrpc')} href="/owner/mrpc"><Server size={17} /> MRPC cost</Link>
+              <Link className={ownerNav('operations')} href="/owner/operations"><Activity size={17} /> Operations</Link>
+              <Link className={ownerNav('audit')} href="/owner/audit"><ScrollText size={17} /> Audit</Link>
+            </>
+          ) : (
+          <>
           <Link className={`nav-item ${view === 'overview' ? 'active' : ''}`} href="/"><LayoutDashboard size={17} /> Dashboard</Link>
           <span className="nav-section">MARKETS</span>
           <Link className={`nav-item ${view === 'market-watch' ? 'active' : ''}`} href="/market-watch"><CandlestickChart size={17} /> Market watch</Link>
           <Link className={`nav-item ${view === 'news' ? 'active' : ''}`} href="/news"><Newspaper size={17} /> Economic news</Link>
           <Link className={`nav-item ${view === 'ai-analysis' ? 'active' : ''}`} href="/ai-analysis"><Sparkles size={17} /> AI analysis</Link>
-          <Link className={`nav-item ${view === 'fusion-agent' ? 'active' : ''}`} href="/fusion-agent"><Sparkles size={17} /> Fusion AI Agent</Link>
+          <Link className={navClass('fusion-agent')} href={navHref('fusion-agent', '/fusion-agent')}><Sparkles size={17} /> Fusion AI Agent{lockMark('fusion-agent')}</Link>
           <span className="nav-section">TRADING</span>
           <Link className={`nav-item ${view === 'accounts' ? 'active' : ''}`} href="/brokers/accounts"><WalletCards size={17} /> Broker accounts</Link>
-          <Link className={`nav-item ${view === 'trade' ? 'active' : ''}`} href="/trade"><ArrowLeftRight size={17} /> Multi trade</Link>
+          <Link className={navClass('trade')} href={navHref('trade', '/trade')}><ArrowLeftRight size={17} /> Multi trade{lockMark('trade')}</Link>
           <Link className={`nav-item ${view === 'positions' ? 'active' : ''}`} href="/positions"><Activity size={17} /> Positions</Link>
           <Link className={`nav-item ${view === 'chart' ? 'active' : ''}`} href="/chart"><CandlestickChart size={17} /> Chart</Link>
-          <Link className={`nav-item ${view === 'strategies' ? 'active' : ''}`} href="/strategies"><Gauge size={17} /> Strategies</Link>
-          <Link className={`nav-item ${view === 'candlestick-strategies' ? 'active' : ''}`} href="/candlestick-strategies"><CandlestickChart size={17} /> Candlestick</Link>
-          <Link className={`nav-item ${view === 'india-candlestick-strategies' ? 'active' : ''}`} href="/india-candlestick-strategies"><CandlestickChart size={17} /> India candlestick</Link>
-          <Link className={`nav-item ${view === 'auto-trade' ? 'active' : ''}`} href="/auto-trade">
+          <Link className={navClass('strategies')} href={navHref('strategies', '/strategies')}><Gauge size={17} /> Strategies{lockMark('strategies')}</Link>
+          <Link className={navClass('candlestick-strategies')} href={navHref('candlestick-strategies', '/candlestick-strategies')}><CandlestickChart size={17} /> Candlestick{lockMark('candlestick-strategies')}</Link>
+          <Link className={navClass('india-candlestick-strategies')} href={navHref('india-candlestick-strategies', '/india-candlestick-strategies')}><CandlestickChart size={17} /> India candlestick{lockMark('india-candlestick-strategies')}</Link>
+          <Link className={navClass('auto-trade')} href={navHref('auto-trade', '/auto-trade')}>
             <Sparkles size={17} /> AI auto trade
             {autoTradeLive && <span className="nav-run-dot" title="Auto trade running" />}
-          </Link>
+          {lockMark('auto-trade')}</Link>
           <Link className={`nav-item ${view === 'telegram-alerts' ? 'active' : ''}`} href="/telegram-alerts"><Bell size={17} /> TG alerts watch</Link>
-          <Link className={`nav-item ${view === 'telegram-signals' ? 'active' : ''}`} href="/telegram-signals"><Radio size={17} /> TG group signals</Link>
-          <Link className={`nav-item ${view === 'reports' ? 'active' : ''}`} href="/reports"><Activity size={17} /> Reports</Link>
+          <Link className={navClass('telegram-signals')} href={navHref('telegram-signals', '/telegram-signals')}><Radio size={17} /> TG group signals{lockMark('telegram-signals')}</Link>
+          <Link className={navClass('reports')} href={navHref('reports', '/reports')}><Activity size={17} /> Reports{lockMark('reports')}</Link>
           <Link className={`nav-item ${view === 'trade-history' ? 'active' : ''}`} href="/trade-history"><History size={17} /> Trade history</Link>
-          <Link className={`nav-item ${view === 'backtest' ? 'active' : ''}`} href="/backtest"><FlaskConical size={17} /> Backtest</Link>
+          <Link className={navClass('backtest')} href={navHref('backtest', '/backtest')}><FlaskConical size={17} /> Backtest{lockMark('backtest')}</Link>
           <span className="nav-section">SYSTEM</span>
           <Link className={`nav-item ${view === 'billing' ? 'active' : ''}`} href="/billing"><CreditCard size={17} /> Billing</Link>
           <Link className={`nav-item ${view === 'settings' ? 'active' : ''}`} href="/settings"><Settings2 size={17} /> Settings</Link>
           {(user.role === 'admin' || user.role === 'super_admin') && (
             <Link className={`nav-item ${view === 'admin' ? 'active' : ''}`} href="/admin"><ShieldCheck size={17} /> Admin</Link>
           )}
+          </>
+          )}
         </nav>
         <div className="sidebar-bottom">
           <Link href="/billing" className="mode-card mode-card-link">
             <div><Crown size={15} /><span>SUBSCRIPTION</span></div>
-            <strong>Pro plan</strong>
-            <small>Manage plan &amp; limits</small>
+            <strong>{subscriptionTitle(access)}</strong>
+            <small>{subscriptionHint(access)}</small>
           </Link>
           <div className="mode-card">
             <div><ShieldCheck size={15} /><span>TRADING MODE</span></div>
             <strong><i className={autoTradeLive ? 'pulse-live' : ''} /> {autoTradeLive ? 'LIVE AUTO' : hasLiveAccount ? 'CONNECTED' : 'STANDBY'}</strong>
             <small>{autoTradeLive ? 'Auto-trade on MT5' : hasLiveAccount ? 'Ready for execution' : 'Connect MT5'}</small>
           </div>
-          <div className="user-row"><span className="avatar">{user.email.slice(0, 1).toUpperCase()}</span><div className="user-meta"><strong>{user.email}</strong><span>Personal workspace</span></div><button type="button" onClick={() => void signOut()} aria-label="Sign out" title="Sign out"><LogOut size={15} /></button></div>
+          <div className="user-row"><UserAvatar email={user.email} name={sidebarProfile.name} avatarVersion={sidebarProfile.avatarVersion} className="avatar" /><div className="user-meta"><strong>{sidebarProfile.name || user.email}</strong><span>Personal workspace</span></div><button type="button" onClick={() => void signOut()} aria-label="Sign out" title="Sign out"><LogOut size={15} /></button></div>
         </div>
       </aside>
 
@@ -310,7 +364,7 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
             )}
             <div className="breadcrumb"><span>Workspace</span><span className="crumb-slash">/</span><strong>{meta.crumb}</strong></div>
           </div>
-          <div className="topbar-actions"><div className="api-indicator"><i className={`status-dot ${apiStatus}`} /> API {apiStatus === 'checking' ? 'CHECKING' : apiStatus === 'online' ? 'CONNECTED' : 'OFFLINE'}</div><button className="icon-button" aria-label="Search"><Search size={17} /></button><button type="button" className={`icon-button notifications-bell${notificationUnread > 0 ? ' has-unread' : ''}`} aria-label="Notifications" title="Notifications" onClick={() => setNotificationsOpen(true)}>{notificationUnread > 0 ? <span className="notif-badge" aria-hidden>{notificationUnread > 9 ? '9+' : notificationUnread}</span> : null}<Bell size={17} /></button><span className="top-avatar">{user.email.slice(0, 1).toUpperCase()}</span></div>
+          <div className="topbar-actions"><div className="api-indicator"><i className={`status-dot ${apiStatus}`} /> API {apiStatus === 'checking' ? 'CHECKING' : apiStatus === 'online' ? 'CONNECTED' : 'OFFLINE'}</div><button className="icon-button" aria-label="Search"><Search size={17} /></button><button type="button" className={`icon-button notifications-bell${notificationUnread > 0 ? ' has-unread' : ''}`} aria-label="Notifications" title="Notifications" onClick={() => setNotificationsOpen(true)}>{notificationUnread > 0 ? <span className="notif-badge" aria-hidden>{notificationUnread > 9 ? '9+' : notificationUnread}</span> : null}<Bell size={17} /></button><ProfileMenu email={user.email} name={user.name} avatarVersion={user.avatarVersion} role={user.role} onSignOut={() => void signOut()} /></div>
         </header>
 
         <span className="mobile-brand-strip" aria-hidden>
@@ -318,6 +372,12 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
         </span>
         {view !== 'chart' && <PwaInstallHint />}
         <div className="page-content">
+          {lockedFeature && (
+            <section className="section-panel plan-lock-banner">
+              <Lock size={16} /> <b>{PLAN_FEATURE_LABELS[lockedFeature]}</b> is not included in your plan{access.planName ? ` (${access.planName})` : ''}. You can view this page, but starting or enabling things here needs an upgrade or add-on.{' '}
+              <Link href={`/billing?feature=${lockedFeature}`}>Open Billing</Link>
+            </section>
+          )}
           {view !== 'chart' && view !== 'overview' && <section className="page-heading">
             <div><span className="eyebrow">TRADE NEXUS AI <span className="heading-separator">/</span> {meta.eyebrow}</span><h1>{meta.title}</h1><p>{meta.subtitle}</p></div>
             {view === 'accounts' ? (
@@ -339,7 +399,7 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
               </span>
             ) : view === 'ai-analysis' ? (
               <Link className="connect-button active-connect" href="/brokers/accounts"><ArrowDownToLine size={16} /> Connect MT5</Link>
-            ) : (
+            ) : view === 'owner' ? null : (
               <Link className="connect-button active-connect" href="/brokers/accounts"><ArrowDownToLine size={16} /> Connect account</Link>
             )}
           </section>}
@@ -532,6 +592,8 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
               <SettingsPanel user={user} />
             </>
           )}
+          {view === 'profile' && <ProfilePage />}
+          {view === 'owner' && (isSuper ? <OwnerConsole section={ownerSection} /> : <p className="form-error">Super admin access is required.</p>)}
           {view === 'admin' && (user.role === 'admin' || user.role === 'super_admin') && (
             <>
               <SuitePageStrip title="Admin console" subtitle="Platform-wide usage totals." />
@@ -556,4 +618,21 @@ export function Dashboard({ user, view = 'overview' }: { user: SessionUser; view
       />
     </div>
   );
+}
+/** Sidebar subscription card: the customer's real plan, never a fixed label. */
+function subscriptionTitle(access: { loaded: boolean; planName?: string; planStatus?: string }) {
+  if (!access.loaded) return 'Loading…';
+  if (!access.planName) return 'No plan';
+  if (access.planStatus === 'trialing') return `${access.planName} · Free trial`;
+  return `${access.planName} plan`;
+}
+
+function subscriptionHint(access: { loaded: boolean; planStatus?: string; trialDaysLeft?: number }) {
+  if (!access.loaded) return 'Manage plan & limits';
+  if (access.planStatus === 'past_due') return 'Expired · renew in Billing';
+  if (access.planStatus === 'canceled') return 'Canceled · choose a plan';
+  if (access.planStatus === 'trialing' && access.trialDaysLeft != null) {
+    return `${access.trialDaysLeft} market day${access.trialDaysLeft === 1 ? '' : 's'} left`;
+  }
+  return 'Manage plan & limits';
 }

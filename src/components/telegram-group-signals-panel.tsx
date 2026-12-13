@@ -1,7 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, LoaderCircle, Radio, RefreshCw, Search, Unplug, TrendingUp, Wifi } from 'lucide-react';
+import { LossGuardFields } from './loss-guard-fields';
+import { TelegramParserTemplates } from './telegram-parser-templates';
+import {
+  EMPTY_LOSS_GUARD_FORM,
+  lossGuardFromForm,
+  lossGuardToForm,
+  type LossGuardForm,
+  type LossGuardSettings,
+} from '@/lib/profit-protect-types';
+import { Download, FileSpreadsheet, LoaderCircle, Radio, RefreshCw, Search, Unplug, TrendingUp, Wifi } from 'lucide-react';
+import { GroupMultiSelect } from './group-multi-select';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
 import {
   dedupeTelegramGroupList,
@@ -14,6 +24,7 @@ import {
 
 type ProfitProtectSettings = {
   enabled?: boolean;
+  lossGuard?: LossGuardSettings;
   bookPct?: number;
   bookRetracePct?: number;
   bookVolumePct?: number;
@@ -56,6 +67,7 @@ type SmartOrderAccountForm = {
 
 type ProfitProtectForm = {
   enabled: boolean;
+  lossGuard: LossGuardForm;
   bookPct: string;
   bookRetracePct: string;
   bookVolumePct: string;
@@ -83,6 +95,7 @@ const DEFAULT_SMART_ORDER: SmartOrderAccountForm = {
 
 const DEFAULT_PROFIT_PROTECT: ProfitProtectForm = {
   enabled: false,
+  lossGuard: { ...EMPTY_LOSS_GUARD_FORM },
   bookPct: '75',
   bookRetracePct: '',
   bookVolumePct: '50',
@@ -113,6 +126,7 @@ function profitProtectFromApi(raw?: ProfitProtectSettings): ProfitProtectForm {
   if (!raw) return { ...DEFAULT_PROFIT_PROTECT };
   return {
     enabled: Boolean(raw.enabled),
+    lossGuard: lossGuardToForm(raw.lossGuard),
     bookPct: String(raw.bookPct ?? 75),
     bookRetracePct:
       raw.bookRetracePct !== undefined && raw.bookRetracePct > 0
@@ -148,6 +162,7 @@ function parseProfitProtectPayload(form: ProfitProtectForm): ProfitProtectSettin
   const ladderTp2 = Number.parseInt(form.targetLadderTp2Pct, 10);
   return {
     enabled: form.enabled,
+    lossGuard: lossGuardFromForm(form.lossGuard ?? EMPTY_LOSS_GUARD_FORM),
     bookPct: Number.isFinite(bookPct) ? Math.min(99, Math.max(50, bookPct)) : 75,
     ...(Number.isFinite(bookRetraceRaw) && bookRetraceRaw > 0
       ? { bookRetracePct: Math.min(99, Math.max(1, bookRetraceRaw)) }
@@ -277,11 +292,11 @@ export function TelegramGroupSignalsPanel() {
   const [groupQuery, setGroupQuery] = useState('');
   const [groupsOnlyEnabled, setGroupsOnlyEnabled] = useState(false);
   const [forwardManualDest, setForwardManualDest] = useState('');
+  const [forwardNote, setForwardNote] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [exportSelected, setExportSelected] = useState<Record<string, boolean>>({});
   const [exportRange, setExportRange] = useState<ExportRange>('last_3_months');
   const [exportFrom, setExportFrom] = useState(() => istDateInputValue());
   const [exportTo, setExportTo] = useState(() => istDateInputValue());
-  const [exportQuery, setExportQuery] = useState('');
 
   const loadStatus = useCallback(async () => {
     const { ok, payload } = await tgFetchJson('status');
@@ -390,14 +405,6 @@ export function TelegramGroupSignalsPanel() {
       return row.title.toLowerCase().includes(q) || row.chatId.includes(q);
     });
   }, [displayGroups, groupQuery, groupsOnlyEnabled]);
-
-  const exportFilteredGroups = useMemo(() => {
-    const q = exportQuery.trim().toLowerCase();
-    return displayGroups.filter((row) => {
-      if (!q) return true;
-      return row.title.toLowerCase().includes(q) || row.chatId.includes(q);
-    });
-  }, [displayGroups, exportQuery]);
 
   const exportPickCount = useMemo(
     () => displayGroups.filter((row) => exportSelected[row.chatId]).length,
@@ -680,11 +687,12 @@ export function TelegramGroupSignalsPanel() {
 
   async function saveMessageForward(enabled: boolean, destinationChatId: string, destinationTitle: string) {
     if (enabled && !destinationChatId.trim()) {
-      setError('Pick a destination group for message forward.');
+      setForwardNote({ kind: 'error', text: 'Pick a destination group first, then turn forward on.' });
       return;
     }
     setBusy('forward');
     setError('');
+    setForwardNote(null);
     try {
       await patchJson('settings/message-forward', {
         enabled,
@@ -692,9 +700,15 @@ export function TelegramGroupSignalsPanel() {
         destinationTitle: destinationTitle.trim() || undefined,
       });
       await loadStatus();
-      setInfo(enabled ? `Forwarding to ${destinationTitle || destinationChatId}` : 'Message forward off.');
+      setForwardNote({
+        kind: 'ok',
+        text: enabled ? `Forward is ON → ${destinationTitle || destinationChatId}` : 'Forward is OFF.',
+      });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save message forward settings.');
+      setForwardNote({
+        kind: 'error',
+        text: e instanceof Error ? e.message : 'Could not save message forward settings.',
+      });
     } finally {
       setBusy('');
     }
@@ -869,27 +883,47 @@ export function TelegramGroupSignalsPanel() {
               </button>
             </section>
             <section className="section-panel tg-card">
-              <h3 className="tg-card-title">Message forward</h3>
+              <div className="tg-forward-head">
+                <h3 className="tg-card-title">Message forward</h3>
+                <label className="tg-forward-toggle" title={status?.forwardMessagesEnabled ? 'Turn forward off' : 'Turn forward on'}>
+                  <span className={status?.forwardMessagesEnabled ? 'tg-forward-state on' : 'tg-forward-state'}>
+                    {busy === 'forward' ? 'Saving…' : status?.forwardMessagesEnabled ? 'ON' : 'OFF'}
+                  </span>
+                  <span className="switch">
+                    <input
+                      type="checkbox"
+                      aria-label="Message forward on/off"
+                      checked={Boolean(status?.forwardMessagesEnabled)}
+                      disabled={!!busy}
+                      onChange={(e) =>
+                        void saveMessageForward(
+                          e.target.checked,
+                          status?.forwardMessagesToChatId ?? '',
+                          status?.forwardMessagesToTitle ?? '',
+                        )
+                      }
+                    />
+                    <span className="switch-slider" />
+                  </span>
+                </label>
+              </div>
+              {forwardNote ? (
+                <p className={forwardNote.kind === 'ok' ? 'tg-forward-note ok' : 'tg-forward-note error'} role="status">
+                  {forwardNote.text}
+                </p>
+              ) : null}
+              {status?.forwardMessagesToChatId &&
+              displayGroups.some((g) => g.enabled && g.chatId === status.forwardMessagesToChatId) ? (
+                <p className="tg-forward-note error">
+                  The destination group is also being read (listening). Messages forwarded there are not forwarded
+                  again, but turn off Read on it to avoid duplicate signals.
+                </p>
+              ) : null}
               <p className="fusion-muted" style={{ margin: '0 0 10px', fontSize: 13 }}>
                 Send messages as the configured Telegram bot without showing the original sender. Your connected
                 account reads the sources; the bot needs send access only in the destination. Protected content
                 cannot be sent. Do not enable “Read” on the destination (loop risk).
               </p>
-              <label className="lab-inline-check tg-wrap-check">
-                <input
-                  type="checkbox"
-                  checked={Boolean(status?.forwardMessagesEnabled)}
-                  disabled={!!busy}
-                  onChange={(e) =>
-                    void saveMessageForward(
-                      e.target.checked,
-                      status?.forwardMessagesToChatId ?? '',
-                      status?.forwardMessagesToTitle ?? '',
-                    )
-                  }
-                />
-                <span>Forward all messages to destination</span>
-              </label>
               <label className="tg-form-stack" style={{ marginTop: 10 }}>
                 <span className="fusion-muted">Destination group (your personal / maze group)</span>
                 <select
@@ -946,6 +980,8 @@ export function TelegramGroupSignalsPanel() {
             </section>
           </div>
         )}
+
+        {connected ? <TelegramParserTemplates groups={displayGroups} /> : null}
 
         {connected ? (
           <section className="section-panel tg-card tg-card-accent tg-auto-trade-card">
@@ -1341,6 +1377,11 @@ export function TelegramGroupSignalsPanel() {
                                     </div>
                                   </>
                                 ) : null}
+                                <LossGuardFields
+                                  value={pp.lossGuard ?? EMPTY_LOSS_GUARD_FORM}
+                                  onChange={(lossGuard) => patchProfitProtect(account.id, { lossGuard })}
+                                  disabled={!!busy}
+                                />
                               </div>
                               </>
                             ) : null}
@@ -1373,8 +1414,96 @@ export function TelegramGroupSignalsPanel() {
 
         {connected && displayGroups.length > 0 ? (
           <section className="section-panel tg-card tg-export-card">
-            <div className="tg-card-head">
-              <h3 className="tg-card-title">Export to Excel</h3>
+            <div className="tg-card-head tg-export-head">
+              <div>
+                <h3 className="tg-card-title"><FileSpreadsheet size={14} /> Export to Excel</h3>
+                <p className="tg-export-sub">One sheet per group, every status (rejected too), times in IST.</p>
+              </div>
+            </div>
+
+            <div className="tg-export-grid">
+              <div className="tg-export-block">
+                <span className="tg-export-label">Period</span>
+                <div className="tg-export-seg" role="radiogroup" aria-label="Export period">
+                  {(
+                    [
+                      ['today', 'Today'],
+                      ['last_week', '7 days'],
+                      ['last_3_months', '3 months'],
+                      ['custom', 'Custom'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="radio"
+                      aria-checked={exportRange === key}
+                      className={exportRange === key ? 'active' : ''}
+                      onClick={() => setExportRange(key)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {exportRange === 'custom' ? (
+                  <div className="tg-export-dates">
+                    <label>
+                      <span>From</span>
+                      <input type="date" value={exportFrom} onChange={(e) => setExportFrom(e.target.value)} />
+                    </label>
+                    <span className="tg-export-dates-sep">→</span>
+                    <label>
+                      <span>To</span>
+                      <input type="date" value={exportTo} onChange={(e) => setExportTo(e.target.value)} />
+                    </label>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="tg-export-block">
+                <span className="tg-export-label">
+                  Groups
+                  <button
+                    type="button"
+                    className="tg-export-quick"
+                    onClick={() => {
+                      const next: Record<string, boolean> = {};
+                      for (const row of displayGroups) next[row.chatId] = row.enabled;
+                      setExportSelected(next);
+                    }}
+                  >
+                    Read ON only
+                  </button>
+                </span>
+                <GroupMultiSelect
+                  options={displayGroups}
+                  value={displayGroups.filter((row) => exportSelected[row.chatId]).map((row) => row.chatId)}
+                  onChange={(ids) => {
+                    const picked = new Set(ids);
+                    const next: Record<string, boolean> = {};
+                    for (const row of displayGroups) next[row.chatId] = picked.has(row.chatId);
+                    setExportSelected(next);
+                  }}
+                  emptyLabel="Select groups…"
+                  disabled={busy === 'export'}
+                />
+              </div>
+            </div>
+
+            <div className="tg-export-footer">
+              <span className="tg-export-summary">
+                {exportPickCount === 0
+                  ? 'Pick at least one group.'
+                  : `${exportPickCount} group${exportPickCount === 1 ? '' : 's'} → ${exportPickCount} sheet${exportPickCount === 1 ? '' : 's'} · ${
+                      exportRange === 'custom'
+                        ? `${exportFrom || '…'} to ${exportTo || '…'}`
+                        : exportRange === 'today'
+                          ? 'today'
+                          : exportRange === 'last_week'
+                            ? 'last 7 days'
+                            : 'last 3 months'
+                    }`}
+              </span>
               <button
                 type="button"
                 className="lab-primary-btn"
@@ -1386,113 +1515,7 @@ export function TelegramGroupSignalsPanel() {
                 Download .xlsx
               </button>
             </div>
-            <p className="zone-copy tg-export-hint">
-              One sheet per selected group. All statuses (including rejected).               Columns match TG auto-trade parse (same as order placement). Period: message time or DB save time (IST).
-              If export is empty, widen the period (e.g. Last 3 months) or run History on that group.
-            </p>
-            <div className="tg-export-range">
-              <span className="tg-export-range-label">Period</span>
-              <div className="tg-export-presets" role="radiogroup" aria-label="Export period">
-                {(
-                  [
-                    ['today', 'Today'],
-                    ['last_week', 'Last 7 days'],
-                    ['last_3_months', 'Last 3 months'],
-                    ['custom', 'Custom'],
-                  ] as const
-                ).map(([key, label]) => (
-                  <label key={key} className={`tg-export-preset${exportRange === key ? ' active' : ''}`}>
-                    <input
-                      type="radio"
-                      name="tg-export-range"
-                      checked={exportRange === key}
-                      onChange={() => setExportRange(key)}
-                    />
-                    <span>{label}</span>
-                  </label>
-                ))}
-              </div>
-              {exportRange === 'custom' ? (
-                <div className="tg-export-custom-dates">
-                  <label>
-                    <span>From (IST)</span>
-                    <input
-                      type="date"
-                      value={exportFrom}
-                      onChange={(e) => setExportFrom(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    <span>To (IST)</span>
-                    <input
-                      type="date"
-                      value={exportTo}
-                      onChange={(e) => setExportTo(e.target.value)}
-                    />
-                  </label>
-                </div>
-              ) : null}
-            </div>
-            <div className="tg-export-groups-head">
-              <span className="tg-export-range-label">Groups ({exportPickCount} selected)</span>
-              <div className="tg-export-group-tools">
-                <button
-                  type="button"
-                  className="lab-secondary-btn"
-                  onClick={() => {
-                    const next: Record<string, boolean> = {};
-                    for (const row of displayGroups) next[row.chatId] = true;
-                    setExportSelected(next);
-                  }}
-                >
-                  Select all
-                </button>
-                <button
-                  type="button"
-                  className="lab-secondary-btn"
-                  onClick={() => {
-                    const next: Record<string, boolean> = {};
-                    for (const row of displayGroups) next[row.chatId] = row.enabled;
-                    setExportSelected(next);
-                  }}
-                >
-                  Read ON only
-                </button>
-                <button
-                  type="button"
-                  className="lab-secondary-btn"
-                  onClick={() => setExportSelected({})}
-                >
-                  Clear
-                </button>
-              </div>
-            </div>
-            <span className="tg-search-wrap tg-export-search">
-              <Search size={14} />
-              <input
-                value={exportQuery}
-                onChange={(e) => setExportQuery(e.target.value)}
-                placeholder="Filter groups for export…"
-                aria-label="Filter export groups"
-              />
-            </span>
-            <div className="tg-export-group-list" role="group" aria-label="Groups to export">
-              {exportFilteredGroups.map((row) => (
-                <label key={`export-${row.chatId}`} className="tg-export-group-row">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(exportSelected[row.chatId])}
-                    onChange={(e) =>
-                      setExportSelected((prev) => ({ ...prev, [row.chatId]: e.target.checked }))
-                    }
-                  />
-                  <span className="tg-export-group-title" title={row.title}>
-                    {row.title}
-                  </span>
-                  {row.enabled ? <span className="tg-export-tag">Read ON</span> : null}
-                </label>
-              ))}
-            </div>
+            <p className="tg-export-tip">Empty file? Choose a longer period or run History on the group first.</p>
           </section>
         ) : null}
 

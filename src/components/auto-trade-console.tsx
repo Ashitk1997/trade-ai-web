@@ -53,9 +53,14 @@ import {
 import { ProfitProtectionConfigPanel } from '@/components/profit-protection-config-panel';
 import { type ProfitProtectPresetId } from '@/lib/profit-protect-presets';
 import {
+  EMPTY_LOSS_GUARD_FORM,
   EMPTY_PROFIT_PROTECT_FORM,
+  lossGuardFromForm,
+  lossGuardToForm,
+  type LossGuardForm,
   type ProfitProtectForm,
 } from '@/lib/profit-protect-types';
+import { LossGuardFields } from '@/components/loss-guard-fields';
 
 type StrategyId =
   | 'AI_MOMENTUM'
@@ -170,6 +175,11 @@ type AutoTradeSession = {
   profitProtectReEntryEnabled?: boolean;
   profitProtectReEntrySlPoints?: number;
   profitProtectMaxCycles?: number;
+  lossGuardEnabled?: boolean;
+  lossGuardBufferPips?: number;
+  lossGuardBufferMode?: 'pips' | 'usd';
+  lossGuardBufferUsd?: number;
+  lossGuardReEntryDelaySec?: number;
   realizedPointsToday?: number;
   closeOnOppositeSignal?: boolean;
   lastSignal?: 'BUY' | 'SELL' | 'HOLD';
@@ -407,6 +417,7 @@ export function AutoTradeConsole() {
   const [profitProtectBookPct, setProfitProtectBookPct] = useState('50');
   const [protectPresetId, setProtectPresetId] = useState<ProfitProtectPresetId>('off');
   const [protectCustomForm, setProtectCustomForm] = useState<ProfitProtectForm>({ ...EMPTY_PROFIT_PROTECT_FORM });
+  const [lossGuardForm, setLossGuardForm] = useState<LossGuardForm>({ ...EMPTY_LOSS_GUARD_FORM });
   const [closeOnOppositeSignal, setCloseOnOppositeSignal] = useState(false);
   const [engineRunMode, setEngineRunMode] = useState<EngineRunMode>('off');
   const [telegramChatId, setTelegramChatId] = useState('');
@@ -501,6 +512,15 @@ export function AutoTradeConsole() {
     const protectUi = autoTradeSessionToProfitProtectUi(row);
     setProtectPresetId(protectUi.presetId);
     setProtectCustomForm(protectUi.customForm);
+    setLossGuardForm(
+      lossGuardToForm({
+        enabled: row.lossGuardEnabled === true,
+        bufferMode: row.lossGuardBufferMode,
+        bufferPips: row.lossGuardBufferPips,
+        bufferUsdPer001: row.lossGuardBufferUsd,
+        reEntryDelaySec: row.lossGuardReEntryDelaySec,
+      }),
+    );
     if (row.closeOnOppositeSignal !== undefined) setCloseOnOppositeSignal(row.closeOnOppositeSignal);
     setEngineRunMode(runModeFromSession(row));
     setTelegramChatId(row.telegramChatId ?? '');
@@ -934,6 +954,16 @@ export function AutoTradeConsole() {
           profitProtectReEntryEnabled: deployProfitProtect.profitProtectReEntryEnabled,
           profitProtectReEntrySlPoints: deployProfitProtect.profitProtectReEntrySlPoints,
           profitProtectMaxCycles: deployProfitProtect.profitProtectMaxCycles,
+          ...(() => {
+            const lg = lossGuardFromForm(lossGuardForm);
+            return {
+              lossGuardEnabled: lg.enabled,
+              lossGuardBufferPips: lg.bufferPips,
+              lossGuardBufferMode: lg.bufferMode,
+              lossGuardBufferUsd: lg.bufferUsdPer001,
+              lossGuardReEntryDelaySec: lg.reEntryDelaySec,
+            };
+          })(),
           closeOnOppositeSignal: enableTargetTrailing ? false : closeOnOppositeSignal,
           telegramAlertsEnabled,
           preserveRuntime: opts?.preserveRuntime,
@@ -1583,6 +1613,9 @@ export function AutoTradeConsole() {
                 }}
                 disabled={!!busy}
                 footer={(
+                  <>
+                  <LossGuardFields value={lossGuardForm} onChange={setLossGuardForm} disabled={!!busy} />
+                  <p className="lab-strategy-desc">Early exit works only when the session holds one bot position (not basket / capital growth).</p>
                   <div className="manual-trade-actions" style={{ marginTop: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
                     <button
                       type="button"
@@ -1593,6 +1626,7 @@ export function AutoTradeConsole() {
                       Save protection to session
                     </button>
                   </div>
+                  </>
                 )}
               />
             </div>

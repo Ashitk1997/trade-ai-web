@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, RefreshCw, Search } from 'lucide-react';
+import { History, Loader2, RefreshCw, Search, Users } from 'lucide-react';
+import { Pill, SectionHead, toneOf } from './owner/owner-shared';
 import type { SessionUser } from '@/lib/session';
 import { PaymentRequestsReview } from './payment-requests-review';
 
@@ -90,12 +91,17 @@ export function SuperAdminConsole({ user }: { user: SessionUser }) {
   return (
     <div className="admin-console">
       <PaymentRequestsReview />
-      <section className="section-panel admin-console-toolbar">
-        <span className="eyebrow">SUPER ADMIN</span>
-        <h2>Platform users</h2>
-        <p className="zone-copy">
-          Signed in as <b>{user.email}</b> — manage roles, plans, and account access for all tenants.
-        </p>
+      <section className="section-panel admin-console-toolbar owner-hero owner-hero-stack">
+        <div className="owner-hero-main">
+          <span className="owner-hero-icon"><Users size={20} /></span>
+          <div>
+            <span className="eyebrow">SUPER ADMIN</span>
+            <h2>Platform users</h2>
+            <p className="zone-copy">
+              Signed in as <b>{user.email}</b> — manage roles, plans, and account access for all tenants.
+            </p>
+          </div>
+        </div>
         <div className="admin-search-row">
           <Search size={16} />
           <input
@@ -107,11 +113,11 @@ export function SuperAdminConsole({ user }: { user: SessionUser }) {
               if (e.key === 'Enter') void load();
             }}
           />
-          <button type="button" className="connect-button" onClick={() => void load()} disabled={loading}>
+          <button type="button" className="owner-btn" onClick={() => void load()} disabled={loading}>
             {loading ? <Loader2 className="spin" size={14} /> : <RefreshCw size={14} />} Refresh
           </button>
         </div>
-        {error && <p className="form-error">{error}</p>}
+        {error && <p className="ocd-alert ocd-alert-bad">{error}</p>}
       </section>
 
       <section className="section-panel admin-table-wrap">
@@ -120,6 +126,7 @@ export function SuperAdminConsole({ user }: { user: SessionUser }) {
             <Loader2 className="spin" size={14} /> Loading users…
           </p>
         ) : (
+          <div className="owner-scroll">
           <table className="admin-user-table">
             <thead>
               <tr>
@@ -137,8 +144,10 @@ export function SuperAdminConsole({ user }: { user: SessionUser }) {
                 return (
                   <tr key={row.id} className={row.suspended ? 'admin-row-suspended' : ''}>
                     <td>
-                      <strong>{row.email}</strong>
-                      {isSelf && <small> (you)</small>}
+                      <span className="owner-user">
+                        <span className="owner-user-avatar" aria-hidden>{row.email ? row.email[0].toUpperCase() : '?'}</span>
+                        <span className="owner-cell-stack"><strong>{row.email}</strong>{isSelf && <small className="owner-muted">you</small>}</span>
+                      </span>
                     </td>
                     <td>
                       <select
@@ -170,13 +179,13 @@ export function SuperAdminConsole({ user }: { user: SessionUser }) {
                         <option value="nexus">Nexus</option>
                       </select>
                     </td>
-                    <td>{row.brokerAccounts}</td>
-                    <td>{row.suspended ? 'Suspended' : row.subscriptionStatus}</td>
+                    <td className="owner-mono">{row.brokerAccounts}</td>
+                    <td>{row.suspended ? <Pill tone="bad">Suspended</Pill> : <Pill tone={toneOf(row.subscriptionStatus)}>{row.subscriptionStatus}</Pill>}</td>
                     <td>
                       {!isSelf && (
                         <button
                           type="button"
-                          className={`connect-button${row.suspended ? ' active-connect' : ''}`}
+                          className={`owner-btn ${row.suspended ? 'owner-btn-primary' : 'owner-btn-bad'}`}
                           disabled={busyId === row.id}
                           onClick={() =>
                             void patchUser(row.id, 'suspended', {
@@ -193,19 +202,19 @@ export function SuperAdminConsole({ user }: { user: SessionUser }) {
               })}
             </tbody>
           </table>
+          </div>
         )}
       </section>
 
       {audit.length > 0 && (
         <section className="section-panel">
-          <span className="eyebrow">AUDIT LOG</span>
-          <h2>Recent admin actions</h2>
-          <ul className="ai-signal-history">
+          <SectionHead icon={<History size={16} />} eyebrow="AUDIT LOG" title="Recent admin actions" />
+          <ul className="owner-audit-list">
             {audit.map((entry) => (
               <li key={entry.id}>
-                <b>{entry.action}</b> by {entry.actorEmail}
-                {entry.targetUserId ? ` → user ${entry.targetUserId.slice(-6)}` : ''}
-                {entry.createdAt ? ` · ${new Date(entry.createdAt).toLocaleString()}` : ''}
+                <span className="owner-action-tag">{entry.action}</span>
+                <span className="owner-audit-by">by {entry.actorEmail}{entry.targetUserId ? ` → user …${entry.targetUserId.slice(-6)}` : ''}</span>
+                {entry.createdAt ? <time className="owner-mono owner-muted">{new Date(entry.createdAt).toLocaleString()}</time> : null}
               </li>
             ))}
           </ul>

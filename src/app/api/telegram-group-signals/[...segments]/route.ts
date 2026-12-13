@@ -87,3 +87,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   const { segments = [] } = await context.params;
   return proxy(request, 'PATCH', segments);
 }
+
+export async function DELETE(request: NextRequest, context: RouteContext) {
+  const { segments = [] } = await context.params;
+  return proxy(request, 'DELETE', segments);
+}

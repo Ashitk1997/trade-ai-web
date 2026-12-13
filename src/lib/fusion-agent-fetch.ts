@@ -1,3 +1,10 @@
+import {
+  lossGuardFromForm,
+  lossGuardToForm,
+  type LossGuardForm,
+  type LossGuardSettings,
+} from './profit-protect-types';
+
 export type FusionTradeOutcome = {
   tp1Hit?: boolean;
   tp2Hit?: boolean;
@@ -64,6 +71,10 @@ export type FusionMt5ProfitProtectUi = {
   reEntryEnabled?: boolean;
   maxCycles?: number;
   reEntrySlPoints?: number;
+  /** Early exit before SL (API shape). */
+  lossGuard?: LossGuardSettings;
+  /** UI-only editable form of lossGuard (strings while typing). */
+  lossGuardForm?: LossGuardForm;
 };
 
 export type FusionMt5AccountRow = {
@@ -151,6 +162,7 @@ export function enrichFusionSettingsFromApi(raw: FusionSettings): FusionSettings
       reEntryEnabled: fp?.reEntryEnabled === true,
       maxCycles: fp?.maxCycles ?? 0,
       reEntrySlPoints: fp?.reEntrySlPoints ?? 10,
+      lossGuardForm: lossGuardToForm(fp?.lossGuard),
     },
   };
 }
@@ -192,6 +204,9 @@ export function prepareFusionSettingsForSave(
     bookRetraceRaw !== undefined && bookRetraceRaw !== null && String(bookRetraceRaw).trim() !== ''
       ? Math.min(99, Math.max(1, Number(bookRetraceRaw) || 0))
       : undefined;
+  const lossGuard = mt5ProfitProtect?.lossGuardForm
+    ? lossGuardFromForm(mt5ProfitProtect.lossGuardForm)
+    : mt5ProfitProtect?.lossGuard;
   const seenAccountIds = new Set<string>();
   const validAccounts = (settings.mt5AutoTradeAccounts ?? []).filter((a) => {
     const id = normalizeAccountId(a.accountId);
@@ -219,6 +234,7 @@ export function prepareFusionSettingsForSave(
       maxCycles: cycles,
       reEntrySlPoints: slPts,
       reEntryUseLastBookVolume: true,
+      ...(lossGuard ? { lossGuard } : {}),
     },
   }));
 

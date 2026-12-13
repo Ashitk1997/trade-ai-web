@@ -28,7 +28,21 @@ type BrokerAccount = {
   currency?: string;
   dailyMinProfitUsd?: number;
   dailyMinProfitApproachUsd?: number;
+  dailyProfitLockGivebackPct?: number;
+  dailyMinProfitGate?: {
+    istDay?: string;
+    minProfitMet?: boolean;
+    peakPnlUsd?: number;
+    lockUsd?: number;
+    lockHit?: boolean;
+    stopReason?: string;
+  } | null;
 };
+
+/** IST calendar day, same key the API stores on the lock. */
+function istToday(): string {
+  return new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+}
 
 type EditDraft = {
   displayName: string;
@@ -38,7 +52,7 @@ type EditDraft = {
   connectionMode: 'CLUSTER' | 'HOST';
   port: string;
   dailyMinProfitUsd: string;
-  dailyMinProfitApproachUsd: string;
+  dailyProfitLockGivebackPct: string;
 };
 
 type ApiResult<T> = T & { message?: string | string[] };
@@ -130,7 +144,7 @@ export function BrokerAccounts() {
       connectionMode: account.connectionMode,
       port: account.port ? String(account.port) : '443',
       dailyMinProfitUsd: String(account.dailyMinProfitUsd ?? 0),
-      dailyMinProfitApproachUsd: String(account.dailyMinProfitApproachUsd ?? 0),
+      dailyProfitLockGivebackPct: String(account.dailyProfitLockGivebackPct ?? 30),
     });
   }
 
@@ -360,7 +374,8 @@ export function BrokerAccounts() {
     if (editDraft.password.trim()) body.password = editDraft.password;
     if (accounts.find((a) => a.id === accountId)?.platform === 'MT5') {
       body.dailyMinProfitUsd = Math.max(0, Number(editDraft.dailyMinProfitUsd) || 0);
-      body.dailyMinProfitApproachUsd = Math.max(0, Number(editDraft.dailyMinProfitApproachUsd) || 0);
+      const giveback = Number(editDraft.dailyProfitLockGivebackPct);
+      body.dailyProfitLockGivebackPct = Number.isFinite(giveback) ? Math.min(90, Math.max(5, Math.round(giveback))) : 30;
     }
     if (editDraft.connectionMode === 'HOST') {
       const port = Number(editDraft.port);
@@ -425,10 +440,20 @@ export function BrokerAccounts() {
                       <p className="broker-balance-line broker-balance-line-muted">Connect to see balance</p>
                     )}
                     {account.platform === 'MT5' && (account.dailyMinProfitUsd ?? 0) > 0 ? (
-                      <p className="broker-balance-line broker-balance-line-muted">
-                        Daily min profit floor: <strong>${Number(account.dailyMinProfitUsd).toFixed(0)}</strong>
-                        {' '}(all trades on this account)
-                      </p>
+                      (() => {
+                        const gate = account.dailyMinProfitGate?.istDay === istToday() ? account.dailyMinProfitGate : null;
+                        return (
+                          <p className={`broker-balance-line broker-balance-line-muted${gate?.lockHit ? ' broker-lock-hit' : ''}`} title={gate?.stopReason}>
+                            Profit lock from <strong>${Number(account.dailyMinProfitUsd).toFixed(0)}</strong>, give back{' '}
+                            {account.dailyProfitLockGivebackPct ?? 30}%
+                            {gate?.lockHit
+                              ? <> · <strong>Locked today at ${Number(gate.lockUsd ?? 0).toFixed(2)}</strong>: new trades off till tomorrow</>
+                              : gate?.minProfitMet
+                                ? <> · peak ${Number(gate.peakPnlUsd ?? 0).toFixed(2)}, lock <strong>${Number(gate.lockUsd ?? 0).toFixed(2)}</strong></>
+                                : <> · not reached today</>}
+                          </p>
+                        );
+                      })()
                     ) : null}
                   </div>
                   <span className={`connection-badge ${account.connectionStatus.toLowerCase()}`}>
@@ -537,7 +562,7 @@ export function BrokerAccounts() {
                       {account.platform === 'MT5' ? (
                         <>
                           <label>
-                            Daily min profit (USD, 0 = off)
+                            Profit lock start (USD, 0 = off)
                             <input
                               value={editDraft.dailyMinProfitUsd}
                               onChange={(event) =>
@@ -549,14 +574,15 @@ export function BrokerAccounts() {
                             />
                           </label>
                           <label>
-                            Floor approach band (USD, 0 = auto)
+                            Give back (% of today's peak, 5–90)
                             <input
-                              value={editDraft.dailyMinProfitApproachUsd}
+                              value={editDraft.dailyProfitLockGivebackPct}
                               onChange={(event) =>
-                                setEditDraft({ ...editDraft, dailyMinProfitApproachUsd: event.target.value })
+                                setEditDraft({ ...editDraft, dailyProfitLockGivebackPct: event.target.value })
                               }
                               type="number"
-                              min={0}
+                              min={5}
+                              max={90}
                               step={1}
                             />
                           </label>
@@ -564,9 +590,11 @@ export function BrokerAccounts() {
                       ) : null}
                     </div>
                     <p className="broker-edit-note">
-                      Credential changes disconnect the terminal. Daily min profit applies to every trade on this MT5
-                      account (Telegram, Fusion, manual, auto-trade). Losers close near the floor after the min is met;
-                      winners keep profit protect.
+                      Credential changes disconnect the terminal. Profit lock covers every trade on this MT5 account
+                      (Telegram, Fusion, manual, multi, auto-trade). It starts once today's profit reaches the start
+                      amount, then trails the day's peak (profit is unlimited). If the profit falls back by the give-back
+                      share, every open trade closes and new trades stay off until tomorrow (IST). A day in loss is never
+                      touched. Example: start $50, give back 30%: peak $120 → lock $84.
                     </p>
                     {editError && <p className="form-error" role="alert">{editError}</p>}
                     <button className="submit-button broker-submit broker-edit-save" type="submit" disabled={editSaving}>

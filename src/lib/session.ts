@@ -22,6 +22,10 @@ export interface SessionUser {
   id: string;
   email: string;
   role: 'user' | 'admin' | 'super_admin';
+  /** Full name from the profile, when set. */
+  name?: string;
+  /** Changes when the photo changes; empty when the user has never set one. */
+  avatarVersion?: string;
 }
 
 export async function getSessionUser(): Promise<SessionUser | null> {
@@ -35,7 +39,9 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) return null;
-    const result = (await response.json()) as { user?: { _id?: string; id?: string; email?: string; role?: string } | null };
+    const result = (await response.json()) as {
+      user?: { _id?: string; id?: string; email?: string; role?: string; fullName?: string; avatarUpdatedAt?: string } | null;
+    };
     const row = result.user;
     if (!row?.email) return null;
     return {
@@ -43,6 +49,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       email: row.email,
       role:
         row.role === 'super_admin' ? 'super_admin' : row.role === 'admin' ? 'admin' : 'user',
+      name: row.fullName?.trim() || undefined,
+      avatarVersion: row.avatarUpdatedAt ? String(new Date(row.avatarUpdatedAt).getTime()) : undefined,
     };
   } catch {
     return null;

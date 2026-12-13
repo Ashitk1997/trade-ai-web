@@ -11,6 +11,8 @@ import {
   type FusionVerifyResult,
 } from '@/lib/fusion-agent-fetch';
 import { FusionAgentHelpBox } from './fusion-agent-help-box';
+import { LossGuardFields } from './loss-guard-fields';
+import { EMPTY_LOSS_GUARD_FORM } from '@/lib/profit-protect-types';
 import { useFusionLocale } from './fusion-agent-locale';
 
 const TFS = ['5m', '15m', '30m', '1h', '4h'] as const;
@@ -621,6 +623,15 @@ export function FusionAgentSettingsTab({
                   />
                 </label>
               </div>
+              <LossGuardFields
+                value={settings.mt5ProfitProtect?.lossGuardForm ?? EMPTY_LOSS_GUARD_FORM}
+                onChange={(lossGuardForm) =>
+                  onChange({
+                    ...settings,
+                    mt5ProfitProtect: { ...settings.mt5ProfitProtect, lossGuardForm },
+                  })
+                }
+              />
             </div>
           </div>
           </>
