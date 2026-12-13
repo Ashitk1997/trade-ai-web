@@ -3,6 +3,7 @@ node_modules/
 build/
 release/
 release-web/
+dist/
 out/
 coverage/
 .env

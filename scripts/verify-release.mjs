@@ -1,13 +1,14 @@
 /**
- * Sanity-check release-web before uploading to EC2.
- * Run: node scripts/verify-release.mjs
+ * Sanity-check a release folder before deploying.
+ * Run: node scripts/verify-release.mjs [folder]   (default: release-web)
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const releaseDir = path.join(root, 'release-web');
+const releaseName = process.argv[2] || 'release-web';
+const releaseDir = path.join(root, releaseName);
 const errors = [];
 
 function requirePath(rel, label = rel) {
@@ -45,8 +46,8 @@ if (existsSync(staticRoot)) {
 if (errors.length) {
   console.error('Release verification FAILED:\n');
   for (const line of errors) console.error(`  - ${line}`);
-  console.error('\nFix: npm run build (from trade-ai-web), upload the entire release-web/ folder.');
+  console.error(`\nFix: npm run build (from trade-ai-web), upload the entire ${releaseName}/ folder.`);
   process.exit(1);
 }
 
-console.log('Release verification OK — safe to deploy release-web/ as a whole folder.');
+console.log(`Release verification OK — safe to deploy ${releaseName}/ as a whole folder.`);
