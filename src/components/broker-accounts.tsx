@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Activity, CircleAlert, LoaderCircle, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, Unplug, Wifi, X } from 'lucide-react';
 import { brokerAccountLabel, brokerAccountTitle } from '@/lib/broker-account-label';
+import { InfoTip } from './info-tip';
 type ConnectionStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'DEGRADED' | 'UNKNOWN';
 type TradingMode = 'PAPER_TRADING' | 'LIVE';
 type BrokerAccount = {
@@ -572,7 +573,7 @@ export function BrokerAccounts() {
                       {account.platform === 'MT5' ? (
                         <>
                           <label>
-                            Profit lock start (USD, 0 = off)
+                            <span className="field-label-row">Profit lock start (USD, 0 = off)<InfoTip k="bkLockStart" /></span>
                             <input
                               value={editDraft.dailyMinProfitUsd}
                               onChange={(event) =>
@@ -584,7 +585,7 @@ export function BrokerAccounts() {
                             />
                           </label>
                           <label>
-                            Give back (% of today's peak, 5–90)
+                            <span className="field-label-row">Give back (% of today's peak, 5–90)<InfoTip k="bkLockGiveback" /></span>
                             <input
                               value={editDraft.dailyProfitLockGivebackPct}
                               onChange={(event) =>
@@ -604,7 +605,7 @@ export function BrokerAccounts() {
                                 setEditDraft({ ...editDraft, dailyProfitLockKeepTrading: event.target.checked })
                               }
                             />
-                            Keep trading after the lock (optional)
+                            Keep trading after the lock (optional) <InfoTip k="bkLockKeep" />
                           </label>
                         </>
                       ) : null}

@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Circle, ImagePlus, Loader2, X } from 'lucide-react';
+import { gstBuyerBody, type GstBuyer } from '@/lib/gst';
 
 type Quote = {
   planId: string;
   planName: string;
-  amountUsd: number;
   amountInr: number;
+  priceInr?: number;
+  tax?: { ratePercent: number; totalTaxInr: number; taxableInr: number; intraState: boolean } | null;
   qrDataUrl: string;
   payeeName: string;
   upiIdMasked: string;
@@ -84,7 +86,9 @@ export function ManualPaymentWizard({
   open,
   onClose,
   onSubmitted,
+  gstBuyer,
 }: {
+  gstBuyer?: GstBuyer | null;
   planId: string;
   planName: string;
   open: boolean;
@@ -104,14 +108,17 @@ export function ManualPaymentWizard({
 
   const loadQuote = useCallback(async () => {
     setError('');
-    const response = await fetch(`/api/billing/manual-payment/quote?planId=${encodeURIComponent(planId)}`, { cache: 'no-store' });
+    const params = new URLSearchParams({ planId });
+    if (gstBuyer?.stateCode) params.set('state', gstBuyer.stateCode);
+    if (gstBuyer?.gstin.trim()) params.set('gstin', gstBuyer.gstin.trim().toUpperCase());
+    const response = await fetch(`/api/billing/manual-payment/quote?${params.toString()}`, { cache: 'no-store' });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       setError(payload.message ?? 'Could not load payment QR.');
       return;
     }
     setQuote(payload as Quote);
-  }, [planId]);
+  }, [planId, gstBuyer]);
 
   useEffect(() => {
     if (!open) return;
@@ -164,7 +171,13 @@ export function ManualPaymentWizard({
       const response = await fetch('/api/billing/manual-payment/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planId, payerName: payerName.trim(), utr: utr.trim(), screenshotDataUrl }),
+        body: JSON.stringify({
+          planId,
+          payerName: payerName.trim(),
+          utr: utr.trim(),
+          screenshotDataUrl,
+          ...gstBuyerBody(gstBuyer),
+        }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -212,7 +225,12 @@ export function ManualPaymentWizard({
           </div>
           {quote ? (
             <span className="mp-amount-pill">
-              ₹{quote.amountInr.toLocaleString('en-IN')} <small>(${quote.amountUsd})</small>
+              ₹{quote.amountInr.toLocaleString('en-IN')}
+              {quote.tax ? (
+                <small>
+                  {` (₹${quote.tax.taxableInr.toLocaleString('en-IN')} + ${quote.tax.ratePercent}% GST ₹${quote.tax.totalTaxInr.toLocaleString('en-IN')})`}
+                </small>
+              ) : null}
             </span>
           ) : null}
           <button type="button" className="icon-button" onClick={onClose} aria-label="Close" disabled={busy}>

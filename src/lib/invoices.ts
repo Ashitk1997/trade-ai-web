@@ -1,4 +1,21 @@
-/** Invoice / payment receipt as returned by the API (no GST). */
+/** GST charged on an invoice; amountInr is then the total incl. GST. */
+export type InvoiceTax = {
+  ratePercent: number;
+  taxableInr: number;
+  cgstInr: number;
+  sgstInr: number;
+  igstInr: number;
+  totalTaxInr: number;
+  totalInr: number;
+  intraState: boolean;
+  sellerGstin: string;
+  sellerStateCode: string;
+  placeOfSupply: string;
+  buyerGstin?: string;
+  sacCode: string;
+};
+
+/** Invoice / payment receipt as returned by the API (`tax` set when GST was charged). */
 export type Invoice = {
   id: string;
   invoiceNo: string;
@@ -12,14 +29,14 @@ export type Invoice = {
   periodStart?: string;
   periodEnd?: string;
   amountInr: number;
-  amountUsd: number;
-  method: 'upi' | 'complimentary';
+  method: 'upi' | 'razorpay' | 'complimentary';
   source: 'payment' | 'owner_grant';
   utr?: string;
   payerName?: string;
   issuedAt: string;
   seller: { name: string; address: string; email: string; phone: string; pan: string; footer: string };
   note?: string;
+  tax?: InvoiceTax | null;
   status: 'paid';
 };
 
@@ -30,7 +47,6 @@ export type PaymentHistoryRow = {
   planId: string;
   kind?: 'plan' | 'addon';
   amountInr: number;
-  amountUsd: number;
   payerName?: string;
   utr: string;
   status: 'pending' | 'approved' | 'rejected' | string;
@@ -50,12 +66,13 @@ export function periodLabel(inv: Pick<Invoice, 'periodStart' | 'periodEnd'>): st
 }
 
 export function methodLabel(inv: Pick<Invoice, 'method'>): string {
-  return inv.method === 'complimentary' ? 'Complimentary (owner)' : 'UPI';
+  return inv.method === 'complimentary' ? 'Complimentary (owner)' : inv.method === 'razorpay' ? 'Razorpay' : 'UPI';
 }
 
 /** CSV that Excel opens directly (UTF-8 BOM so ₹ shows correctly). */
 export function invoicesToCsv(rows: Invoice[]): string {
-  const head = ['Invoice no', 'Date', 'Customer', 'Email', 'Item', 'Period from', 'Period to', 'Amount INR', 'Amount USD', 'Method', 'UTR'];
+  const head = ['Invoice no', 'Date', 'Customer', 'Email', 'Item', 'Period from', 'Period to', 'Amount INR', 'Method', 'UTR',
+    'Taxable INR', 'CGST', 'SGST', 'IGST', 'GST total', 'Place of supply', 'Buyer GSTIN'];
   const esc = (v: unknown) => {
     const s = v === undefined || v === null ? '' : String(v);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -70,9 +87,15 @@ export function invoicesToCsv(rows: Invoice[]): string {
       r.periodStart ? formatDate(r.periodStart) : '',
       r.periodEnd ? formatDate(r.periodEnd) : '',
       r.amountInr,
-      r.amountUsd,
       methodLabel(r),
       r.utr ?? '',
+      r.tax?.taxableInr ?? '',
+      r.tax?.cgstInr ?? '',
+      r.tax?.sgstInr ?? '',
+      r.tax?.igstInr ?? '',
+      r.tax?.totalTaxInr ?? '',
+      r.tax?.placeOfSupply ?? '',
+      r.tax?.buyerGstin ?? '',
     ]
       .map(esc)
       .join(','),

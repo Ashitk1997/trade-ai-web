@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { Building2, CalendarRange, Download, FileText, Gift, IndianRupee, Loader2, Save, Search } from 'lucide-react';
+import { Building2, CalendarRange, Download, FileText, IndianRupee, Loader2, Save, Search } from 'lucide-react';
 import { EmptyState, Metric, OwnerHeader, ownerFetch, RefreshButton, SectionHead, useOwnerData } from './owner-shared';
+import { GST_STATES, gstStateName } from '@/lib/gst';
 import { downloadText, formatDate, formatInr, invoicesToCsv, methodLabel, periodLabel, type Invoice, type InvoiceSeller } from '@/lib/invoices';
 
 type InvoiceList = {
@@ -15,8 +16,7 @@ type InvoiceList = {
     count: number;
     paidCount: number;
     amountInr: number;
-    amountUsd: number;
-    byMonth: { month: string; count: number; amountInr: number; amountUsd: number }[];
+    byMonth: { month: string; count: number; amountInr: number }[];
   };
 };
 
@@ -130,8 +130,7 @@ export function OwnerInvoices() {
         {data ? (
           <div className="metrics-grid inv-metrics">
             <Metric icon={<FileText size={15} />} label="Invoices" value={data.totals.count} hint={`${data.totals.paidCount} paid · ${data.totals.count - data.totals.paidCount} complimentary`} />
-            <Metric icon={<IndianRupee size={15} />} tone="ok" label="Collected (INR)" value={formatInr(data.totals.amountInr)} hint="UPI payments in this filter" />
-            <Metric icon={<Gift size={15} />} label="Collected (USD list)" value={`$${data.totals.amountUsd.toLocaleString('en-US')}`} />
+            <Metric icon={<IndianRupee size={15} />} tone="ok" label="Collected (INR)" value={formatInr(data.totals.amountInr)} hint="Payments in this filter" />
           </div>
         ) : null}
 
@@ -216,20 +215,46 @@ export function OwnerInvoices() {
   );
 }
 
-const EMPTY_SELLER: InvoiceSeller = { name: '', address: '', email: '', phone: '', pan: '', footer: '' };
+type SellerForm = InvoiceSeller & {
+  gstEnabled: boolean;
+  gstin: string;
+  gstStateCode: string;
+  gstRatePercent: number;
+  sacCode: string;
+};
+
+const EMPTY_SELLER: SellerForm = {
+  name: '',
+  address: '',
+  email: '',
+  phone: '',
+  pan: '',
+  footer: '',
+  gstEnabled: false,
+  gstin: '',
+  gstStateCode: '',
+  gstRatePercent: 18,
+  sacCode: '',
+};
+
+/** Only the form's own fields (the API also sends the state list). */
+const pickForm = (data: Partial<SellerForm>): SellerForm =>
+  Object.fromEntries(
+    (Object.keys(EMPTY_SELLER) as (keyof SellerForm)[]).map((k) => [k, data[k] ?? EMPTY_SELLER[k]]),
+  ) as SellerForm;
 
 function SellerSettings() {
-  const { data, error, reload } = useOwnerData<InvoiceSeller>(`${BASE}/invoice-settings`);
-  const [form, setForm] = useState<InvoiceSeller>(EMPTY_SELLER);
+  const { data, error, reload } = useOwnerData<SellerForm>(`${BASE}/invoice-settings`);
+  const [form, setForm] = useState<SellerForm>(EMPTY_SELLER);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [saveError, setSaveError] = useState('');
 
   useEffect(() => {
-    if (data) setForm({ ...EMPTY_SELLER, ...data });
+    if (data) setForm(pickForm(data));
   }, [data]);
 
-  const dirty = useMemo(() => !!data && JSON.stringify({ ...EMPTY_SELLER, ...data }) !== JSON.stringify(form), [data, form]);
+  const dirty = useMemo(() => !!data && JSON.stringify(pickForm(data)) !== JSON.stringify(form), [data, form]);
 
   async function save() {
     setSaving(true);
@@ -268,6 +293,69 @@ function SellerSettings() {
         {field('pan', 'PAN (optional)')}
         {field('address', 'Address', { area: true })}
         {field('footer', 'Footer note (optional)', { area: true, placeholder: 'Thank you for your business.' })}
+      </div>
+
+      <SectionHead icon={<IndianRupee size={16} />} eyebrow="GST" title="Goods and Services Tax" />
+      <p className="zone-copy">
+        Keep GST off until you are registered: a seller without a GSTIN may not charge GST. When on, GST is added on
+        top of the plan price: CGST + SGST for buyers in {form.gstStateCode ? gstStateName(form.gstStateCode) : 'your state'},
+        IGST for other states. Confirm the rate and SAC code with your CA.
+      </p>
+      <div className="inv-settings">
+        <label>
+          GSTIN
+          <input
+            value={form.gstin}
+            placeholder="27ABCDE1234F1Z5"
+            maxLength={15}
+            onChange={(e) => {
+              const gstin = e.target.value.toUpperCase();
+              const code = gstin.slice(0, 2);
+              setForm({ ...form, gstin, gstStateCode: GST_STATES.some((s) => s.code === code) ? code : form.gstStateCode });
+            }}
+          />
+        </label>
+        <label>
+          Your state
+          <select
+            value={form.gstStateCode}
+            disabled={form.gstin.length >= 2}
+            title={form.gstin.length >= 2 ? 'Taken from the GSTIN' : undefined}
+            onChange={(e) => setForm({ ...form, gstStateCode: e.target.value })}
+          >
+            <option value="">Select state</option>
+            {GST_STATES.map((s) => (
+              <option key={s.code} value={s.code}>
+                {s.code} · {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          GST rate (%)
+          <input
+            type="number"
+            min={0}
+            max={40}
+            step={0.01}
+            value={form.gstRatePercent}
+            onChange={(e) => setForm({ ...form, gstRatePercent: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          SAC code
+          <input value={form.sacCode} placeholder="e.g. 998314" maxLength={8} onChange={(e) => setForm({ ...form, sacCode: e.target.value.trim() })} />
+        </label>
+        <label className="inv-wide">
+          <span>
+            <input
+              type="checkbox"
+              checked={form.gstEnabled}
+              onChange={(e) => setForm({ ...form, gstEnabled: e.target.checked })}
+            />{' '}
+            Charge GST on new payments {form.gstEnabled ? '(ON)' : '(OFF)'}
+          </span>
+        </label>
       </div>
       {saveError ? <p className="form-error">{saveError}</p> : null}
       {message ? <p className="inv-saved">{message}</p> : null}

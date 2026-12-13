@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LossGuardFields } from './loss-guard-fields';
+import { InfoTip } from './info-tip';
 import { TelegramParserTemplates } from './telegram-parser-templates';
 import {
   EMPTY_LOSS_GUARD_FORM,
@@ -1022,7 +1023,7 @@ export function TelegramGroupSignalsPanel() {
                         />
                       </label>
                       <label>
-                        Entry tolerance (pts)
+                        <span className="field-label-row">Entry tolerance (pts)<InfoTip k="tgEntryTol" /></span>
                         <input value={entryTol} onChange={(e) => setEntryTol(e.target.value)} placeholder="3" />
                       </label>
                     </div>
@@ -1047,19 +1048,20 @@ export function TelegramGroupSignalsPanel() {
                       <span className="zone-copy">
                         Click to trail on live SL (no fixed TP) or use signal TP when off.
                       </span>
+                      <InfoTip k="tgTrail" />
                     </div>
                     {trailEnabled ? (
                       <div className="tg-auto-trade-default">
                         <label>
-                          Start trail after (pts peak)
+                          <span className="field-label-row">Start trail after (pts peak)<InfoTip k="tgTrailStart" /></span>
                           <input value={trailStart} onChange={(e) => setTrailStart(e.target.value)} placeholder="20" />
                         </label>
                         <label>
-                          Trail SL upside (BUY step pts)
+                          <span className="field-label-row">Trail SL upside (BUY step pts)<InfoTip k="tgTrailStep" /></span>
                           <input value={trailUpside} onChange={(e) => setTrailUpside(e.target.value)} placeholder="5" />
                         </label>
                         <label>
-                          Trail SL downside (SELL step pts)
+                          <span className="field-label-row">Trail SL downside (SELL step pts)<InfoTip k="tgTrailStep" /></span>
                           <input value={trailDownside} onChange={(e) => setTrailDownside(e.target.value)} placeholder="5" />
                         </label>
                       </div>
@@ -1116,12 +1118,12 @@ export function TelegramGroupSignalsPanel() {
                                         patchSmartOrder(account.id, { enabled: e.target.checked })
                                       }
                                     />
-                                    <span>Smart Order (this account) — smart + signal order both</span>
+                                    <span>Smart Order (this account) — smart + signal order both</span> <InfoTip k="tgSmart" />
                                   </label>
                                   {smart.enabled ? (
                                     <div className="tg-auto-trade-default">
                                       <label>
-                                        Smart lots
+                                        <span className="field-label-row">Smart lots<InfoTip k="tgSmartLevels" /></span>
                                         <input
                                           inputMode="decimal"
                                           value={smart.volume}
@@ -1166,6 +1168,7 @@ export function TelegramGroupSignalsPanel() {
                                     }
                                   />
                                   <span>Profit protection</span>
+                                  <InfoTip k="ppMain" />
                                 </label>
                                 {pp.enabled ? (
                                   <>
@@ -1181,7 +1184,7 @@ export function TelegramGroupSignalsPanel() {
                                     </p>
                                     <div className="tg-pp-fields">
                                       <label>
-                                        Peak lock % (50–99, optional)
+                                        <span className="field-label-row">Peak lock % (50–99, optional)<InfoTip k="ppPeakLock" /></span>
                                         <input
                                           value={pp.bookPct}
                                           onChange={(e) =>
@@ -1192,7 +1195,7 @@ export function TelegramGroupSignalsPanel() {
                                         />
                                       </label>
                                       <label>
-                                        First book retrace % (blank = 100 − peak lock)
+                                        <span className="field-label-row">First book retrace % (blank = 100 − peak lock)<InfoTip k="ppBookRetrace" /></span>
                                         <input
                                           value={pp.bookRetracePct}
                                           onChange={(e) =>
@@ -1203,7 +1206,7 @@ export function TelegramGroupSignalsPanel() {
                                         />
                                       </label>
                                       <label>
-                                        Close on first retrace % (1–100 lots)
+                                        <span className="field-label-row">Close on first retrace % (1–100 lots)<InfoTip k="ppBookVolume" /></span>
                                         <input
                                           value={pp.bookVolumePct}
                                           onChange={(e) =>
@@ -1213,7 +1216,7 @@ export function TelegramGroupSignalsPanel() {
                                         />
                                       </label>
                                       <label>
-                                        Full close retrace % (0 = off)
+                                        <span className="field-label-row">Full close retrace % (0 = off)<InfoTip k="ppFullRetrace" /></span>
                                         <input
                                           value={pp.fullCloseRetracePct}
                                           onChange={(e) =>
@@ -1226,7 +1229,7 @@ export function TelegramGroupSignalsPanel() {
                                         />
                                       </label>
                                       <label>
-                                        Min peak (pts)
+                                        <span className="field-label-row">Min peak (pts)<InfoTip k="ppMinPeak" /></span>
                                         <input
                                           value={pp.minPeakPoints}
                                           onChange={(e) =>
@@ -1247,11 +1250,11 @@ export function TelegramGroupSignalsPanel() {
                                             })
                                           }
                                         />
-                                        <span>Min peak from signal risk (AUTO-style)</span>
+                                        <span>Min peak from signal risk (AUTO-style)</span> <InfoTip k="ppMinPeak" />
                                       </label>
                                       {pp.minPeakMode === 'RISK_PCT' ? (
                                         <label>
-                                          Min peak (% of SL risk)
+                                          <span className="field-label-row">Min peak (% of SL risk)<InfoTip k="ppMinPeak" /></span>
                                           <input
                                             value={pp.minRiskPct}
                                             onChange={(e) =>
@@ -1263,7 +1266,7 @@ export function TelegramGroupSignalsPanel() {
                                         </label>
                                       ) : null}
                                       <label>
-                                        Re-entry SL (pts)
+                                        <span className="field-label-row">Re-entry SL (pts)<InfoTip k="ppReentrySl" /></span>
                                         <input
                                           value={pp.reEntrySlPoints}
                                           onChange={(e) =>
@@ -1274,7 +1277,7 @@ export function TelegramGroupSignalsPanel() {
                                         />
                                       </label>
                                       <label>
-                                        Max cycles (0 = unlimited)
+                                        <span className="field-label-row">Max cycles (0 = unlimited)<InfoTip k="ppMaxCycles" /></span>
                                         <input
                                           value={pp.maxCycles}
                                           onChange={(e) =>
@@ -1291,7 +1294,7 @@ export function TelegramGroupSignalsPanel() {
                                             patchProfitProtect(account.id, { reEntryEnabled: e.target.checked })
                                           }
                                         />
-                                        <span>Re-entry after flat</span>
+                                        <span>Re-entry after flat</span> <InfoTip k="ppReentry" />
                                       </label>
                                       <label className="lab-inline-check tg-pp-check">
                                         <input
@@ -1304,7 +1307,7 @@ export function TelegramGroupSignalsPanel() {
                                           }
                                           disabled={!pp.reEntryEnabled}
                                         />
-                                        <span>Re-entry volume = last book close</span>
+                                        <span>Re-entry volume = last book close</span> <InfoTip k="ppReentryVolume" />
                                       </label>
                                       <label className="lab-inline-check tg-pp-check">
                                         <input
@@ -1314,7 +1317,7 @@ export function TelegramGroupSignalsPanel() {
                                             patchProfitProtect(account.id, { untilTpOnly: e.target.checked })
                                           }
                                         />
-                                        <span>Keep signal TP on broker</span>
+                                        <span>Keep signal TP on broker</span> <InfoTip k="ppKeepTp" />
                                       </label>
                                       <label className="lab-inline-check tg-pp-check">
                                         <input
@@ -1324,7 +1327,7 @@ export function TelegramGroupSignalsPanel() {
                                             patchProfitProtect(account.id, { oppositeFilter: e.target.checked })
                                           }
                                         />
-                                        <span>Stop if price hits signal SL</span>
+                                        <span>Stop if price hits signal SL</span> <InfoTip k="ppOpposite" />
                                       </label>
                                       <label className="lab-inline-check tg-pp-check">
                                         <input
@@ -1336,7 +1339,7 @@ export function TelegramGroupSignalsPanel() {
                                             })
                                           }
                                         />
-                                        <span>Partial close at signal TP1 / TP2</span>
+                                        <span>Partial close at signal TP1 / TP2</span> <InfoTip k="ppLadder" />
                                       </label>
                                       {pp.targetLadderEnabled ? (
                                         <p className="zone-copy tg-pp-hint">
@@ -1347,7 +1350,7 @@ export function TelegramGroupSignalsPanel() {
                                       {pp.targetLadderEnabled ? (
                                         <div className="tg-pp-fields tg-pp-fields-inline">
                                           <label>
-                                            TP1 close (% of entry lots)
+                                            <span className="field-label-row">TP1 close (% of entry lots)<InfoTip k="tgLadderPct" /></span>
                                             <input
                                               value={pp.targetLadderTp1Pct}
                                               onChange={(e) =>
@@ -1360,7 +1363,7 @@ export function TelegramGroupSignalsPanel() {
                                             />
                                           </label>
                                           <label>
-                                            TP2 close (% of entry lots)
+                                            <span className="field-label-row">TP2 close (% of entry lots)<InfoTip k="tgLadderPct" /></span>
                                             <input
                                               value={pp.targetLadderTp2Pct}
                                               onChange={(e) =>

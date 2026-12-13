@@ -61,6 +61,7 @@ import {
   type ProfitProtectForm,
 } from '@/lib/profit-protect-types';
 import { LossGuardFields } from '@/components/loss-guard-fields';
+import { InfoTip } from '@/components/info-tip';
 import { SymbolInput } from './symbol-input';
 
 type StrategyId =
@@ -181,6 +182,9 @@ type AutoTradeSession = {
   lossGuardBufferMode?: 'pips' | 'usd';
   lossGuardBufferUsd?: number;
   lossGuardReEntryDelaySec?: number;
+  lossGuardAiReentry?: boolean;
+  lossGuardAiSlPoints?: number;
+  lossGuardAiMinScore?: number;
   realizedPointsToday?: number;
   closeOnOppositeSignal?: boolean;
   lastSignal?: 'BUY' | 'SELL' | 'HOLD';
@@ -520,6 +524,9 @@ export function AutoTradeConsole() {
         bufferPips: row.lossGuardBufferPips,
         bufferUsdPer001: row.lossGuardBufferUsd,
         reEntryDelaySec: row.lossGuardReEntryDelaySec,
+        aiReentry: row.lossGuardAiReentry,
+        aiReentrySlPoints: row.lossGuardAiSlPoints,
+        aiReentryMinScore: row.lossGuardAiMinScore,
       }),
     );
     if (row.closeOnOppositeSignal !== undefined) setCloseOnOppositeSignal(row.closeOnOppositeSignal);
@@ -963,6 +970,9 @@ export function AutoTradeConsole() {
               lossGuardBufferMode: lg.bufferMode,
               lossGuardBufferUsd: lg.bufferUsdPer001,
               lossGuardReEntryDelaySec: lg.reEntryDelaySec,
+              lossGuardAiReentry: lg.aiReentry,
+              lossGuardAiSlPoints: lg.aiReentrySlPoints,
+              lossGuardAiMinScore: lg.aiReentryMinScore,
             };
           })(),
           closeOnOppositeSignal: enableTargetTrailing ? false : closeOnOppositeSignal,
@@ -1276,7 +1286,7 @@ export function AutoTradeConsole() {
               </p>
               <div className="broker-form-grid strategy-form-grid">
                 <label>
-                  Engine run mode
+                  <span className="field-label-row">Engine run mode<InfoTip k="atRunMode" /></span>
                   <select
                     value={engineRunMode}
                     onChange={(e) => setEngineRunMode(e.target.value as EngineRunMode)}
@@ -1336,7 +1346,7 @@ export function AutoTradeConsole() {
                 </label>
                 <label>Symbol<SymbolInput value={symbol} onValueChange={setSymbol} required maxLength={32} /></label>
                 <label>
-                  Volume (lots; pyramid base)
+                  <span className="field-label-row">Volume (lots; pyramid base)<InfoTip k="atVolume" /></span>
                   <input
                     value={volume}
                     onChange={(e) => setVolume(e.target.value)}
@@ -1413,12 +1423,12 @@ export function AutoTradeConsole() {
                         }
                       }}
                     />
-                    <span>Enable capital growth mode on this session</span>
+                    <span>Enable capital growth mode on this session</span> <InfoTip k="atGrowth" />
                   </label>
                 </div>
                 <div className="broker-form-grid strategy-form-grid">
                   <label>
-                    Min profit / trade ($)
+                    <span className="field-label-row">Min profit / trade ($)<InfoTip k="atGrowthProfit" /></span>
                     <input
                       value={capitalGrowthMinProfitUsd}
                       onBlur={() => {
@@ -1435,7 +1445,7 @@ export function AutoTradeConsole() {
                     />
                   </label>
                   <label>
-                    Max parallel entries
+                    <span className="field-label-row">Max parallel entries<InfoTip k="atGrowthMaxOpen" /></span>
                     <input
                       value={capitalGrowthMaxOpen}
                       onBlur={() => {
@@ -1451,7 +1461,7 @@ export function AutoTradeConsole() {
                     />
                   </label>
                   <label>
-                    Base lot (before equity tiers)
+                    <span className="field-label-row">Base lot (before equity tiers)<InfoTip k="atGrowthBaseLot" /></span>
                     <input
                       value={capitalGrowthBaseLot}
                       onChange={(e) => setCapitalGrowthBaseLot(e.target.value)}
@@ -1468,7 +1478,7 @@ export function AutoTradeConsole() {
                       onChange={(e) => setCapitalGrowthEquityLotTiers(e.target.checked)}
                       disabled={!enableCapitalGrowthMode}
                     />
-                    <span>Scale lot from broker equity (off = fixed base lot only)</span>
+                    <span>Scale lot from broker equity (off = fixed base lot only)</span> <InfoTip k="atGrowthTiers" />
                   </label>
                   <label className="lab-toggle">
                     <input
@@ -1482,7 +1492,7 @@ export function AutoTradeConsole() {
                       }}
                       disabled={!enableCapitalGrowthMode}
                     />
-                    <span>Continuous entries (~12s scan + M5 robot when a slot is empty)</span>
+                    <span>Continuous entries (~12s scan + M5 robot when a slot is empty)</span> <InfoTip k="atGrowthContinuous" />
                   </label>
                   <label className="lab-toggle">
                     <input
@@ -1491,7 +1501,7 @@ export function AutoTradeConsole() {
                       onChange={(e) => setCapitalGrowthAutoFlip(e.target.checked)}
                       disabled={!enableCapitalGrowthMode}
                     />
-                    <span>Auto close opposite: live M5 विरुद्धचे legs ~18s नंतर बंद (आडवे राहू शकतात)</span>
+                    <span>Auto close opposite: live M5 विरुद्धचे legs ~18s नंतर बंद (आडवे राहू शकतात)</span> <InfoTip k="atGrowthFlip" />
                   </label>
                 </div>
             </div>
@@ -1511,11 +1521,11 @@ export function AutoTradeConsole() {
               <div className="broker-form-grid strategy-form-grid">
                 {showPointRisk && (
                   <>
-                    <label>Max SL (pts)<input value={stopLossPoints} onChange={(e) => setStopLossPoints(e.target.value)} inputMode="decimal" required /></label>
-                    <label>Target 1 (pts, 0=strategy)<input value={takeProfitPoints} onChange={(e) => setTakeProfitPoints(e.target.value)} inputMode="decimal" required /></label>
-                    <label>Target 2 (pts, 0=strategy)<input value={takeProfit2Points} onChange={(e) => setTakeProfit2Points(e.target.value)} inputMode="decimal" required /></label>
-                    <label>Target 3 (pts, 0=strategy)<input value={takeProfit3Points} onChange={(e) => setTakeProfit3Points(e.target.value)} inputMode="decimal" required /></label>
-                    <label>Trail buffer (pts)<input value={trailBufferPoints} onChange={(e) => setTrailBufferPoints(e.target.value)} inputMode="decimal" required /></label>
+                    <label><span className="field-label-row">Max SL (pts)<InfoTip k="atMaxSl" /></span><input value={stopLossPoints} onChange={(e) => setStopLossPoints(e.target.value)} inputMode="decimal" required /></label>
+                    <label><span className="field-label-row">Target 1 (pts, 0=strategy)<InfoTip k="atTargets" /></span><input value={takeProfitPoints} onChange={(e) => setTakeProfitPoints(e.target.value)} inputMode="decimal" required /></label>
+                    <label><span className="field-label-row">Target 2 (pts, 0=strategy)<InfoTip k="atTargets" /></span><input value={takeProfit2Points} onChange={(e) => setTakeProfit2Points(e.target.value)} inputMode="decimal" required /></label>
+                    <label><span className="field-label-row">Target 3 (pts, 0=strategy)<InfoTip k="atTargets" /></span><input value={takeProfit3Points} onChange={(e) => setTakeProfit3Points(e.target.value)} inputMode="decimal" required /></label>
+                    <label><span className="field-label-row">Trail buffer (pts)<InfoTip k="atTrailBuffer" /></span><input value={trailBufferPoints} onChange={(e) => setTrailBufferPoints(e.target.value)} inputMode="decimal" required /></label>
                   </>
                 )}
                 {showTrailPyramid && (
@@ -1527,10 +1537,10 @@ export function AutoTradeConsole() {
                         checked={enableTargetTrailing}
                         onChange={(e) => setEnableTargetTrailing(e.target.checked)}
                       />
-                      <span>Backtest exits (wick high trail)</span>
+                      <span>Backtest exits (wick high trail)</span> <InfoTip k="atTrailing" />
                     </label>
                     <label>
-                      Peak lock %
+                      <span className="field-label-row">Peak lock %<InfoTip k="atTrailLock" /></span>
                       <input
                         value={trailPeakLockPct}
                         onChange={(e) => setTrailPeakLockPct(e.target.value)}
@@ -1541,7 +1551,7 @@ export function AutoTradeConsole() {
                       />
                     </label>
                     <label>
-                      Min book (pts, 0=off)
+                      <span className="field-label-row">Min book (pts, 0=off)<InfoTip k="atMinBook" /></span>
                       <input
                         value={trailMinProfitLockPoints}
                         onChange={(e) => setTrailMinProfitLockPoints(e.target.value)}
@@ -1551,10 +1561,10 @@ export function AutoTradeConsole() {
                     </label>
                     <label className="lab-toggle">
                       <input type="checkbox" checked={enablePyramidLayers} onChange={(e) => setEnablePyramidLayers(e.target.checked)} />
-                      <span>Pyramid layers</span>
+                      <span>Pyramid layers</span> <InfoTip k="atPyramid" />
                     </label>
                     <label>
-                      Max layers
+                      <span className="field-label-row">Max layers<InfoTip k="atMaxLayers" /></span>
                       <input
                         type="number"
                         min={1}
@@ -1566,7 +1576,7 @@ export function AutoTradeConsole() {
                       />
                     </label>
                     <label>
-                      Layer step (pts)
+                      <span className="field-label-row">Layer step (pts)<InfoTip k="atLayerStep" /></span>
                       <input
                         value={pyramidStepPoints}
                         onChange={(e) => setPyramidStepPoints(e.target.value)}
@@ -1577,12 +1587,12 @@ export function AutoTradeConsole() {
                     {!enableTargetTrailing && (
                       <>
                         <label>
-                          Early exit ($)
+                          <span className="field-label-row">Early exit ($)<InfoTip k="atEarlyExit" /></span>
                           <input value={takeProfitMoney} onChange={(e) => setTakeProfitMoney(e.target.value)} inputMode="decimal" placeholder="0 = off" />
                         </label>
                         <label className="lab-toggle">
                           <input type="checkbox" checked={closeOnOppositeSignal} onChange={(e) => setCloseOnOppositeSignal(e.target.checked)} />
-                          <span>Close on opposite signal</span>
+                          <span>Close on opposite signal</span> <InfoTip k="atOpposite" />
                         </label>
                       </>
                     )}
@@ -1590,7 +1600,7 @@ export function AutoTradeConsole() {
                 )}
                 {!showChallenge && (
                   <label>
-                    Daily pts cap (0=off)
+                    <span className="field-label-row">Daily pts cap (0=off)<InfoTip k="atDailyCap" /></span>
                     <input value={dailyProfitPointsTarget} onChange={(e) => setDailyProfitPointsTarget(e.target.value)} inputMode="decimal" />
                   </label>
                 )}
@@ -1600,7 +1610,7 @@ export function AutoTradeConsole() {
 
             {showProfitProtectPanel && (
             <div className="lab-section">
-              <h3 className="lab-section-title"><Shield size={14} /> Profit protection (MT5)</h3>
+              <h3 className="lab-section-title"><Shield size={14} /> Profit protection (MT5) <InfoTip k="ppMain" /></h3>
               <p className="lab-strategy-desc">
                 Same presets as backtest (Off, Auto classic, Telegram standard / ladder, Custom). Target trailing must stay off. Save settings or Start to persist on the session.
               </p>
@@ -1676,7 +1686,7 @@ export function AutoTradeConsole() {
                 )}
                 <div className="broker-form-grid strategy-form-grid">
                   <label>
-                    Chat ID override (optional)
+                    <span className="field-label-row">Chat ID override (optional)<InfoTip k="atChatId" /></span>
                     <input
                       value={telegramChatId}
                       onChange={(e) => setTelegramChatId(e.target.value)}

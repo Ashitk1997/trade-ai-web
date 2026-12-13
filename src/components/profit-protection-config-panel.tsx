@@ -1,5 +1,6 @@
 'use client';
 
+import { InfoTip } from './info-tip';
 import { PROFIT_PROTECT_PRESETS, type ProfitProtectPresetId } from '@/lib/profit-protect-presets';
 import { settingsToForm, type ProfitProtectForm } from '@/lib/profit-protect-types';
 
@@ -38,6 +39,9 @@ export function ProfitProtectionConfigPanel({
           </button>
         </div>
       ) : null}
+      <div className="field-label-row pp-preset-label">
+        Profile <InfoTip k="ppPreset" />
+      </div>
       <div className="profit-protect-preset-grid" role="radiogroup" aria-label="Profit protection preset">
         {PROFIT_PROTECT_PRESETS.map((preset) => (
           <button
@@ -57,7 +61,7 @@ export function ProfitProtectionConfigPanel({
       {presetId === 'custom' ? (
         <div className="profit-protect-custom-grid" style={{ marginTop: '0.75rem' }}>
           <label>
-            Peak lock % (book)
+            <span className="field-label-row">Peak lock % (book)<InfoTip k="ppPeakLock" /></span>
             <input
               value={customForm.bookPct}
               disabled={disabled}
@@ -66,7 +70,7 @@ export function ProfitProtectionConfigPanel({
             />
           </label>
           <label>
-            Book retrace % (override)
+            <span className="field-label-row">Book retrace % (override)<InfoTip k="ppBookRetrace" /></span>
             <input
               value={customForm.bookRetracePct}
               disabled={disabled}
@@ -76,7 +80,7 @@ export function ProfitProtectionConfigPanel({
             />
           </label>
           <label>
-            Partial close %
+            <span className="field-label-row">Partial close %<InfoTip k="ppBookVolume" /></span>
             <input
               value={customForm.bookVolumePct}
               disabled={disabled}
@@ -85,7 +89,7 @@ export function ProfitProtectionConfigPanel({
             />
           </label>
           <label>
-            Full exit retrace %
+            <span className="field-label-row">Full exit retrace %<InfoTip k="ppFullRetrace" /></span>
             <input
               value={customForm.fullCloseRetracePct}
               disabled={disabled}
@@ -94,7 +98,7 @@ export function ProfitProtectionConfigPanel({
             />
           </label>
           <label>
-            Min peak mode
+            <span className="field-label-row">Min peak mode<InfoTip k="ppMinPeak" /></span>
             <select
               value={customForm.minPeakMode}
               disabled={disabled}
@@ -127,12 +131,12 @@ export function ProfitProtectionConfigPanel({
               disabled={disabled}
               onChange={(e) => onCustomFormChange({ ...customForm, reEntryEnabled: e.target.checked })}
             />
-            Re-entry after book
+            Re-entry after book <InfoTip k="ppReentry" />
           </label>
           {customForm.reEntryEnabled ? (
             <>
               <label>
-                Re-entry SL (pts)
+                <span className="field-label-row">Re-entry SL (pts)<InfoTip k="ppReentrySl" /></span>
                 <input
                   value={customForm.reEntrySlPoints}
                   disabled={disabled}
@@ -141,7 +145,7 @@ export function ProfitProtectionConfigPanel({
                 />
               </label>
               <label>
-                Max cycles (0 = unlimited)
+                <span className="field-label-row">Max cycles (0 = unlimited)<InfoTip k="ppMaxCycles" /></span>
                 <input
                   value={customForm.maxCycles}
                   disabled={disabled}

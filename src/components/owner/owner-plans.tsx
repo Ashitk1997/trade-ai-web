@@ -9,7 +9,7 @@ type Plan = {
   id: string;
   kind: 'plan' | 'addon';
   name: string;
-  priceMonthlyUsd: number;
+  priceMonthlyInr: number;
   mt5Accounts: number;
   strategies: number;
   periodType: 'market_days' | 'calendar_month';
@@ -74,7 +74,7 @@ export function OwnerPlans() {
               {data.plans.filter((p) => p.kind === kind).map((p) => (
                 <tr key={p.id} className={p.active ? '' : 'admin-row-suspended'}>
                   <td><span className="owner-cell-stack"><strong>{p.name}{p.highlighted ? <span className="owner-popular">Popular</span> : null}{p.defaultForNewCustomers ? <span className="owner-signup">New customers</span> : null}</strong><small className="owner-mono owner-muted">{p.id}</small></span></td>
-                  <td>{p.priceMonthlyUsd > 0 ? <span className="owner-price">${p.priceMonthlyUsd}<small>/mo</small></span> : <Pill tone="warn">no price</Pill>}</td>
+                  <td>{p.priceMonthlyInr > 0 ? <span className="owner-price">₹{p.priceMonthlyInr.toLocaleString('en-IN')}<small>/mo</small></span> : <Pill tone="warn">no price</Pill>}</td>
                   <td>{kind === 'plan'
                     ? <span className="owner-cell-stack"><span>{p.mt5Accounts} MT5 · {p.strategies} strategies</span><small className="owner-muted">{p.periodType === 'market_days' ? `${p.marketDaysInPeriod} market days` : 'monthly'}</small></span>
                     : <span className="owner-muted">monthly</span>}</td>
@@ -108,7 +108,7 @@ function PlanEditor({ plan, features, onClose, onSaved }: { plan?: Plan; feature
     planId: plan?.id ?? '',
     kind: plan?.kind ?? ('plan' as 'plan' | 'addon'),
     name: plan?.name ?? '',
-    priceMonthlyUsd: String(plan?.priceMonthlyUsd ?? 0),
+    priceMonthlyInr: String(plan?.priceMonthlyInr ?? 0),
     mt5Accounts: String(plan?.mt5Accounts ?? 1),
     strategies: String(plan?.strategies ?? 0),
     periodType: plan?.periodType ?? ('calendar_month' as 'market_days' | 'calendar_month'),
@@ -129,7 +129,7 @@ function PlanEditor({ plan, features, onClose, onSaved }: { plan?: Plan; feature
     setError('');
     const body: Record<string, unknown> = {
       name: form.name.trim(),
-      priceMonthlyUsd: Number(form.priceMonthlyUsd),
+      priceMonthlyInr: Number(form.priceMonthlyInr),
       sortOrder: Number(form.sortOrder),
       highlighted: form.highlighted,
       active: form.active,
@@ -143,7 +143,7 @@ function PlanEditor({ plan, features, onClose, onSaved }: { plan?: Plan; feature
       body.periodType = form.periodType;
       body.marketDaysInPeriod = Number(form.marketDaysInPeriod);
     }
-    if (form.active && !form.defaultForNewCustomers && !(Number(form.priceMonthlyUsd) > 0)) {
+    if (form.active && !form.defaultForNewCustomers && !(Number(form.priceMonthlyInr) > 0)) {
       setError('Set a price before making it visible to customers.');
       setBusy(false);
       return;
@@ -180,8 +180,8 @@ function PlanEditor({ plan, features, onClose, onSaved }: { plan?: Plan; feature
         <label className="owner-field">Name
           <input value={form.name} onChange={(e) => set({ name: e.target.value })} maxLength={80} />
         </label>
-        <label className="owner-field">Price (USD / month)
-          <input type="number" min={0} step="0.01" value={form.priceMonthlyUsd} onChange={(e) => set({ priceMonthlyUsd: e.target.value })} />
+        <label className="owner-field">Price (₹ / month, before GST)
+          <input type="number" min={0} step="1" value={form.priceMonthlyInr} onChange={(e) => set({ priceMonthlyInr: e.target.value })} />
         </label>
         {form.kind === 'plan' && (
           <>
