@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { LoaderCircle, Shield } from 'lucide-react';
+import { InfoTip } from './info-tip';
 import { PROFIT_PROTECT_PRESETS, type ProfitProtectPresetId } from '@/lib/profit-protect-presets';
 import { LossGuardFields } from './loss-guard-fields';
 import {
@@ -48,9 +49,9 @@ export function ProfitProtectPicker({
       <div className="panel-heading broker-form-heading" style={{ marginBottom: 8 }}>
         <div>
           <span className="eyebrow">
-            <Shield size={12} /> PROFIT PROTECTION
+            <Shield size={12} /> PROFIT PROTECTION <InfoTip k="ppMain" />
           </span>
-          <h3 style={{ margin: 0, fontSize: '1.05rem' }}>Choose profile · apply to selected accounts</h3>
+          <h3 style={{ margin: 0, fontSize: '1.05rem' }}>Choose profile · apply to selected accounts <InfoTip k="ppPreset" /></h3>
         </div>
       </div>
       <p className="manual-trade-target-hint" style={{ marginBottom: 10 }}>
@@ -75,11 +76,11 @@ export function ProfitProtectPicker({
       {showCustom && presetId === 'custom' ? (
         <div className="profit-protect-custom-grid">
           <label>
-            Peak lock % (book)
+            <span className="field-label-row">Peak lock % (book)<InfoTip k="ppPeakLock" /></span>
             <input value={form.bookPct} onChange={(e) => setForm((f) => ({ ...f, bookPct: e.target.value }))} inputMode="numeric" />
           </label>
           <label>
-            Book retrace % (override)
+            <span className="field-label-row">Book retrace % (override)<InfoTip k="ppBookRetrace" /></span>
             <input
               value={form.bookRetracePct}
               onChange={(e) => setForm((f) => ({ ...f, bookRetracePct: e.target.value }))}
@@ -88,7 +89,7 @@ export function ProfitProtectPicker({
             />
           </label>
           <label>
-            Partial close %
+            <span className="field-label-row">Partial close %<InfoTip k="ppBookVolume" /></span>
             <input
               value={form.bookVolumePct}
               onChange={(e) => setForm((f) => ({ ...f, bookVolumePct: e.target.value }))}
@@ -96,7 +97,7 @@ export function ProfitProtectPicker({
             />
           </label>
           <label>
-            Full exit retrace %
+            <span className="field-label-row">Full exit retrace %<InfoTip k="ppFullRetrace" /></span>
             <input
               value={form.fullCloseRetracePct}
               onChange={(e) => setForm((f) => ({ ...f, fullCloseRetracePct: e.target.value }))}
@@ -104,7 +105,7 @@ export function ProfitProtectPicker({
             />
           </label>
           <label>
-            Min peak mode
+            <span className="field-label-row">Min peak mode<InfoTip k="ppMinPeak" /></span>
             <select
               value={form.minPeakMode}
               onChange={(e) =>
@@ -135,7 +136,7 @@ export function ProfitProtectPicker({
               checked={form.reEntryEnabled}
               onChange={(e) => setForm((f) => ({ ...f, reEntryEnabled: e.target.checked }))}
             />
-            Re-entry after book
+            Re-entry after book <InfoTip k="ppReentry" />
           </label>
           <label className="profit-protect-check">
             <input
@@ -143,7 +144,7 @@ export function ProfitProtectPicker({
               checked={form.untilTpOnly}
               onChange={(e) => setForm((f) => ({ ...f, untilTpOnly: e.target.checked }))}
             />
-            Until TP only
+            Until TP only <InfoTip k="ppUntilTp" />
           </label>
           <label className="profit-protect-check">
             <input
@@ -151,7 +152,7 @@ export function ProfitProtectPicker({
               checked={form.targetLadderEnabled}
               onChange={(e) => setForm((f) => ({ ...f, targetLadderEnabled: e.target.checked }))}
             />
-            TP1 / TP2 ladder
+            TP1 / TP2 ladder <InfoTip k="ppLadder" />
           </label>
         </div>
       ) : null}

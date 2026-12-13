@@ -12,6 +12,8 @@ import {
 } from '@/lib/fusion-agent-fetch';
 import { FusionAgentHelpBox } from './fusion-agent-help-box';
 import { LossGuardFields } from './loss-guard-fields';
+import { InfoTip } from './info-tip';
+import type { FieldHelpKey } from '@/lib/field-help';
 import { EMPTY_LOSS_GUARD_FORM } from '@/lib/profit-protect-types';
 import { useFusionLocale } from './fusion-agent-locale';
 
@@ -193,7 +195,7 @@ export function FusionAgentSettingsTab({
         <header className="fusion-settings-card-head">
           <span className="fusion-settings-icon">⏱</span>
           <div>
-            <h2 className="fusion-settings-card-title">{tr('alertTfTitle')}</h2>
+            <h2 className="fusion-settings-card-title">{tr('alertTfTitle')} <InfoTip k="fuTimeframes" /></h2>
             <p className="fusion-settings-card-desc">{tr('settingsTfHint')}</p>
           </div>
         </header>
@@ -258,7 +260,7 @@ export function FusionAgentSettingsTab({
           />
           <div className="fusion-intel-tg-timing">
             <label className="fusion-min-occ-row">
-              <span>{tr('intelCautionIntervalMin')}</span>
+              <span className="field-label-row">{tr('intelCautionIntervalMin')}<InfoTip k="fuIntelInterval" /></span>
               <input
                 type="number"
                 min={2}
@@ -274,7 +276,7 @@ export function FusionAgentSettingsTab({
               />
             </label>
             <label className="fusion-min-occ-row">
-              <span>{tr('intelCautionCooldownMin')}</span>
+              <span className="field-label-row">{tr('intelCautionCooldownMin')}<InfoTip k="fuIntelCooldown" /></span>
               <input
                 type="number"
                 min={5}
@@ -318,7 +320,7 @@ export function FusionAgentSettingsTab({
           />
         </ul>
         <label className="fusion-min-occ-row">
-          <span>{tr('learnedMinOcc')}</span>
+          <span className="field-label-row">{tr('learnedMinOcc')}<InfoTip k="fuMinStudy" /></span>
           <input
             type="number"
             min={1}
@@ -345,6 +347,7 @@ export function FusionAgentSettingsTab({
         <ul className="fusion-settings-toggle-list">
           <ToggleRow
             label={tr('mt5AutoTradeOn')}
+            tip="fuMt5"
             checked={settings.mt5AutoTradeEnabled === true}
             onChange={(v) => {
               const next: typeof settings = { ...settings, mt5AutoTradeEnabled: v };
@@ -494,11 +497,11 @@ export function FusionAgentSettingsTab({
               </>
             )}
             <div className="fusion-mt5-pp-block">
-              <h3 className="fusion-mt5-pp-title">{tr('mt5PpTitle')}</h3>
+              <h3 className="fusion-mt5-pp-title">{tr('mt5PpTitle')} <InfoTip k="ppMain" /></h3>
               <p className="fusion-muted fusion-mt5-pp-hint">{tr('mt5PpHint')}</p>
               <div className="fusion-mt5-pp-fields">
                 <label className="fusion-min-occ-row">
-                  <span>{tr('mt5PeakBookLotsPct')}</span>
+                  <span className="field-label-row">{tr('mt5PeakBookLotsPct')}<InfoTip k="ppBookVolume" /></span>
                   <input
                     type="number"
                     min={1}
@@ -520,7 +523,7 @@ export function FusionAgentSettingsTab({
                   />
                 </label>
                 <label className="fusion-min-occ-row">
-                  <span>{tr('mt5PeakLockPct')}</span>
+                  <span className="field-label-row">{tr('mt5PeakLockPct')}<InfoTip k="ppPeakLock" /></span>
                   <input
                     type="number"
                     min={50}
@@ -540,7 +543,7 @@ export function FusionAgentSettingsTab({
                   />
                 </label>
                 <label className="fusion-min-occ-row">
-                  <span>{tr('mt5FirstBookRetracePct')}</span>
+                  <span className="field-label-row">{tr('mt5FirstBookRetracePct')}<InfoTip k="ppBookRetrace" /></span>
                   <input
                     type="number"
                     min={1}
@@ -569,6 +572,7 @@ export function FusionAgentSettingsTab({
               <ul className="fusion-settings-toggle-list">
                 <ToggleRow
                   label={tr('mt5ReEntryOn')}
+                  tip="ppReentry"
                   checked={settings.mt5ProfitProtect?.reEntryEnabled === true}
                   onChange={(v) =>
                     onChange({
@@ -584,7 +588,7 @@ export function FusionAgentSettingsTab({
               </ul>
               <div className="fusion-mt5-pp-fields">
                 <label className="fusion-min-occ-row">
-                  <span>{tr('mt5MaxCycles')}</span>
+                  <span className="field-label-row">{tr('mt5MaxCycles')}<InfoTip k="ppMaxCycles" /></span>
                   <input
                     type="number"
                     min={1}
@@ -603,7 +607,7 @@ export function FusionAgentSettingsTab({
                   />
                 </label>
                 <label className="fusion-min-occ-row">
-                  <span>{tr('mt5ReEntrySl')}</span>
+                  <span className="field-label-row">{tr('mt5ReEntrySl')}<InfoTip k="ppReentrySl" /></span>
                   <input
                     type="number"
                     min={0.01}
@@ -642,7 +646,7 @@ export function FusionAgentSettingsTab({
         <header className="fusion-settings-card-head">
           <span className="fusion-settings-icon">⚖️</span>
           <div>
-            <h2 className="fusion-settings-card-title">{tr('weightsTitle')}</h2>
+            <h2 className="fusion-settings-card-title">{tr('weightsTitle')} <InfoTip k="fuWeights" /></h2>
             <p className="fusion-settings-card-desc">{tr('weightsHint')}</p>
           </div>
         </header>
@@ -751,18 +755,20 @@ function TelegramGroupPick({
 function ToggleRow({
   label,
   hint,
+  tip,
   checked,
   onChange,
 }: {
   label: string;
   hint?: string;
+  tip?: FieldHelpKey;
   checked: boolean;
   onChange: (v: boolean) => void;
 }) {
   return (
     <li className="fusion-toggle-item">
       <div className="fusion-toggle-copy">
-        <span className="toggle-label">{label}</span>
+        <span className="toggle-label">{label}{tip ? <InfoTip k={tip} /> : null}</span>
         {hint && <span className="toggle-hint">{hint}</span>}
       </div>
       <label className="switch">

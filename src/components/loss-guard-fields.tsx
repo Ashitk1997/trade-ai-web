@@ -1,6 +1,7 @@
 'use client';
 
 import { ShieldAlert } from 'lucide-react';
+import { InfoTip } from './info-tip';
 import { lossGuardUsdExamples, type LossGuardForm } from '@/lib/profit-protect-types';
 
 /**
@@ -33,6 +34,7 @@ export function LossGuardFields({
         <span>
           <ShieldAlert size={13} /> SL protection: early exit before SL + re-entry
         </span>
+        <InfoTip k="lgMain" />
       </label>
       {value.enabled ? (
         <>
@@ -57,11 +59,12 @@ export function LossGuardFields({
             >
               Pips
             </button>
+            <InfoTip k="lgMode" />
           </div>
           <div className="loss-guard-fields">
             {usdMode ? (
               <label>
-                Exit at loss of ($ per 0.01 lot)
+                <span className="field-label-row">Exit at loss of ($ per 0.01 lot)<InfoTip k="lgUsd" /></span>
                 <input
                   inputMode="decimal"
                   value={value.bufferUsd}
@@ -72,7 +75,7 @@ export function LossGuardFields({
               </label>
             ) : (
               <label>
-                Exit after (pips past entry)
+                <span className="field-label-row">Exit after (pips past entry)<InfoTip k="lgPips" /></span>
                 <input
                   inputMode="decimal"
                   value={value.bufferPips}
@@ -83,7 +86,7 @@ export function LossGuardFields({
               </label>
             )}
             <label>
-              Re-entry wait (seconds)
+              <span className="field-label-row">Re-entry wait (seconds)<InfoTip k="lgDelay" /></span>
               <input
                 inputMode="numeric"
                 value={value.reEntryDelaySec}
@@ -113,6 +116,51 @@ export function LossGuardFields({
               symbols without a known pip size (indices). Each exit costs about the buffer plus spread.
             </p>
           )}
+          <label className="loss-guard-toggle">
+            <input
+              type="checkbox"
+              checked={value.aiReentry}
+              disabled={disabled}
+              onChange={(e) => onChange({ ...value, aiReentry: e.target.checked })}
+            />
+            <span>AI re-entry (Fusion direction)</span>
+            <InfoTip k="lgAi" />
+          </label>
+          {value.aiReentry ? (
+            <>
+              <div className="loss-guard-fields">
+                <label>
+                  <span className="field-label-row">Re-entry SL (points from entry)<InfoTip k="lgAiSl" /></span>
+                  <input
+                    inputMode="decimal"
+                    value={value.aiSlPoints}
+                    disabled={disabled}
+                    onChange={(e) => onChange({ ...value, aiSlPoints: e.target.value })}
+                    placeholder="5"
+                  />
+                </label>
+                <label>
+                  <span className="field-label-row">Min Fusion score (1–10)<InfoTip k="lgAiScore" /></span>
+                  <input
+                    inputMode="decimal"
+                    value={value.aiMinScore}
+                    disabled={disabled}
+                    onChange={(e) => onChange({ ...value, aiMinScore: e.target.value })}
+                    placeholder="5"
+                  />
+                </label>
+              </div>
+              <p className="loss-guard-hint">
+                After the early exit, while the price is still between the original SL and the exit level, it re-enters
+                early when your Fusion agent agrees with the trade (score +{value.aiMinScore || '5'} or more for BUY, −
+                {value.aiMinScore || '5'} or less for SELL, from the last 10 minutes) and the price has bounced at least
+                10 pips (1.0 on XAUUSD) from its worst point. Example BUY 4000, SL 3990, exit 3997: the price falls to
+                3990.5 and turns up, Fusion says BUY → re-entry at 3991.5 with SL{' '}
+                {(3991.5 - (Number.parseFloat(value.aiSlPoints) || 5)).toFixed(1)}. This trade is not closed early at the
+                exit level; it ends at its own SL or TP. Needs the Fusion agent on, with this symbol in its list.
+              </p>
+            </>
+          ) : null}
         </>
       ) : null}
     </div>

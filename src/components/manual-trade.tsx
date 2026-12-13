@@ -15,6 +15,7 @@ import { MultiTradePositions } from './multi-trade-positions';
 import { BrokerPendingHistory } from './broker-pending-history';
 import { notifyPositionsRefresh } from '@/lib/positions-refresh-bus';
 import { ProfitProtectPicker } from './profit-protect-picker';
+import { InfoTip } from './info-tip';
 import type { ProfitProtectSettings } from '@/lib/profit-protect-types';
 import { SymbolInput } from './symbol-input';
 
@@ -521,7 +522,7 @@ export function ManualTrade({
             />
           </label>
           <label>
-            Order type
+            <span className="field-label-row">Order type<InfoTip k="mtOrderType" /></span>
             <select
               value={orderType}
               onChange={(event) => setOrderType(event.target.value as Mt5OrderTypeValue)}

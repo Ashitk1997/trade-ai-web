@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, CalendarDays, KeyRound, Loader2, Mail, Save, ShieldCheck, Trash2, UserRound } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Camera, CalendarDays, KeyRound, Loader2, Mail, Phone, Save, ShieldCheck, Trash2, UserRound } from 'lucide-react';
 import { announceProfileUpdate, UserAvatar } from './user-avatar';
 
 type Profile = {
@@ -70,6 +71,10 @@ export function ProfilePage() {
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
   const [pwBusy, setPwBusy] = useState(false);
   const [pwMessage, setPwMessage] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+  const [em, setEm] = useState({ email: '', password: '' });
+  const [emBusy, setEmBusy] = useState(false);
+  const [emMessage, setEmMessage] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+  const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const zones = useMemo(() => {
@@ -181,6 +186,32 @@ export function ProfilePage() {
     }
   }
 
+  /** Add, change or (empty, with a mobile number on the account) remove the sign-in email. */
+  async function changeEmail() {
+    setEmMessage(null);
+    setEmBusy(true);
+    try {
+      const result = (await readJson(await fetch('/api/profile/email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: em.email.trim(), currentPassword: em.password }),
+      }))) as { profile: Profile };
+      apply(result.profile);
+      setEm({ email: '', password: '' });
+      setEmMessage({
+        tone: 'ok',
+        text: result.profile.email
+          ? `Email saved. You can now sign in with ${result.profile.email}.`
+          : 'Email removed. Sign in with your mobile number.',
+      });
+      router.refresh();
+    } catch (e) {
+      setEmMessage({ tone: 'bad', text: e instanceof Error ? e.message : 'Could not change the email.' });
+    } finally {
+      setEmBusy(false);
+    }
+  }
+
   if (loadError) return <p className="ocd-alert ocd-alert-bad">{loadError}</p>;
   if (!profile) return <p className="zone-copy"><Loader2 className="spin" size={14} /> Loading profile…</p>;
 
@@ -195,7 +226,7 @@ export function ProfilePage() {
     <section className="section-panel ocd profile-page">
       <header className="profile-hero">
         <div className="profile-photo">
-          <UserAvatar email={profile.email} name={profile.fullName} avatarVersion={version} size={96} />
+          <UserAvatar email={profile.email || profile.phone} name={profile.fullName} avatarVersion={version} size={96} />
           <button type="button" className="profile-photo-edit" onClick={() => fileRef.current?.click()} disabled={photoBusy} aria-label="Change photo" title="Change photo">
             {photoBusy ? <Loader2 className="spin" size={15} /> : <Camera size={15} />}
           </button>
@@ -203,9 +234,10 @@ export function ProfilePage() {
         </div>
         <div className="profile-hero-text">
           <span className="eyebrow">YOUR PROFILE</span>
-          <h2>{profile.fullName || profile.email.split('@')[0]}</h2>
+          <h2>{profile.fullName || (profile.email ? profile.email.split('@')[0] : profile.phone)}</h2>
           <div className="ocd-badges">
-            <span className="ocd-joined"><Mail size={12} /> {profile.email}</span>
+            {profile.email ? <span className="ocd-joined"><Mail size={12} /> {profile.email}</span> : null}
+            {profile.phone ? <span className="ocd-joined"><Phone size={12} /> {profile.phone}</span> : null}
             {profile.createdAt ? <span className="ocd-joined"><CalendarDays size={12} /> Joined {new Date(profile.createdAt).toLocaleDateString()}</span> : null}
             {profile.role !== 'user' ? <span className="ocd-chip ocd-chip-warn">{profile.role.replace('_', ' ')}</span> : null}
           </div>
@@ -223,7 +255,7 @@ export function ProfilePage() {
           <div className="ocd-card-head"><h3><UserRound size={15} />Personal details</h3></div>
           <div className="profile-fields">
             {field('fullName', 'Full name', { placeholder: 'Your name', maxLength: 80, autoComplete: 'name' })}
-            {field('phone', 'Phone', { placeholder: '+91 98765 43210', maxLength: 24, inputMode: 'tel', autoComplete: 'tel' })}
+            {field('phone', 'Mobile number (also used to sign in)', { placeholder: '+91 98765 43210', maxLength: 24, inputMode: 'tel', autoComplete: 'tel' })}
             {field('dateOfBirth', 'Date of birth', { type: 'date', max: new Date().toISOString().slice(0, 10), min: '1900-01-01' })}
             {field('telegramUsername', 'Telegram username', { placeholder: '@username', maxLength: 33 })}
             {field('country', 'Country', { placeholder: 'India', maxLength: 60, autoComplete: 'country-name' })}
@@ -232,10 +264,6 @@ export function ProfilePage() {
               <span>Time zone</span>
               <input list="profile-zones" value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} placeholder="Asia/Kolkata" maxLength={64} />
               <datalist id="profile-zones">{zones.map((z) => <option key={z} value={z} />)}</datalist>
-            </label>
-            <label className="ocd-field profile-field-wide">
-              <span>Email (used to sign in)</span>
-              <input value={profile.email} readOnly disabled />
             </label>
           </div>
           {message ? <p className={`ocd-alert ocd-alert-${message.tone}`}>{message.text}</p> : null}
@@ -249,11 +277,45 @@ export function ProfilePage() {
 
         <div className="ocd-col">
           <div className="ocd-card">
+            <div className="ocd-card-head"><h3><Mail size={15} />{profile.email ? 'Change email' : 'Add email'}</h3></div>
+            <p className="ocd-hint">
+              {profile.email
+                ? <>Current email: <b>{profile.email}</b>. You sign in with your email or mobile number.</>
+                : 'Your account has no email yet. Add one to sign in with it and to get invoices by email.'}
+            </p>
+            <label className="ocd-field">
+              <span>{profile.email ? 'New email' : 'Email'}</span>
+              <input type="email" autoComplete="email" placeholder="you@example.com" maxLength={254} value={em.email} onChange={(e) => setEm({ ...em, email: e.target.value })} />
+            </label>
+            <label className="ocd-field">
+              <span>Current password</span>
+              <input type="password" autoComplete="current-password" value={em.password} onChange={(e) => setEm({ ...em, password: e.target.value })} />
+            </label>
+            {emMessage ? <p className={`ocd-alert ocd-alert-${emMessage.tone}`}>{emMessage.text}</p> : null}
+            <div className="profile-actions">
+              {profile.email && profile.phone ? (
+                <button
+                  type="button"
+                  className="ocd-btn ocd-btn-ghost-bad"
+                  onClick={() => void changeEmail()}
+                  disabled={emBusy || !em.password || Boolean(em.email.trim())}
+                  title="Enter your password, leave the email empty"
+                >
+                  Remove email
+                </button>
+              ) : null}
+              <button type="button" className="ocd-btn ocd-btn-primary" onClick={() => void changeEmail()} disabled={emBusy || !em.email.trim() || !em.password}>
+                {emBusy ? <Loader2 className="spin" size={14} /> : <Mail size={14} />} {profile.email ? 'Change email' : 'Add email'}
+              </button>
+            </div>
+          </div>
+
+          <div className="ocd-card">
             <div className="ocd-card-head"><h3><KeyRound size={15} />Change password</h3></div>
             <label className="ocd-field"><span>Current password</span><input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></label>
             <label className="ocd-field"><span>New password</span><input type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></label>
             <label className="ocd-field"><span>Confirm new password</span><input type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} /></label>
-            <small className="ocd-hint">At least 12 characters with upper and lower case letters, a number and a symbol.</small>
+            <small className="ocd-hint">At least 6 characters with upper and lower case letters, a number and a symbol.</small>
             {pwMessage ? <p className={`ocd-alert ocd-alert-${pwMessage.tone}`}>{pwMessage.text}</p> : null}
             <div className="profile-actions">
               <button type="button" className="ocd-btn ocd-btn-primary" onClick={() => void changePassword()} disabled={pwBusy || !pw.current || !pw.next || !pw.confirm}>

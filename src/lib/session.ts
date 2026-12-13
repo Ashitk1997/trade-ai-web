@@ -40,13 +40,14 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     });
     if (!response.ok) return null;
     const result = (await response.json()) as {
-      user?: { _id?: string; id?: string; email?: string; role?: string; fullName?: string; avatarUpdatedAt?: string } | null;
+      user?: { _id?: string; id?: string; email?: string; phone?: string; role?: string; fullName?: string; avatarUpdatedAt?: string } | null;
     };
     const row = result.user;
-    if (!row?.email) return null;
+    if (!row || !(row.id ?? row._id)) return null;
     return {
       id: String(row.id ?? row._id ?? ''),
-      email: row.email,
+      // Accounts made with a mobile number only have no email: show the number instead.
+      email: row.email || row.phone || '',
       role:
         row.role === 'super_admin' ? 'super_admin' : row.role === 'admin' ? 'admin' : 'user',
       name: row.fullName?.trim() || undefined,

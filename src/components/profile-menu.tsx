@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { LogOut, UserRound } from 'lucide-react';
 import { UserAvatar, useLiveProfile } from './user-avatar';
+import { AppLanguageSwitch } from './app-language';
 
 /** Top-right avatar: opens a small menu with Profile and Sign out. */
 export function ProfileMenu({ email, name, avatarVersion, role, onSignOut }: { email: string; name?: string; avatarVersion?: string; role: string; onSignOut: () => void }) {
@@ -38,6 +39,7 @@ export function ProfileMenu({ email, name, avatarVersion, role, onSignOut }: { e
           <Link href="/profile" role="menuitem" className="profile-menu-item" onClick={() => setOpen(false)}>
             <UserRound size={15} /> Profile
           </Link>
+          <AppLanguageSwitch />
           <button type="button" role="menuitem" className="profile-menu-item is-danger" onClick={() => { setOpen(false); onSignOut(); }}>
             <LogOut size={15} /> Sign out
           </button>
