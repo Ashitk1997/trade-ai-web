@@ -44,6 +44,8 @@ function asRow(payload: Record<string, unknown>, existing?: OpenPositionRow): Op
     displayName: (payload.displayName as string | undefined) ?? existing?.displayName,
     brokerName: String(payload.brokerName ?? existing?.brokerName ?? ''),
     accountLogin: String(payload.accountLogin ?? existing?.accountLogin ?? ''),
+    // Snapshot rows carry the account status; live-monitor rows do not (their account is connected).
+    connectionStatus: typeof payload.connectionStatus === 'string' ? payload.connectionStatus : undefined,
     ticket,
     symbol,
     side,
@@ -189,6 +191,18 @@ export function mergePendingRows(base: PendingOrderRow[], incoming: unknown[]): 
   return [...map.values()];
 }
 
+/**
+ * Full snapshot (all accounts): the result is exactly the incoming orders, so orders that are gone on MT5
+ * disappear here too. Existing rows only fill fields the payload leaves out.
+ */
+export function replacePendingRows(base: PendingOrderRow[], incoming: unknown[]): PendingOrderRow[] {
+  const existing = new Map(base.map((row) => [pendingKey(row), row]));
+  return mergePendingRows([], incoming).map((row) => {
+    const prev = existing.get(pendingKey(row));
+    return prev ? { ...prev, ...row } : row;
+  });
+}
+
 /** Replace one account's pending rows, keep other accounts (multi-terminal hydrate). */
 export function mergePendingRowsForAccount(
   base: PendingOrderRow[],
@@ -204,4 +218,12 @@ export function mergePendingRowsForAccount(
 export function removePendingRow(base: PendingOrderRow[], accountId: string, ticket: number): PendingOrderRow[] {
   const key = `${accountId}:${ticket}`;
   return base.filter((row) => pendingKey(row) !== key);
+}
+
+/**
+ * False only when the snapshot says the account is not connected. Rows from the live monitor carry
+ * no status (their account is connected), so missing means connected.
+ */
+export function positionAccountConnected(row: { connectionStatus?: string }): boolean {
+  return !row.connectionStatus || row.connectionStatus === 'CONNECTED';
 }

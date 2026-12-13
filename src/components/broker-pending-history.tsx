@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { connectPositionsRealtime } from '@/lib/positions-realtime';
 import {
-  mergePendingRows,
   mergePendingRowsForAccount,
+  replacePendingRows,
   type PendingOrderRow,
 } from '@/lib/positions-merge';
 import {
@@ -102,7 +102,7 @@ export function BrokerPendingHistory({
       const base = pendingRef.current as PendingOrderRow[];
       const merged = scope
         ? mergePendingRowsForAccount(base, scope, incoming)
-        : mergePendingRows(base, incoming);
+        : replacePendingRows(base, incoming);
       commitPending(merged as PendingRow[]);
     },
     [commitPending],

@@ -29,12 +29,15 @@ type BrokerAccount = {
   dailyMinProfitUsd?: number;
   dailyMinProfitApproachUsd?: number;
   dailyProfitLockGivebackPct?: number;
+  dailyProfitLockKeepTrading?: boolean;
   dailyMinProfitGate?: {
     istDay?: string;
     minProfitMet?: boolean;
     peakPnlUsd?: number;
     lockUsd?: number;
     lockHit?: boolean;
+    lockCount?: number;
+    bankedUsd?: number;
     stopReason?: string;
   } | null;
 };
@@ -53,6 +56,7 @@ type EditDraft = {
   port: string;
   dailyMinProfitUsd: string;
   dailyProfitLockGivebackPct: string;
+  dailyProfitLockKeepTrading: boolean;
 };
 
 type ApiResult<T> = T & { message?: string | string[] };
@@ -145,6 +149,7 @@ export function BrokerAccounts() {
       port: account.port ? String(account.port) : '443',
       dailyMinProfitUsd: String(account.dailyMinProfitUsd ?? 0),
       dailyProfitLockGivebackPct: String(account.dailyProfitLockGivebackPct ?? 30),
+      dailyProfitLockKeepTrading: account.dailyProfitLockKeepTrading === true,
     });
   }
 
@@ -365,7 +370,7 @@ export function BrokerAccounts() {
     setEditError('');
     setEditSaving(true);
 
-    const body: Record<string, string | number> = {
+    const body: Record<string, string | number | boolean> = {
       displayName: editDraft.displayName.trim(),
       serverName: editDraft.serverName.trim(),
       accountLogin: editDraft.accountLogin.trim(),
@@ -376,6 +381,7 @@ export function BrokerAccounts() {
       body.dailyMinProfitUsd = Math.max(0, Number(editDraft.dailyMinProfitUsd) || 0);
       const giveback = Number(editDraft.dailyProfitLockGivebackPct);
       body.dailyProfitLockGivebackPct = Number.isFinite(giveback) ? Math.min(90, Math.max(5, Math.round(giveback))) : 30;
+      body.dailyProfitLockKeepTrading = editDraft.dailyProfitLockKeepTrading;
     }
     if (editDraft.connectionMode === 'HOST') {
       const port = Number(editDraft.port);
@@ -446,10 +452,14 @@ export function BrokerAccounts() {
                           <p className={`broker-balance-line broker-balance-line-muted${gate?.lockHit ? ' broker-lock-hit' : ''}`} title={gate?.stopReason}>
                             Profit lock from <strong>${Number(account.dailyMinProfitUsd).toFixed(0)}</strong>, give back{' '}
                             {account.dailyProfitLockGivebackPct ?? 30}%
+                            {account.dailyProfitLockKeepTrading ? ' · keeps trading after lock' : ''}
                             {gate?.lockHit
                               ? <> · <strong>Locked today at ${Number(gate.lockUsd ?? 0).toFixed(2)}</strong>: new trades off till tomorrow</>
                               : gate?.minProfitMet
-                                ? <> · peak ${Number(gate.peakPnlUsd ?? 0).toFixed(2)}, lock <strong>${Number(gate.lockUsd ?? 0).toFixed(2)}</strong></>
+                                ? <>
+                                    {' '}· peak ${Number(gate.peakPnlUsd ?? 0).toFixed(2)}, lock <strong>${Number(gate.lockUsd ?? 0).toFixed(2)}</strong>
+                                    {gate.lockCount ? <> · booked ${Number(gate.bankedUsd ?? 0).toFixed(2)} ({gate.lockCount}×)</> : null}
+                                  </>
                                 : <> · not reached today</>}
                           </p>
                         );
@@ -586,6 +596,16 @@ export function BrokerAccounts() {
                               step={1}
                             />
                           </label>
+                          <label className="broker-edit-check">
+                            <input
+                              type="checkbox"
+                              checked={editDraft.dailyProfitLockKeepTrading}
+                              onChange={(event) =>
+                                setEditDraft({ ...editDraft, dailyProfitLockKeepTrading: event.target.checked })
+                              }
+                            />
+                            Keep trading after the lock (optional)
+                          </label>
                         </>
                       ) : null}
                     </div>
@@ -594,7 +614,9 @@ export function BrokerAccounts() {
                       (Telegram, Fusion, manual, multi, auto-trade). It starts once today's profit reaches the start
                       amount, then trails the day's peak (profit is unlimited). If the profit falls back by the give-back
                       share, every open trade closes and new trades stay off until tomorrow (IST). A day in loss is never
-                      touched. Example: start $50, give back 30%: peak $120 → lock $84.
+                      touched. Example: start $50, give back 30%: peak $120 → lock $84. With &quot;Keep trading after the
+                      lock&quot; on, new trades are never stopped: open trades close once at $84, the profit is booked and
+                      the lock re-arms at once at $58.80 (84 less 30%), while re-entries keep running.
                     </p>
                     {editError && <p className="form-error" role="alert">{editError}</p>}
                     <button className="submit-button broker-submit broker-edit-save" type="submit" disabled={editSaving}>
