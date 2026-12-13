@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { FileText, LoaderCircle, Pencil, Plus, Save, ScanText, Trash2, X } from 'lucide-react';
 import { tgFetchJson } from '@/lib/telegram-group-signals-fetch';
 import { GroupMultiSelect } from './group-multi-select';
+import { SymbolInput } from './symbol-input';
 
 type LineRole = 'entry' | 'sl' | 'tp' | 'symbol' | 'side' | 'ignore';
 
@@ -386,11 +387,11 @@ export function TelegramParserTemplates({
               </label>
               <label className="tg-pt-field">
                 <span>Symbol if the message has none</span>
-                <input
+                <SymbolInput
                   value={draft.defaultSymbol}
                   maxLength={20}
                   placeholder="e.g. XAUUSD"
-                  onChange={(e) => edit({ defaultSymbol: e.target.value.toUpperCase() })}
+                  onValueChange={(v) => edit({ defaultSymbol: v.toUpperCase() })}
                 />
               </label>
               <label className="tg-pt-field tg-pt-field-switch">

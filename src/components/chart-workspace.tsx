@@ -20,6 +20,7 @@ import { useStrategyChart, type StrategyId } from '@/hooks/use-strategy-chart';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { TRADING_TIMEFRAME_OPTIONS } from '@/lib/trading-timeframes';
 import type { ChallengeLiveSnapshot } from '@/lib/challenge-plan';
+import { SymbolInput } from './symbol-input';
 
 type ChartState = ReturnType<typeof useStrategyChart>;
 
@@ -128,12 +129,13 @@ export function ChartWorkspace({
           <div className="tv-topbar-left">
             <label className="tv-symbol-search">
               <Search size={15} />
-              <input
+              <SymbolInput
                 value={chart.symbol}
-                onChange={(e) => chart.setSymbol(e.target.value)}
+                onValueChange={chart.setSymbol}
                 maxLength={32}
                 aria-label="Symbol"
                 placeholder="Symbol"
+                showNote={false}
               />
             </label>
             <div className="tv-tf-strip" role="tablist" aria-label="Timeframe">

@@ -30,6 +30,7 @@ import {
   chartMinutesToCandlestickTf,
   isCandlestickCatalogEntry,
 } from '@/lib/candlestick-strategies';
+import { SymbolInput } from './symbol-input';
 
 type BacktestResult = {
   totalTrades: number;
@@ -224,7 +225,7 @@ export function StrategyLab() {
                     ))}
                   </select>
                 </label>
-                <label>Symbol<input value={chart.symbol} onChange={(e) => chart.setSymbol(e.target.value)} required /></label>
+                <label>Symbol<SymbolInput value={chart.symbol} onValueChange={chart.setSymbol} required /></label>
                 <label>Volume (lots)<input value={volume} onChange={(e) => setVolume(e.target.value)} required inputMode="decimal" /></label>
               </div>
             </div>

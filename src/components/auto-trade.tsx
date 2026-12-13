@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { CircleAlert, LoaderCircle, Pause, Play, Sparkles } from 'lucide-react';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
+import { SymbolInput } from './symbol-input';
 
 type ConnectionStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'DEGRADED' | 'UNKNOWN';
 
@@ -137,7 +138,7 @@ export function AutoTradePanel({ accounts }: { accounts: BrokerAccount[] }) {
           </label>
           <label>
             Symbol
-            <input value={symbol} onChange={(event) => setSymbol(event.target.value)} maxLength={32} required />
+            <SymbolInput value={symbol} onValueChange={setSymbol} maxLength={32} required />
           </label>
           <label>
             Volume (lots)

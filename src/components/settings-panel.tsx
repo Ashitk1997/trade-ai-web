@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { ThemeMode, ThemePreset } from '@/lib/app-theme';
 import type { SessionUser } from '@/lib/session';
 import { useAppTheme } from '@/components/theme-provider';
+import { MySymbolsSettings } from '@/components/my-symbols-settings';
 
 const SIDEBAR_KEY = 'tradeai-sidebar-open';
 const CHART_MODE_KEY = 'tradeai-chart-params-mode';
@@ -73,6 +74,7 @@ export function SettingsPanel({ user }: { user: SessionUser }) {
           </div>
         </dl>
       </section>
+      <MySymbolsSettings />
       <section className="section-panel">
         <span className="eyebrow">APPEARANCE</span>
         <h2>Theme</h2>

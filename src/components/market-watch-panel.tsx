@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, CandlestickChart, RefreshCw } from 'lucide-react';
 import { countConnectedBrokerSessions } from '@/lib/broker-connection';
+import { useSymbolAccess } from '@/lib/symbols';
 
 type AccountRow = {
   id: string;
@@ -18,12 +19,14 @@ type AutoRow = {
   strategyId?: string;
 };
 
-const DEFAULT_SYMBOLS = ['XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD'] as const;
+/** Shown until the symbol list loads; then the user's enabled symbols are the default watch. */
+const FALLBACK_SYMBOLS = ['XAUUSD'] as const;
 
 export function MarketWatchPanel() {
   const [accounts, setAccounts] = useState<AccountRow[]>([]);
   const [autoRows, setAutoRows] = useState<AutoRow[]>([]);
   const [busy, setBusy] = useState(false);
+  const symbolAccess = useSymbolAccess();
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -49,7 +52,8 @@ export function MarketWatchPanel() {
 
   const rows = useMemo(() => {
     const map = new Map<string, { symbol: string; sources: string[]; live: boolean }>();
-    for (const sym of DEFAULT_SYMBOLS) {
+    const defaults = symbolAccess.loaded && symbolAccess.symbols.length > 0 ? symbolAccess.enabled : FALLBACK_SYMBOLS;
+    for (const sym of defaults) {
       map.set(sym, { symbol: sym, sources: ['Default watch'], live: false });
     }
     for (const row of autoRows) {
@@ -60,7 +64,7 @@ export function MarketWatchPanel() {
       map.set(sym, prev);
     }
     return [...map.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
-  }, [autoRows]);
+  }, [autoRows, symbolAccess.loaded, symbolAccess.symbols.length, symbolAccess.enabled]);
 
   const connected = countConnectedBrokerSessions(accounts);
 

@@ -6,7 +6,7 @@ import {
   Activity, ArrowDownToLine, ArrowLeftRight, ArrowUpRight, Bell, CandlestickChart, CreditCard, Crown, FlaskConical,
   CircleHelp, Command, Gauge, History, LayoutDashboard, LogOut, PanelLeftClose, PanelLeftOpen,
   Radio, Newspaper, Search, Settings2, ShieldCheck, Sparkles, TrendingUp, WalletCards,
-  Lock, Users, Layers, Receipt, Server, ScrollText, Store, FileText,
+  Lock, Users, Layers, ListChecks, Receipt, Server, ScrollText, Store, FileText,
 } from 'lucide-react';
 import { OwnerConsole, type OwnerSection } from './owner/owner-console';
 import { PLAN_FEATURE_LABELS, usePlanAccess, VIEW_FEATURE } from '@/lib/plan-access';
@@ -160,6 +160,7 @@ const OWNER_TITLES: Record<OwnerSection, { crumb: string; title: string; subtitl
   plans: { crumb: 'Plans & access', title: 'Plans & access', subtitle: 'Prices, limits, add-ons and which features each plan gives.' },
   payments: { crumb: 'Payments', title: 'UPI payments', subtitle: 'Approve or reject customer payments (plans and add-ons).' },
   invoices: { crumb: 'Invoices', title: 'Invoices', subtitle: 'Every invoice and receipt issued, monthly totals, Excel export and seller details.' },
+  symbols: { crumb: 'Symbols', title: 'Symbols', subtitle: 'Which symbols customers can see and trade.' },
   mrpc: { crumb: 'MRPC cost', title: 'MRPC cost', subtitle: 'Terminal-hours, provider wallet, recharges and monthly reconciliation.' },
   operations: { crumb: 'Operations', title: 'Operations', subtitle: 'Automated orders that need a check and every MT5 terminal.' },
   audit: { crumb: 'Audit', title: 'Audit log', subtitle: 'Owner actions and customer trading actions.' },
@@ -295,6 +296,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
               <Link className={ownerNav('plans')} href="/owner/plans"><Layers size={17} /> Plans &amp; access</Link>
               <Link className={ownerNav('payments')} href="/owner/payments"><Receipt size={17} /> Payments</Link>
               <Link className={ownerNav('invoices')} href="/owner/invoices"><FileText size={17} /> Invoices</Link>
+              <Link className={ownerNav('symbols')} href="/owner/symbols"><ListChecks size={17} /> Symbols</Link>
               <Link className={ownerNav('mrpc')} href="/owner/mrpc"><Server size={17} /> MRPC cost</Link>
               <Link className={ownerNav('operations')} href="/owner/operations"><Activity size={17} /> Operations</Link>
               <Link className={ownerNav('audit')} href="/owner/audit"><ScrollText size={17} /> Audit</Link>

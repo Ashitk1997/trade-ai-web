@@ -16,6 +16,7 @@ import { BrokerPendingHistory } from './broker-pending-history';
 import { notifyPositionsRefresh } from '@/lib/positions-refresh-bus';
 import { ProfitProtectPicker } from './profit-protect-picker';
 import type { ProfitProtectSettings } from '@/lib/profit-protect-types';
+import { SymbolInput } from './symbol-input';
 
 type ConnectionStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'DEGRADED' | 'UNKNOWN';
 
@@ -512,9 +513,9 @@ export function ManualTrade({
         <div className="manual-trade-order-grid">
           <label>
             Symbol
-            <input
+            <SymbolInput
               value={symbol}
-              onChange={(event) => setSymbol(event.target.value)}
+              onValueChange={setSymbol}
               maxLength={32}
               required
             />

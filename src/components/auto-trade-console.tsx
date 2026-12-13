@@ -61,6 +61,7 @@ import {
   type ProfitProtectForm,
 } from '@/lib/profit-protect-types';
 import { LossGuardFields } from '@/components/loss-guard-fields';
+import { SymbolInput } from './symbol-input';
 
 type StrategyId =
   | 'AI_MOMENTUM'
@@ -1333,7 +1334,7 @@ export function AutoTradeConsole() {
                     ))}
                   </select>
                 </label>
-                <label>Symbol<input value={symbol} onChange={(e) => setSymbol(e.target.value)} required maxLength={32} /></label>
+                <label>Symbol<SymbolInput value={symbol} onValueChange={setSymbol} required maxLength={32} /></label>
                 <label>
                   Volume (lots; pyramid base)
                   <input

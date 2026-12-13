@@ -7,6 +7,7 @@ import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { isStrategyLabReadyAccount, pickStrategyLabAccountId, type BrokerAccountRef } from '@/lib/broker-connection';
 import { apiErrorMessage, type ForwardTestResult, isForwardTestResult } from '@/lib/forward-test';
 import { TRADING_TIMEFRAME_OPTIONS } from '@/lib/trading-timeframes';
+import { SymbolInput } from './symbol-input';
 
 type CatalogItem = { id: string; name: string; description: string };
 
@@ -144,7 +145,7 @@ export function AiAnalysisPanel() {
           </label>
           <label>
             Symbol
-            <input value={symbol} onChange={(e) => setSymbol(e.target.value.toUpperCase())} disabled={busy} />
+            <SymbolInput value={symbol} onValueChange={(v) => setSymbol(v.toUpperCase())} disabled={busy} />
           </label>
           <label>
             Timeframe

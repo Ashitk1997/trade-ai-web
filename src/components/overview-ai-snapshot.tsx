@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Radio, Sparkles } from 'lucide-react';
 import { pickStrategyLabAccountId } from '@/lib/broker-connection';
+import { filterEnabledSymbols, useSymbolAccess } from '@/lib/symbols';
 
 type ForwardSignal = {
   side?: 'BUY' | 'SELL' | 'HOLD' | 'NONE';
@@ -14,6 +15,7 @@ type ForwardSignal = {
 const WATCH_SYMBOLS = ['XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY'] as const;
 
 export function OverviewAiSnapshot({ hasLiveAccount, autoTradeLive }: { hasLiveAccount: boolean; autoTradeLive: boolean }) {
+  const symbolAccess = useSymbolAccess();
   const [signal, setSignal] = useState<ForwardSignal | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -84,7 +86,7 @@ export function OverviewAiSnapshot({ hasLiveAccount, autoTradeLive }: { hasLiveA
           </Link>
         </div>
         <ul className="watch-mini-list">
-          {WATCH_SYMBOLS.map((sym) => (
+          {filterEnabledSymbols(WATCH_SYMBOLS, symbolAccess).map((sym) => (
             <li key={sym}>
               <span className="watch-sym">{sym}</span>
               <span className="watch-tf">M5 · Rule feed</span>

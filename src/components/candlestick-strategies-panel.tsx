@@ -20,6 +20,7 @@ import {
 } from '@/lib/candlestick-strategies';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { parseGroupList, tgFetchJson } from '@/lib/telegram-group-signals-fetch';
+import { SymbolInput } from './symbol-input';
 
 const STRATEGY_IDS = [
   'BULLISH_ENGULFING',
@@ -455,7 +456,7 @@ function CandlestickDetailView({ strategyId }: { strategyId: string }) {
               <div className="cs-config-grid cs-config-grid-3">
                 <label>
                   Symbol
-                  <input
+                  <SymbolInput
                     defaultValue={config?.symbol ?? 'XAUUSD'}
                     onBlur={(e) => void saveConfig({ symbol: e.target.value.trim().toUpperCase() })}
                   />

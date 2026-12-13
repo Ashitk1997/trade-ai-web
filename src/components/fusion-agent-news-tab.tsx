@@ -7,10 +7,13 @@ import { FusionAgentNewsCard } from './fusion-agent-news-card';
 import { FusionAgentCalendarSection } from './fusion-agent-calendar-section';
 import { FusionIntelCautionPanel } from './fusion-intel-caution-panel';
 import { useFusionLocale } from './fusion-agent-locale';
+import { filterEnabledSymbols, useSymbolAccess } from '@/lib/symbols';
 
 export function FusionAgentNewsTab({ onMessage }: { onMessage: (m: string) => void }) {
   const { tr } = useFusionLocale();
   const [filter, setFilter] = useState<'ALL' | 'XAUUSD' | 'BTCUSD'>('ALL');
+  const symbolAccess = useSymbolAccess();
+  const shownSymbols = filterEnabledSymbols(['XAUUSD', 'BTCUSD'] as const, symbolAccess);
   const [news, setNews] = useState<FusionNewsItem[]>([]);
   const [calendar, setCalendar] = useState<FusionCalendarEvent[]>([]);
   const [busy, setBusy] = useState('');
@@ -65,7 +68,7 @@ export function FusionAgentNewsTab({ onMessage }: { onMessage: (m: string) => vo
                       ['XAUUSD', '🥇 XAU'],
                       ['BTCUSD', '₿ BTC'],
                     ] as const
-                  ).map(([key, label]) => (
+                  ).filter(([key]) => key === 'ALL' || (shownSymbols as readonly string[]).includes(key)).map(([key, label]) => (
                     <button
                       key={key}
                       type="button"

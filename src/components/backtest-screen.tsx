@@ -45,6 +45,7 @@ import {
   chartMinutesToCandlestickTf,
   isCandlestickCatalogEntry,
 } from '@/lib/candlestick-strategies';
+import { SymbolInput } from './symbol-input';
 
 type StrategyDefinition = {
   id: string;
@@ -757,7 +758,7 @@ export function BacktestScreen() {
           />
         ) : null}
         <div className="bt-form-grid">
-          <label>Symbol<input value={symbol} onChange={(event) => setSymbol(event.target.value)} required /></label>
+          <label>Symbol<SymbolInput value={symbol} onValueChange={setSymbol} required /></label>
           <label>
             Timeframe
             <select
