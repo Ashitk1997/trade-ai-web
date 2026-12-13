@@ -9,12 +9,15 @@ import { parseCloseLotsInput, partialPercentOf } from '@/lib/close-volume';
 import { POSITIONS_STRUCTURE_POLL_MS } from '@/lib/positions-poll';
 import { useHybridOpenPositions } from '@/hooks/use-hybrid-open-positions';
 import { notifyPositionsRefresh } from '@/lib/positions-refresh-bus';
+import { positionAccountConnected } from '@/lib/positions-merge';
 
 export type OpenPositionRow = {
   accountId: string;
   displayName?: string;
   brokerName: string;
   accountLogin: string;
+  /** Account status from the snapshot. Missing on live-monitor rows (those accounts are connected). */
+  connectionStatus?: string;
   ticket: number;
   symbol: string;
   side: 'BUY' | 'SELL';
@@ -157,6 +160,11 @@ function PositionTable({
                   <span className="open-positions-account-name">{brokerAccountTitle(row)}</span>
                   {row.accountLogin ? (
                     <span className="open-positions-account-login">{row.accountLogin}</span>
+                  ) : null}
+                  {!positionAccountConnected(row) ? (
+                    <span className="open-positions-account-offline" title="This account is not connected: prices are the last known values.">
+                      Disconnected · last known
+                    </span>
                   ) : null}
                 </>
               )}

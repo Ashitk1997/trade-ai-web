@@ -6,6 +6,7 @@ import { POSITIONS_WS_STALE_MS } from '@/lib/positions-poll';
 import {
   mergePositionRows,
   patchPositionProfit,
+  positionAccountConnected,
   removePositionRow,
   replacePositionRowsForAccount,
   upsertPositionRow,
@@ -125,7 +126,8 @@ export function useHybridOpenPositions(opts?: {
   }, [accountId, applyHydrate]);
 
   const tickTargets = useMemo(
-    () => rows.map((row) => ({ accountId: row.accountId, symbol: row.symbol })),
+    // No tick stream for a disconnected account: the API refuses it and the page would retry forever.
+    () => rows.filter(positionAccountConnected).map((row) => ({ accountId: row.accountId, symbol: row.symbol })),
     [rows],
   );
   const { ticks, sseLive, tickRevision } = usePositionSymbolTicks(
