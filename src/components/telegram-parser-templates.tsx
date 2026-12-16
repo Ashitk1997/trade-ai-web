@@ -273,7 +273,8 @@ export function TelegramParserTemplates({
             <FileText size={14} /> Message parser templates
           </h3>
           <p className="tg-pt-sub">
-            Teach a group&apos;s message format once; its signals are then read automatically.
+            Teach a group&apos;s message format once; its signals are then read automatically. OFF = no auto-trade for that
+            format: in a group with an OFF template, only messages read by an ON template are traded. Open trades are not affected.
           </p>
         </div>
         {!editing ? (
@@ -314,7 +315,7 @@ export function TelegramParserTemplates({
                   </span>
                 </div>
                 <div className="tg-pt-item-actions">
-                  <label className="tg-pt-switch" title={t.enabled ? 'Turn off' : 'Turn on'}>
+                  <label className="tg-pt-switch" title={t.enabled ? 'Turn off: stops auto-trade for this format' : 'Turn on: allows auto-trade for this format'}>
                     <span className={t.enabled ? 'tg-pt-state on' : 'tg-pt-state'}>{t.enabled ? 'ON' : 'OFF'}</span>
                     <span className="switch">
                       <input
