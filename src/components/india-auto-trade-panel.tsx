@@ -1,63 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import Link from 'next/link';
 import { LoaderCircle, Octagon, Play, Plus, Square, Trash2 } from 'lucide-react';
+import { exitText, indiaApi as api, istTime, openPnl, rupees, tone, type Overview } from '@/lib/india-auto-trade';
 import { ConfirmActionDialog } from './confirm-action-dialog';
-
-type Stats = { trades: number; wins: number; pnl: number };
-type Deployment = {
-  _id: string; strategyId: string; underlying: string; timeframe: number; lots: number;
-  slBufferPoints: number; enabled: boolean; lastError?: string; stats: Stats;
-};
-type Trade = {
-  _id: string; strategyId: string; underlying: string; timeframe: number; side: 'BUY' | 'SELL'; status: string;
-  spotEntry: number; spotStop: number; spotTarget: number; optionSymbol?: string; quantity?: number;
-  entryPrice?: number; lastPrice?: number; exitPrice?: number; exitReason?: string; pnl?: number;
-  entryAt?: string; exitAt?: string; exitRequested?: boolean;
-};
-type Overview = {
-  planAllowed: boolean;
-  engineRunning: boolean;
-  options: {
-    brokers: { id: string; name: string }[];
-    strategies: { id: string; name: string; side: string }[];
-    underlyings: string[];
-    timeframes: number[];
-  };
-  account: { brokerId: string; clientId: string; tokenExpiresAt: string; lastError?: string } | null;
-  deployments: Deployment[];
-  active: Trade[];
-  history: Trade[];
-  totals: Stats;
-};
+import { IndiaBacktestSection } from './india-backtest-section';
+import { IndiaStrategyFields } from './india-strategy-fields';
 
 const REFRESH_MS = 3_000;
-const EXIT_LABEL: Record<string, string> = {
-  TARGET: 'Target', STOP_LOSS: 'Stop loss', SQUARE_OFF: '3:15 square-off', MANUAL: 'Closed by you',
-  LATE_SQUARE_OFF: 'Late square-off', EXPIRED_NO_PRICE: 'Expired, no price',
-};
-const rupees = (value: number) =>
-  `${value < 0 ? '−' : ''}₹${Math.abs(value).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-const istTime = (value?: string) => (value
-  ? new Date(value).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
-  : '—');
-const tone = (value: number) => ({ color: value > 0 ? 'var(--mint)' : value < 0 ? 'var(--red)' : undefined });
-
-async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const response = await fetch(`/api/india/${path}`, {
-    method,
-    cache: 'no-store',
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const payload = (await response.json().catch(() => ({}))) as { message?: string | string[] };
-  if (!response.ok) {
-    const { message } = payload;
-    throw new Error((Array.isArray(message) ? message.join(' ') : message) || `Request failed (${response.status}).`);
-  }
-  return payload as T;
-}
 
 export function IndiaAutoTradePanel() {
   const [data, setData] = useState<Overview | null>(null);
@@ -74,6 +25,18 @@ export function IndiaAutoTradePanel() {
       setLoadError(error instanceof Error ? error.message : 'Could not load India auto trade.');
     }
   }, []);
+
+  // Back from the broker's login page with a one-time id. Remove it from the address before using it.
+  useEffect(() => {
+    const tokenId = new URLSearchParams(window.location.search).get('tokenId');
+    if (!tokenId) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    setBusy(true);
+    api('account/login/finish', 'POST', { tokenId })
+      .then(load)
+      .catch((error: unknown) => setActionError(error instanceof Error ? error.message : 'Broker login failed.'))
+      .finally(() => setBusy(false));
+  }, [load]);
 
   useEffect(() => {
     void load();
@@ -103,9 +66,7 @@ export function IndiaAutoTradePanel() {
   }
 
   const strategyName = (id: string) => data.options.strategies.find((s) => s.id === id)?.name ?? id;
-  const openPnl = data.active.reduce(
-    (sum, t) => sum + (t.status === 'OPEN' ? ((t.lastPrice ?? 0) - (t.entryPrice ?? 0)) * (t.quantity ?? 0) : 0), 0,
-  );
+  const floating = data.active.reduce((sum, t) => sum + openPnl(t), 0);
 
   return (
     <div className="strategy-lab-layout">
@@ -139,7 +100,7 @@ export function IndiaAutoTradePanel() {
           closed at 3:15 PM.
         </p>
         <div className="fusion-stat-row">
-          <div className="suite-stat-chip"><div><span>Open P&amp;L</span><strong style={tone(openPnl)}>{rupees(openPnl)}</strong></div></div>
+          <div className="suite-stat-chip"><div><span>Open P&amp;L</span><strong style={tone(floating)}>{rupees(floating)}</strong></div></div>
           <div className="suite-stat-chip"><div><span>Closed P&amp;L</span><strong style={tone(data.totals.pnl)}>{rupees(data.totals.pnl)}</strong></div></div>
           <div className="suite-stat-chip"><div><span>Closed trades</span><strong>{data.totals.trades}</strong></div></div>
           <div className="suite-stat-chip"><div><span>Wins</span><strong>{data.totals.wins}</strong></div></div>
@@ -147,7 +108,7 @@ export function IndiaAutoTradePanel() {
         <p className="cs-config-hint">P&amp;L is before brokerage and taxes.</p>
       </section>
 
-      <BrokerSection data={data} busy={busy} act={act} />
+      <BrokerSection data={data} busy={busy} act={act} onError={setActionError} />
 
       <section className="section-panel strategy-config-panel">
         <div className="panel-heading"><h2>Strategies</h2></div>
@@ -207,14 +168,23 @@ export function IndiaAutoTradePanel() {
               <thead><tr><th>Strategy</th><th>Index entry</th><th>Index SL</th><th>Index target</th><th>Option</th><th>Qty</th><th>Bought at</th><th>Now</th><th>P&amp;L</th><th /></tr></thead>
               <tbody>
                 {data.active.map((t) => {
-                  const pnl = ((t.lastPrice ?? 0) - (t.entryPrice ?? 0)) * (t.quantity ?? 0);
+                  const pnl = openPnl(t);
                   const isOpen = t.status === 'OPEN';
                   return (
                     <tr key={t._id}>
                       <td>{strategyName(t.strategyId)} · {t.underlying} {t.timeframe}m</td>
                       <td>{t.spotEntry}</td>
-                      <td>{t.spotStop}</td>
-                      <td>{t.spotTarget}</td>
+                      <td>{t.target1Done ? `${t.spotEntry} (breakeven)` : t.spotStop}</td>
+                      <td>
+                        {t.spotTarget1 === undefined ? t.spotTarget : (
+                          <>
+                            <div style={t.target1Done ? { color: 'var(--mint)' } : undefined}>
+                              TP1 {t.spotTarget1}{t.target1Done ? ` hit, ${t.target1Quantity} sold at ${t.target1Price}` : ''}
+                            </div>
+                            <div>TP2 {t.spotTarget}</div>
+                          </>
+                        )}
+                      </td>
                       <td>{isOpen ? t.optionSymbol : `Waiting (${t.side === 'BUY' ? 'CE' : 'PE'})`}</td>
                       <td>{t.quantity ?? '—'}</td>
                       <td>{t.entryPrice ?? '—'}</td>
@@ -244,7 +214,7 @@ export function IndiaAutoTradePanel() {
         {data.history.length === 0 ? <p className="cs-config-hint">No closed trades yet.</p> : (
           <div className="open-positions-table-wrap">
             <table className="open-positions-table">
-              <thead><tr><th>Entry time</th><th>Exit time</th><th>Strategy</th><th>Option</th><th>Qty</th><th>Bought at</th><th>Sold at</th><th>Reason</th><th>P&amp;L</th></tr></thead>
+              <thead><tr><th>Entry time</th><th>Exit time</th><th>Strategy</th><th>Option</th><th>Qty</th><th>Bought at</th><th>Sold at</th><th>Index SL</th><th>Index TP</th><th>Reason</th><th>P&amp;L</th></tr></thead>
               <tbody>
                 {data.history.map((t) => (
                   <tr key={t._id}>
@@ -254,8 +224,10 @@ export function IndiaAutoTradePanel() {
                     <td>{t.optionSymbol}</td>
                     <td>{t.quantity}</td>
                     <td>{t.entryPrice}</td>
-                    <td>{t.exitPrice ?? '—'}</td>
-                    <td>{EXIT_LABEL[t.exitReason ?? ''] ?? t.exitReason}</td>
+                    <td>{t.target1Done ? `${t.target1Price} / ` : ''}{t.exitPrice ?? '—'}</td>
+                    <td>{t.spotStop}</td>
+                    <td>{t.spotTarget1 === undefined ? '' : `${t.spotTarget1} / `}{t.spotTarget}</td>
+                    <td>{exitText(t.exitReason, t.target1Done)}</td>
                     <td style={tone(t.pnl ?? 0)}>{t.pnl === undefined ? '—' : rupees(t.pnl)}</td>
                   </tr>
                 ))}
@@ -264,6 +236,8 @@ export function IndiaAutoTradePanel() {
           </div>
         )}
       </section>
+
+      <IndiaBacktestSection data={data} />
 
       <ConfirmActionDialog
         open={confirmStop}
@@ -283,11 +257,27 @@ type SectionProps = {
   act: (path: string, method: string, body?: unknown) => Promise<boolean>;
 };
 
-function BrokerSection({ data, busy, act }: SectionProps) {
+function BrokerSection({ data, busy, act, onError }: SectionProps & { onError: (message: string) => void }) {
   const { account } = data;
   const expired = account ? new Date(account.tokenExpiresAt).getTime() <= Date.now() : false;
   const [editing, setEditing] = useState(false);
   const showForm = !account || expired || editing;
+  const [brokerId, setBrokerId] = useState(account?.brokerId ?? data.options.brokers[0]?.id ?? '');
+  const [clientId, setClientId] = useState(account?.clientId ?? '');
+  const [opening, setOpening] = useState(false);
+  const broker = data.options.brokers.find((b) => b.id === brokerId);
+
+  async function login() {
+    setOpening(true);
+    onError('');
+    try {
+      const { url } = await api<{ url: string }>('account/login', 'POST', { brokerId, clientId: clientId.trim() });
+      window.location.assign(url);
+    } catch (error) {
+      onError(error instanceof Error ? error.message : 'Broker login failed.');
+      setOpening(false);
+    }
+  }
 
   async function connect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -325,22 +315,48 @@ function BrokerSection({ data, busy, act }: SectionProps) {
         <form className="cs-config-grid" style={{ margin: '12px 0' }} onSubmit={(event) => void connect(event)}>
           <label>
             Broker
-            <select name="brokerId" defaultValue={account?.brokerId}>
+            <select name="brokerId" value={brokerId} onChange={(event) => setBrokerId(event.target.value)}>
               {data.options.brokers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
           </label>
           <label>
             Client ID
-            <input name="clientId" required defaultValue={account?.clientId} autoComplete="off" />
+            <input name="clientId" required value={clientId} onChange={(event) => setClientId(event.target.value)} autoComplete="off" />
           </label>
+          {broker?.login ? (
+            <button
+              type="button" className="submit-button compact-submit"
+              disabled={busy || opening || (broker.login === 'client' && !clientId.trim())}
+              onClick={() => void login()}
+            >
+              {opening ? <LoaderCircle size={14} className="spin" /> : null} Login with {broker.name}
+            </button>
+          ) : null}
           <label>
-            Access token
-            <input name="accessToken" type="password" required autoComplete="off" />
+            {broker?.login ? 'Or paste an access token' : 'Access token'}
+            {/* Not type="password": browsers would fill in the saved website login, also in Client ID. */}
+            <input
+              name="accessToken" type="text" required autoComplete="off" spellCheck={false}
+              style={{ WebkitTextSecurity: 'disc' } as CSSProperties}
+            />
           </label>
           <button type="submit" className="submit-button compact-submit" disabled={busy}>
             {busy ? <LoaderCircle size={14} className="spin" /> : null} Connect
           </button>
         </form>
+      ) : null}
+      {showForm && broker?.tokenSteps ? (
+        <div className="cs-config-hint" style={{ maxWidth: 'none' }}>
+          <b>How to get the {broker.name} access token</b>
+          <ol style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+            {broker.tokenSteps.map((step) => <li key={step}>{step}</li>)}
+          </ol>
+        </div>
+      ) : null}
+      {showForm && broker?.login ? (
+        <p className="cs-config-hint">
+          Login opens {broker.name}&apos;s own page. Your mobile number, OTP and PIN are entered there and are never seen by this app.
+        </p>
       ) : null}
     </section>
   );
@@ -361,32 +377,7 @@ function AddStrategy({ data, busy, act }: SectionProps) {
 
   return (
     <form className="cs-config-grid" style={{ margin: '12px 0' }} onSubmit={(event) => void add(event)}>
-      <label>
-        Strategy
-        <select name="strategyId">
-          {data.options.strategies.map((s) => (
-            <option key={s.id} value={s.id}>{s.name}{s.side === 'BUY' ? ' (CE)' : s.side === 'SELL' ? ' (PE)' : ''}</option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Index
-        <select name="underlying">{data.options.underlyings.map((u) => <option key={u}>{u}</option>)}</select>
-      </label>
-      <label>
-        Timeframe
-        <select name="timeframe" defaultValue={15}>
-          {data.options.timeframes.map((t) => <option key={t} value={t}>{t} min</option>)}
-        </select>
-      </label>
-      <label>
-        Lots
-        <input name="lots" type="number" min={1} max={1000} step={1} defaultValue={1} required />
-      </label>
-      <label>
-        SL buffer (index points)
-        <input name="slBufferPoints" type="number" min={0} max={1000} step={0.05} defaultValue={5} required />
-      </label>
+      <IndiaStrategyFields options={data.options} />
       <button type="submit" className="submit-button compact-submit" disabled={busy}><Plus size={14} /> Add</button>
     </form>
   );

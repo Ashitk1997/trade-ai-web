@@ -50,12 +50,18 @@ export type PlanAccess = {
   planStatus?: string;
   /** Market days left on the free trial, when it is a trial. */
   trialDaysLeft?: number;
+  /** India auto trade is open to customers (admins see its menu link anyway). */
+  indiaOpen: boolean;
+  /** India auto trade is sold separately, so it is locked without a paid plan also when plans are not enforced. */
+  indiaLocked: boolean;
   /** True when the page or feature is usable (always true until loaded or when not enforced). */
   allows: (feature: PlanFeature | undefined) => boolean;
 };
 
 type SubscriptionPayload = {
   features?: PlanFeature[];
+  paidFeatures?: PlanFeature[];
+  indiaOpen?: boolean;
   featureAccessEnforced?: boolean;
   plan?: { name?: string };
   status?: string;
@@ -97,6 +103,8 @@ export function usePlanAccess(role?: string): PlanAccess {
     planName: data?.plan?.name,
     planStatus: data?.status,
     trialDaysLeft: data?.trial?.active ? data.trial.marketDaysRemaining : undefined,
+    indiaOpen: Boolean(data?.indiaOpen),
+    indiaLocked: Boolean(data?.paidFeatures && !data.paidFeatures.includes('india_auto_trade')),
     allows: (feature) => !feature || !enforced || features.includes(feature),
   };
 }

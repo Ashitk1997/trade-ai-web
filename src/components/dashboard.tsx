@@ -327,8 +327,12 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
           <Link className={navClass('strategies')} href={navHref('strategies', '/strategies')}><Gauge size={17} /> Strategies{lockMark('strategies')}</Link>
           <Link className={navClass('candlestick-strategies')} href={navHref('candlestick-strategies', '/candlestick-strategies')}><CandlestickChart size={17} /> Candlestick{lockMark('candlestick-strategies')}</Link>
           <Link className={navClass('india-candlestick-strategies')} href={navHref('india-candlestick-strategies', '/india-candlestick-strategies')}><CandlestickChart size={17} /> India candlestick{lockMark('india-candlestick-strategies')}</Link>
-          {(user.role === 'admin' || user.role === 'super_admin') && (
-            <Link className={`nav-item ${view === 'india-auto-trade' ? 'active' : ''}`} href="/india-auto-trade"><CandlestickChart size={17} /> India auto trade</Link>
+          {(access.indiaOpen || user.role === 'admin' || user.role === 'super_admin') && (
+            // Opens also when locked: after a plan ends the open trades must stay visible. The page shows the plan notice.
+            <Link className={`nav-item ${view === 'india-auto-trade' ? 'active' : ''}${access.indiaLocked ? ' nav-locked' : ''}`} href="/india-auto-trade">
+              <CandlestickChart size={17} /> India auto trade
+              {access.indiaLocked && <Lock size={13} className="nav-lock" aria-label="Not in your plan" />}
+            </Link>
           )}
           <Link className={navClass('auto-trade')} href={navHref('auto-trade', '/auto-trade')}>
             <Sparkles size={17} /> AI auto trade
