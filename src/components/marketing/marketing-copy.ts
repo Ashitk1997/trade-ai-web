@@ -500,6 +500,7 @@ const mr: MarketingCopy = {
     telegram_auto_trade: 'Telegram सिग्नल → ऑटो-ट्रेड',
     candlestick: 'कँडलस्टिक स्ट्रॅटेजी',
     india_candlestick: 'India कँडलस्टिक स्ट्रॅटेजी',
+    india_auto_trade: 'India ऑटो-ट्रेड (इंडेक्स ऑप्शन)',
     fusion_agent: 'Fusion AI एजंट',
     multi_trade: 'मल्टी-अकाउंट ट्रेड (बल्क ऑर्डर)',
     backtest: 'बॅकटेस्ट',

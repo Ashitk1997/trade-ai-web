@@ -36,6 +36,7 @@ import { TelegramAlertsWatch } from './telegram-alerts-watch';
 import { EconomicNewsPanel } from './economic-news-panel';
 import { FusionAgentPanel } from './fusion-agent-panel';
 import { CandlestickStrategiesPanel } from './candlestick-strategies-panel';
+import { IndiaAutoTradePanel } from './india-auto-trade-panel';
 import { IndiaCandlestickStrategiesPanel } from './india-candlestick-strategies-panel';
 import { NotificationsPanel } from './notifications-panel';
 import { ProfileMenu } from './profile-menu';
@@ -67,6 +68,7 @@ type DashboardView =
   | 'fusion-agent'
   | 'candlestick-strategies'
   | 'india-candlestick-strategies'
+  | 'india-auto-trade'
   | 'news';
 type ApiStatus = 'checking' | 'online' | 'offline';
 
@@ -143,6 +145,14 @@ const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: s
     subtitle: 'Same six patterns on NSE cash — Upstox data, Telegram alerts only (no MT5).',
     footer: 'INDIA PATTERNS',
     phase: 'NSE',
+  },
+  'india-auto-trade': {
+    crumb: 'India auto trade',
+    eyebrow: 'NSE · BSE OPTIONS',
+    title: 'India auto trade',
+    subtitle: 'Index setups traded with ATM options.',
+    footer: 'INDIA AUTO TRADE',
+    phase: 'PAPER',
   },
   news: {
     crumb: 'Economic news',
@@ -317,6 +327,9 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
           <Link className={navClass('strategies')} href={navHref('strategies', '/strategies')}><Gauge size={17} /> Strategies{lockMark('strategies')}</Link>
           <Link className={navClass('candlestick-strategies')} href={navHref('candlestick-strategies', '/candlestick-strategies')}><CandlestickChart size={17} /> Candlestick{lockMark('candlestick-strategies')}</Link>
           <Link className={navClass('india-candlestick-strategies')} href={navHref('india-candlestick-strategies', '/india-candlestick-strategies')}><CandlestickChart size={17} /> India candlestick{lockMark('india-candlestick-strategies')}</Link>
+          {(user.role === 'admin' || user.role === 'super_admin') && (
+            <Link className={`nav-item ${view === 'india-auto-trade' ? 'active' : ''}`} href="/india-auto-trade"><CandlestickChart size={17} /> India auto trade</Link>
+          )}
           <Link className={navClass('auto-trade')} href={navHref('auto-trade', '/auto-trade')}>
             <Sparkles size={17} /> AI auto trade
             {autoTradeLive && <span className="nav-run-dot" title="Auto trade running" />}
@@ -401,7 +414,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
               </span>
             ) : view === 'ai-analysis' ? (
               <Link className="connect-button active-connect" href="/brokers/accounts"><ArrowDownToLine size={16} /> Connect MT5</Link>
-            ) : view === 'owner' ? null : (
+            ) : view === 'owner' || view === 'india-auto-trade' ? null : (
               <Link className="connect-button active-connect" href="/brokers/accounts"><ArrowDownToLine size={16} /> Connect account</Link>
             )}
           </section>}
@@ -562,6 +575,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
               <CandlestickStrategiesPanel />
             </>
           )}
+          {view === 'india-auto-trade' && <IndiaAutoTradePanel />}
           {view === 'india-candlestick-strategies' && (
             <>
               <SuitePageStrip
