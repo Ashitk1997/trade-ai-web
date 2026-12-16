@@ -86,7 +86,7 @@ export type ChartPayload = {
   symbol: string;
   timeframe: number;
   strategyId: string;
-  bars: Array<{ time: number; open: number; high: number; low: number; close: number }>;
+  bars: Array<{ time: number; timeUtc?: number; open: number; high: number; low: number; close: number }>;
   overlays: Array<{ id: string; title: string; color: string; lineStyle?: number; points: Array<{ time: number; value: number }> }>;
   rsi: Array<{ time: number; value: number }>;
   markers: Array<{ time: number; position: 'aboveBar' | 'belowBar'; shape: 'arrowUp' | 'arrowDown' | 'circle'; text: string; color: string }>;
@@ -94,6 +94,8 @@ export type ChartPayload = {
   signalNote?: string;
   showRsi?: boolean;
   fibDrawing?: ChartFibDrawing;
+  /** Filled rectangles (e.g. PDH–PDL range, FVG zones). */
+  boxes?: ChartFibZone[];
   pnl: { totalTrades: number; wins: number; losses: number; winRate: number; netPoints: number };
   account?: { balance?: number; equity?: number; profit?: number; currency?: string };
   dataSource?: 'mt5' | 'public';
@@ -147,6 +149,21 @@ type PlacedFibOverlay = {
   zones: PlacedFibZone[];
 };
 
+/** Time of the bar nearest to `time` (box edges may fall between bars, e.g. a day start). */
+function nearestBarTime(bars: Array<{ time: number }>, time: number): number | null {
+  if (!bars.length) return null;
+  let lo = 0;
+  let hi = bars.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (bars[mid].time < time) lo = mid + 1;
+    else hi = mid;
+  }
+  const after = bars[lo];
+  const before = bars[Math.max(0, lo - 1)];
+  return Math.abs(after.time - time) <= Math.abs(time - before.time) ? after.time : before.time;
+}
+
 function uniqueBars<T extends { time: number }>(bars: T[]): T[] {
   const sorted = [...bars].sort((a, b) => a.time - b.time);
   const out: T[] = [];
@@ -160,6 +177,15 @@ function uniqueBars<T extends { time: number }>(bars: T[]): T[] {
 
 function toTime(value: number): UTCTimestamp {
   return value as UTCTimestamp;
+}
+
+/** Bar times are broker server time; `timeUtc` on the closest bar at or before gives the real UTC time. */
+function barTimeToUtc(bars: ChartPayload['bars'], time: number): number {
+  for (let i = bars.length - 1; i >= 0; i -= 1) {
+    const { time: barTime, timeUtc } = bars[i];
+    if (timeUtc && (barTime <= time || i === 0)) return time - (barTime - timeUtc);
+  }
+  return time;
 }
 
 function formatChartIst(unixSec: number): string {
@@ -180,8 +206,12 @@ export function mt5TimeframeSeconds(timeframe: number): number {
     16386: 7200,
     16387: 10800,
     16388: 14400,
-    16390: 86400,
-    16408: 604800,
+    16390: 21600,
+    16392: 28800,
+    16396: 43200,
+    16408: 86400,
+    32769: 604800,
+    49153: 2592000,
   };
   if (map[timeframe]) return map[timeframe];
   if (timeframe >= 1 && timeframe <= 1440) return timeframe * 60;
@@ -303,6 +333,7 @@ export const TradingChart = forwardRef<
   const [candleCountdown, setCandleCountdown] = useState('');
   const [signalLabels, setSignalLabels] = useState<PlacedSignalLabel[]>([]);
   const [fibOverlay, setFibOverlay] = useState<PlacedFibOverlay | null>(null);
+  const [boxOverlay, setBoxOverlay] = useState<PlacedFibZone[]>([]);
   const [hoveredSignalKey, setHoveredSignalKey] = useState<string | null>(null);
   const [activeRange, setActiveRange] = useState('1M');
   const signalHoverLockRef = useRef<string | null>(null);
@@ -399,6 +430,35 @@ export const TradingChart = forwardRef<
     }
 
     setSignalLabels(placed);
+
+    const boxes: PlacedFibZone[] = [];
+    if (chartData.boxes?.length) {
+      const sortedBars = chartData.bars;
+      for (const box of chartData.boxes) {
+        const fromBar = nearestBarTime(sortedBars, box.fromTime);
+        const toBar = nearestBarTime(sortedBars, box.toTime);
+        if (fromBar === null || toBar === null) continue;
+        const x1 = chart.timeScale().timeToCoordinate(toTime(fromBar));
+        const x2 = chart.timeScale().timeToCoordinate(toTime(toBar));
+        const yTop = series.priceToCoordinate(box.top);
+        const yBottom = series.priceToCoordinate(box.bottom);
+        if (x1 === null || x2 === null || yTop === null || yBottom === null) continue;
+        const left = Math.min(x1, x2);
+        const width = Math.max(4, Math.abs(x2 - x1));
+        if (left > paneWidth || left + width < 0) continue;
+        boxes.push({
+          key: box.id,
+          left,
+          width,
+          top: Math.min(yTop, yBottom),
+          height: Math.max(2, Math.abs(yBottom - yTop)),
+          fill: box.fill,
+          border: box.border,
+          label: box.label,
+        });
+      }
+    }
+    setBoxOverlay(boxes);
 
     const fib = chartData.fibDrawing;
     if (!fib || chartData.strategyId !== 'BREAKOUT_RETEST_FIB') {
@@ -691,7 +751,7 @@ export const TradingChart = forwardRef<
         scaleMargins: { top: 0.08, bottom: 0.12 },
       },
       localization: {
-        timeFormatter: (time: number) => formatChartIst(time),
+        timeFormatter: (time: number) => formatChartIst(barTimeToUtc(dataRef.current?.bars ?? [], time)),
       },
       timeScale: {
         borderColor: CHART_THEME.border,
@@ -1108,7 +1168,23 @@ export const TradingChart = forwardRef<
           <div className="tv-watermark" aria-hidden>
             Trade <b>Nexus</b> AI
           </div>
-        <div className="tv-fib-layer" aria-hidden={!fibOverlay}>
+        <div className="tv-fib-layer" aria-hidden={!fibOverlay && boxOverlay.length === 0}>
+          {boxOverlay.map((zone) => (
+            <div
+              key={zone.key}
+              className="tv-fib-zone"
+              style={{
+                left: zone.left,
+                width: zone.width,
+                top: zone.top,
+                height: zone.height,
+                background: zone.fill,
+                borderColor: zone.border,
+              }}
+            >
+              {zone.label ? <span className="tv-fib-zone-label">{zone.label}</span> : null}
+            </div>
+          ))}
           {fibOverlay?.zones.map((zone) => (
             <div
               key={zone.key}

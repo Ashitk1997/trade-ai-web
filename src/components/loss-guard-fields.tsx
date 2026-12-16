@@ -157,7 +157,8 @@ export function LossGuardFields({
                 10 pips (1.0 on XAUUSD) from its worst point. Example BUY 4000, SL 3990, exit 3997: the price falls to
                 3990.5 and turns up, Fusion says BUY → re-entry at 3991.5 with SL{' '}
                 {(3991.5 - (Number.parseFloat(value.aiSlPoints) || 5)).toFixed(1)}. This trade is not closed early at the
-                exit level; it ends at its own SL or TP. Needs the Fusion agent on, with this symbol in its list.
+                exit level; it ends at its own SL or TP. The SL is measured from the real fill price and checked on the broker.
+                It must be at least twice the spread, otherwise the re-entry waits. Needs the Fusion agent on, with this symbol in its list.
               </p>
             </>
           ) : null}

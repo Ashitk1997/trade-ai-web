@@ -1,4 +1,4 @@
-import { formatBacktestTradeStatus, formatTradePipsFromPoints, formatTradePoints } from './backtest-trade-display';
+import { formatBacktestTradeStatus, formatMaxFavorable, formatTradePipsFromPoints, formatTradePoints } from './backtest-trade-display';
 
 const LOT_SIZE = '100';
 
@@ -13,10 +13,15 @@ const HEADERS = [
   'Contract size (oz/lot)',
   'Lots',
   'SL',
+  'TP1',
+  'TP2',
+  'TP3',
+  'TP4',
   'Points',
   'Pips',
   'P&L ($)',
   'P&L (₹)',
+  'Max profit (before exit)',
   'Status',
 ];
 
@@ -54,6 +59,7 @@ type Trade = {
   tp1: number;
   tp2: number;
   tp3: number;
+  tp4?: number;
   exit: string;
   exitPrice?: number;
   stopGap?: boolean;
@@ -63,6 +69,9 @@ type Trade = {
   tp1Hit?: boolean;
   tp2Hit?: boolean;
   tp3Hit?: boolean;
+  maxFavorablePrice?: number;
+  maxFavorablePoints?: number;
+  targetsTouched?: number;
 };
 
 export type BacktestDownload = {
@@ -169,9 +178,10 @@ function sheetRows(report: BacktestDownload, section: BacktestDownload['sections
   const rows: Cell[][] = [];
   const pushTotal = (label: string, usd: number, inr: number, fill: Cell['fill']) => {
     rows.push([
-      { text: label, span: 12, fill },
+      { text: label, span: 16, fill },
       { text: formatUsdPnl(usd), sign: signOf(usd), fill },
       { text: inrText(inr), sign: report.suppressInr ? 0 : signOf(inr), fill },
+      { text: '', fill },
       { text: '', fill },
     ]);
   };
@@ -179,8 +189,11 @@ function sheetRows(report: BacktestDownload, section: BacktestDownload['sections
     let dayUsd = 0;
     let dayInr = 0;
     for (const trade of dayTrades) {
-      dayUsd += trade.pnlUsd;
-      dayInr += trade.pnlInr;
+      const open = trade.exit === 'OPEN';
+      if (!open) {
+        dayUsd += trade.pnlUsd;
+        dayInr += trade.pnlInr;
+      }
       const exitPx = trade.exitPrice ?? trade.entry;
       rows.push([
         { text: formatSheetDay(dateKey) },
@@ -189,21 +202,27 @@ function sheetRows(report: BacktestDownload, section: BacktestDownload['sections
         { text: `${report.symbol} ${trade.side} · ${trade.timeframe}` },
         { text: report.strategyName },
         { text: trade.entry.toFixed(2) },
-        { text: exitPx.toFixed(2) },
+        { text: open ? `Running · now ${exitPx.toFixed(2)}` : exitPx.toFixed(2) },
         { text: LOT_SIZE },
         { text: String(report.lots) },
         { text: trade.stopLoss.toFixed(2) },
+        { text: trade.tp1.toFixed(2) },
+        { text: trade.tp2.toFixed(2) },
+        { text: trade.tp3.toFixed(2) },
+        { text: trade.tp4?.toFixed(2) ?? '—' },
         { text: formatTradePoints(trade.grossPoints), sign: signOf(trade.grossPoints) },
         { text: formatTradePipsFromPoints(trade.grossPoints, report.symbol), sign: signOf(trade.grossPoints) },
         { text: formatUsdPnl(trade.pnlUsd), sign: signOf(trade.pnlUsd) },
         { text: inrText(trade.pnlInr), sign: report.suppressInr ? 0 : signOf(trade.pnlInr) },
+        { text: formatMaxFavorable(trade) },
         { text: formatBacktestTradeStatus(trade.exit, trade) },
       ]);
     }
     rows.push([
-      { text: `${formatSheetDay(dateKey)} day total`, span: 12, fill: 'day' },
+      { text: `${formatSheetDay(dateKey)} day total`, span: 16, fill: 'day' },
       { text: formatUsdPnl(dayUsd), sign: signOf(dayUsd), fill: 'day' },
       { text: inrText(dayInr), sign: report.suppressInr ? 0 : signOf(dayInr), fill: 'day' },
+      { text: '', fill: 'day' },
       { text: '', fill: 'day' },
     ]);
   }

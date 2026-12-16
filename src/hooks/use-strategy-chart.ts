@@ -1,5 +1,6 @@
 'use client';
 
+import { normalizeSavedTimeframe } from '@/lib/trading-timeframes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChartPayload, LiveTick, TradingChartHandle } from '@/components/trading-chart';
 import {
@@ -33,6 +34,7 @@ export type StrategyId =
   | 'VOLATILITY_BREAKOUT'
   | 'BREAKOUT_RETEST_FIB'
   | 'PDH_PDL_FVG_FIB'
+  | 'PDH_PDL_BREAKOUT_FVG'
   | 'GOLD_SCALP'
   | 'GOLD_SCALP_H1'
   | 'GOLD_SCALP_M5'
@@ -177,7 +179,7 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
             ? 16388
           : strategyId === 'XAUUSD_MRPC_SCALP'
             ? 5
-          : strategyId === 'XAUUSD_SESSION_BREAKOUT' || strategyId === 'BREAKOUT_RETEST_FIB' || strategyId === 'PDH_PDL_FVG_FIB'
+          : strategyId === 'XAUUSD_SESSION_BREAKOUT' || strategyId === 'BREAKOUT_RETEST_FIB' || strategyId === 'PDH_PDL_FVG_FIB' || strategyId === 'PDH_PDL_BREAKOUT_FVG'
             ? 15
           : Number(timeframe);
     return {
@@ -286,7 +288,7 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
           rows.find(
             (row) => row.strategyId === strategyId
               && row.symbol?.trim().toUpperCase() === sym
-              && (row.timeframe ?? 5) === tf,
+              && Number(normalizeSavedTimeframe(row.timeframe ?? 5)) === tf,
           )
           ?? rows.find(
             (row) => row.strategyId === strategyId && row.symbol?.trim().toUpperCase() === sym,
@@ -336,7 +338,7 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
       else if (id === 'XAUUSD_MRPC_SCALP') setTimeframe('5');
       else if (id === 'XAUUSD_MRPC_SWING') setTimeframe('16385');
       else if (id === 'XAUUSD_MRPC_SWING_H4') setTimeframe('16388');
-      else if (id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'XAUUSD_SESSION_BREAKOUT') setTimeframe('15');
+      else if (id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'PDH_PDL_BREAKOUT_FVG' || id === 'XAUUSD_SESSION_BREAKOUT') setTimeframe('15');
       writeStrategySetup({
         strategyId: id,
         ...(id === 'GOLD_SCALP' || id === 'GOLD_SCALP_SWEEP'
@@ -351,7 +353,7 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
             ? { timeframe: '16385' }
           : id === 'XAUUSD_MRPC_SWING_H4'
             ? { timeframe: '16388' }
-          : id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'XAUUSD_SESSION_BREAKOUT'
+          : id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'PDH_PDL_BREAKOUT_FVG' || id === 'XAUUSD_SESSION_BREAKOUT'
             ? { timeframe: '15' }
             : {}),
       }, { broadcast: true });

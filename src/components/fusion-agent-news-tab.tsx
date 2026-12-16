@@ -14,6 +14,7 @@ export function FusionAgentNewsTab({ onMessage }: { onMessage: (m: string) => vo
   const [filter, setFilter] = useState<'ALL' | 'XAUUSD' | 'BTCUSD'>('ALL');
   const symbolAccess = useSymbolAccess();
   const shownSymbols = filterEnabledSymbols(['XAUUSD', 'BTCUSD'] as const, symbolAccess);
+  const cautionSymbol = filter !== 'ALL' && shownSymbols.includes(filter) ? filter : shownSymbols[0];
   const [news, setNews] = useState<FusionNewsItem[]>([]);
   const [calendar, setCalendar] = useState<FusionCalendarEvent[]>([]);
   const [busy, setBusy] = useState('');
@@ -42,7 +43,7 @@ export function FusionAgentNewsTab({ onMessage }: { onMessage: (m: string) => vo
 
   return (
     <div className="fusion-news-suite">
-      <FusionIntelCautionPanel symbol={filter} onError={onMessage} />
+      {cautionSymbol ? <FusionIntelCautionPanel symbol={cautionSymbol} onError={onMessage} /> : null}
       <p className="fusion-impact-legend-oneline section-panel">
         <span className="fusion-impact-legend-label">{tr('whatHereNews')}</span>
         <strong>{tr('impactHigh')}</strong>

@@ -55,7 +55,7 @@ const STRATEGIES = [
   'SMC Gold Pro',
   'Range Trading (XAUUSD M5)',
   'M15 Breakout Retest (Fib)',
-  'PDH/PDL FVG + Fib (VP)',
+  'PDH/PDL Liquidity Sweep + FVG',
   'XAUUSD Session Breakout PRO',
   'XAUUSD Smart S/R Breakout Pro',
   'MTF Trend Following',

@@ -77,3 +77,14 @@ export function targetHitCellLabel(input: {
   const usd = targetProfitUsd(pts, input.lots, targetHitPositionFraction(input.exitMode ?? ''));
   return { text: `${price.toFixed(2)}\n${formatTargetMoney(usd, input.usdInr)}`, sign: 1 };
 }
+/** "Max profit" cell: best price reached before the exit and the TPs touched (shows a stopped trade's run-up). */
+export function formatMaxFavorable(trade: {
+  maxFavorablePrice?: number;
+  maxFavorablePoints?: number;
+  targetsTouched?: number;
+}): string {
+  if (trade.maxFavorablePrice === undefined) return '—';
+  const pts = trade.maxFavorablePoints ?? 0;
+  const touched = trade.targetsTouched ? ` · TP1${trade.targetsTouched > 1 ? `–TP${trade.targetsTouched}` : ''} touched` : '';
+  return `+${pts.toFixed(2)} @ ${trade.maxFavorablePrice.toFixed(2)}${touched}`;
+}

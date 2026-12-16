@@ -21,6 +21,7 @@ import {
 } from '@/lib/profit-protect-types';
 import {
   formatBacktestTradeStatus,
+  formatMaxFavorable,
   formatTradePipsFromPoints,
   formatTradePoints,
 } from '@/lib/backtest-trade-display';
@@ -93,13 +94,15 @@ type CandlestickBacktestSummary = {
 };
 
 type BacktestTfChoice = (typeof TRADING_TIMEFRAME_OPTIONS)[number]['value'] | 'both';
-type BacktestExitChoice = 'TP1' | 'TP2' | 'TP3' | 'ALL';
+/** TP4 is offered only for the PDH/PDL + FVG strategies (TP1–TP4). */
+type BacktestExitChoice = 'TP1' | 'TP2' | 'TP3' | 'TP4' | 'ALL';
 
 function backtestExitSectionTitle(exitMode: string): string {
   if (exitMode === 'ALL') return 'All TP (ladder — touches logged, P/L to highest TP or SL)';
   if (exitMode === 'TP1') return 'TP1 only — each trade exits at TP1 or SL';
   if (exitMode === 'TP2') return 'TP2 only — each trade exits at TP2 or SL';
   if (exitMode === 'TP3') return 'TP3 only — each trade exits at TP3 or SL';
+  if (exitMode === 'TP4') return 'TP4 only — each trade exits at TP4 or SL';
   return `Exit ${exitMode}`;
 }
 
@@ -123,6 +126,7 @@ type TradeRow = {
   tp1: number;
   tp2: number;
   tp3: number;
+  tp4?: number;
   targets?: TargetResult[];
   exit: string;
   exitPrice?: number;
@@ -131,6 +135,9 @@ type TradeRow = {
   netPoints: number;
   pnlUsd: number;
   pnlInr: number;
+  maxFavorablePrice?: number;
+  maxFavorablePoints?: number;
+  targetsTouched?: number;
   tp1Hit?: boolean;
   tp2Hit?: boolean;
   tp3Hit?: boolean;
@@ -290,7 +297,7 @@ type PerformanceSheetTrade = Pick<
   | 'tp2Hit'
   | 'tp3Hit'
   | 'stopGap'
->;
+> & Partial<Pick<TradeRow, 'tp1' | 'tp2' | 'tp3' | 'tp4' | 'maxFavorablePrice' | 'maxFavorablePoints' | 'targetsTouched'>>;
 
 function normalizeCandlestickOutcome(
   outcome?: string,
@@ -452,9 +459,10 @@ export function BacktestScreen() {
     else if (strategyId === 'GOLD_SCALP_H1' || strategyId === 'XAUUSD_MRPC_SWING') setTimeframe('16385');
     else if (strategyId === 'XAUUSD_MRPC_SWING_H4') setTimeframe('16388');
     else if (strategyId === 'GOLD_SCALP_M5' || strategyId === 'XAUUSD_MRPC_SCALP') setTimeframe('5');
-    else if (strategyId === 'XAUUSD_SESSION_BREAKOUT' || strategyId === 'BREAKOUT_RETEST_FIB' || strategyId === 'PDH_PDL_FVG_FIB') setTimeframe('15');
+    else if (strategyId === 'XAUUSD_SESSION_BREAKOUT' || strategyId === 'BREAKOUT_RETEST_FIB' || strategyId === 'PDH_PDL_FVG_FIB' || strategyId === 'PDH_PDL_BREAKOUT_FVG') setTimeframe('15');
     else setTimeframe('5');
     if (strategyId === 'PDH_PDL_FVG_FIB') setBacktestExitMode('TP3');
+    if (strategyId === 'PDH_PDL_BREAKOUT_FVG') setBacktestExitMode('TP2');
     if (strategyId === 'SMC_GOLD_CHALLENGE') {
       setFromDate(readChallengeStartDateIst());
       setToDate(istDate(0));
@@ -471,6 +479,14 @@ export function BacktestScreen() {
       const definition = catalog.find((item) => item.id === strategyId);
       const storedAccountId = readStrategySetup()?.accountId;
 
+      const stopLossNum = Number(stopLoss);
+      const useMaxStop = strategyId !== 'SMC_GOLD_CHALLENGE' && stopLoss.trim() !== '';
+      if (useMaxStop && (!Number.isFinite(stopLossNum) || stopLossNum < 0.1 || stopLossNum > 5000)) {
+        setError('Stop loss must be between 0.1 and 5000 price points.');
+        return;
+      }
+      setReportStopLoss(useMaxStop ? stopLossNum : null);
+
       if (isForexCandlestick) {
         if (!storedAccountId) {
           setError('Select a broker account on Strategies or Chart first (saved in “My setup”).');
@@ -486,6 +502,7 @@ export function BacktestScreen() {
             symbol: symbol.trim(),
             timeframe: chartMinutesToCandlestickTf(tfMinutes),
             lots: Number.isFinite(lotsNumCs) && lotsNumCs >= 0.01 ? lotsNumCs : 0.01,
+            ...(useMaxStop ? { maxStopLossPoints: stopLossNum } : {}),
             ...(profitProtectionPayload ? { profitProtection: profitProtectionPayload } : {}),
           }),
         });
@@ -499,15 +516,7 @@ export function BacktestScreen() {
       }
 
       const params = definition ? effectiveNumericParamsForStrategy(strategyId as StrategyId, definition.defaults) : {};
-      const stopLossNum = Number(stopLoss);
-      if (strategyId !== 'SMC_GOLD_CHALLENGE' && stopLoss.trim() &&
-          (!Number.isFinite(stopLossNum) || stopLossNum < 0.1 || stopLossNum > 5000)) {
-        setError('Stop loss / max SL must be between 0.1 and 5000 price points.');
-        return;
-      }
-      if (strategyId !== 'SMC_GOLD_CHALLENGE' && stopLoss.trim()) {
-        params.stopLossPoints = stopLossNum;
-      } else if (strategyId === 'XAUUSD_SESSION_BREAKOUT' && (params.stopLossPoints ?? 10) > 30) {
+      if (strategyId === 'XAUUSD_SESSION_BREAKOUT' && (params.stopLossPoints ?? 10) > 30) {
         // Older saves used 100 for “100 pips”; max SL cap is in price points (default 10).
         params.stopLossPoints = 10;
       }
@@ -527,6 +536,7 @@ export function BacktestScreen() {
           toDate,
           lots: lotsNum,
           exitMode: backtestExitMode,
+          ...(useMaxStop ? { maxStopLossPoints: stopLossNum } : {}),
           tradingDays,
           ...(timeframe === 'both' ? { bothTimeframes: true } : { timeframe: Number(timeframe) }),
           ...(Object.keys(params).length > 0 ? { params } : {}),
@@ -549,7 +559,6 @@ export function BacktestScreen() {
       } else {
         setReportSheet(backtestExitMode);
       }
-      setReportStopLoss(strategyId === 'SMC_GOLD_CHALLENGE' ? null : params.stopLossPoints ?? null);
       if (strategyId === 'EMA_200_CROSS') {
         sessionStorage.setItem('tradeai.backtest.strategyId', strategyId);
         sessionStorage.setItem('tradeai.backtest.symbol', symbol.trim());
@@ -786,6 +795,7 @@ export function BacktestScreen() {
                 <option value="TP1">TP1 only (exit at TP1 or SL)</option>
                 <option value="TP2">TP2 only (exit at TP2 or SL)</option>
                 <option value="TP3">TP3 only (exit at TP3 or SL)</option>
+                {strategyId === 'PDH_PDL_FVG_FIB' || strategyId === 'PDH_PDL_BREAKOUT_FVG' ? <option value="TP4">TP4 only (exit at TP4 or SL)</option> : null}
               </select>
             )}
           </label>
@@ -803,9 +813,7 @@ export function BacktestScreen() {
             </select>
           </label>
           <label>
-            {strategyId === 'XAUUSD_SESSION_BREAKOUT'
-              ? 'Max SL cap (price points · 10 ≈ 100 pips on XAU)'
-              : 'Stop loss / max SL (price points)'}
+            Max stop loss (price points)
             <input
               type="number"
               min="0.1"
@@ -813,7 +821,7 @@ export function BacktestScreen() {
               step="any"
               value={stopLoss}
               onChange={(event) => setStopLoss(event.target.value)}
-              placeholder={strategyId === 'XAUUSD_SESSION_BREAKOUT' ? '10 (default)' : 'Use strategy setup'}
+              placeholder="Empty = strategy SL"
               disabled={strategyId === 'SMC_GOLD_CHALLENGE'}
             />
           </label>
@@ -839,7 +847,7 @@ export function BacktestScreen() {
             : 'Profit / loss in the sheet scales with lots (XAUUSD: net points × lots × 100 ≈ USD per closed trade).'}
         </p>
         <p className="bt-note">
-          Stop loss is a price distance (XAUUSD: 10 = $10.00); some strategies use it as a maximum for their structural stop.
+          Stop loss is a price distance (XAUUSD: 10 = $10.00); the strategy’s own SL is used, but never wider than this. Example with 10: an SL of 14 becomes 10, an SL of 6 stays 6.
           Leave blank to use the strategy setup. Challenge uses its fixed plan stop. Backtest changes do not update auto-trade.
           Past results do not guarantee future profit.
         </p>
@@ -867,9 +875,7 @@ export function BacktestScreen() {
           </p>
           {reportStopLoss !== null ? (
             <p className="bt-note">
-              {strategyId === 'XAUUSD_SESSION_BREAKOUT'
-                ? `Max SL cap tested: ${reportStopLoss} price points from entry (session extreme if tighter).`
-                : `Stop loss / max SL tested: ${reportStopLoss} price points.`}
+              {`Max SL tested: strategy SL, at most ${reportStopLoss} price points from entry.`}
             </p>
           ) : null}
           {suppressInrPnl && report?.profitProtection ? (
@@ -1036,20 +1042,27 @@ export function BacktestScreen() {
                     <th>Contract size (oz/lot)</th>
                     <th>Lots</th>
                     <th>SL</th>
+                    <th>TP1</th>
+                    <th>TP2</th>
+                    <th>TP3</th>
+                    <th>TP4</th>
                     <th>Points</th>
                     <th>Pips</th>
                     <th>P&L ($)</th>
                     <th>P&L (₹)</th>
+                    <th>Max profit (before exit)</th>
                     <th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {view.trades.length === 0 && (
-                    <tr><td colSpan={15} className="bt-sheet-empty">No signals in this date range.</td></tr>
+                    <tr><td colSpan={20} className="bt-sheet-empty">No signals in this date range.</td></tr>
                   )}
                   {performanceGroups.map(([dateKey, dayTrades]) => {
-                    const dayUsd = dayTrades.reduce((sum, row) => sum + row.pnlUsd, 0);
-                    const dayInr = dayTrades.reduce((sum, row) => sum + row.pnlInr, 0);
+                    // Open trades are not closed yet: their P/L is unrealized and stays out of totals (as in the summary).
+                    const closedTrades = dayTrades.filter((row) => row.exit !== 'OPEN');
+                    const dayUsd = closedTrades.reduce((sum, row) => sum + row.pnlUsd, 0);
+                    const dayInr = closedTrades.reduce((sum, row) => sum + row.pnlInr, 0);
                     const sheetDay = formatSheetDay(dateKey);
                     return (
                       <Fragment key={dateKey}>
@@ -1068,29 +1081,37 @@ export function BacktestScreen() {
                               <td>{activeReport.strategyName}</td>
                               {report?.challengePlan ? <td>{trade.challengeDay ?? '—'}</td> : null}
                               <td>{trade.entry.toFixed(2)}</td>
-                              <td>{exitPx.toFixed(2)}</td>
+                              <td title={trade.exit === 'OPEN' ? 'Trade still running: last price, not an exit' : undefined}>
+                                {trade.exit === 'OPEN' ? `Running · now ${exitPx.toFixed(2)}` : exitPx.toFixed(2)}
+                              </td>
                               <td>{contractOzPerLot}</td>
                               <td>{trade.challengeLots ?? activeReport.lots}</td>
                               <td>{trade.stopLoss.toFixed(2)}</td>
+                              <td>{trade.tp1?.toFixed(2) ?? '—'}</td>
+                              <td>{trade.tp2?.toFixed(2) ?? '—'}</td>
+                              <td>{trade.tp3?.toFixed(2) ?? '—'}</td>
+                              <td>{trade.tp4?.toFixed(2) ?? '—'}</td>
                               <td className={ptsClass}>{formatTradePoints(trade.grossPoints)}</td>
                               <td className={ptsClass}>{formatTradePipsFromPoints(trade.grossPoints, activeReport.symbol)}</td>
                               <td className={usdClass}>{formatUsdPnl(trade.pnlUsd)}</td>
                               <td className={inrClass}>{inrPnl(trade.pnlInr)}</td>
+                              <td>{formatMaxFavorable(trade)}</td>
                               <td>{formatBacktestTradeStatus(trade.exit, trade)}</td>
                             </tr>
                           );
                         })}
                         <tr className="bt-sheet-day-total">
-                          <td colSpan={12}>{sheetDay} day total</td>
+                          <td colSpan={16}>{sheetDay} day total</td>
                           <td className={dayUsd > 0 ? 'pos' : dayUsd < 0 ? 'neg' : ''}>{formatUsdPnl(dayUsd)}</td>
                           <td className={dayInr > 0 ? 'pos' : dayInr < 0 ? 'neg' : ''}>{inrPnl(dayInr)}</td>
+                          <td />
                           <td />
                         </tr>
                       </Fragment>
                     );
                   })}
                   <tr className="bt-sheet-strategy-total">
-                    <td colSpan={12}>{activeReport.strategyName} total</td>
+                    <td colSpan={16}>{activeReport.strategyName} total</td>
                     <td className={grandTotalUsd > 0 ? 'pos' : grandTotalUsd < 0 ? 'neg' : ''}>
                       {formatUsdPnl(grandTotalUsd)}
                     </td>
@@ -1098,15 +1119,17 @@ export function BacktestScreen() {
                       {inrPnl(grandTotalInr)}
                     </td>
                     <td />
+                    <td />
                   </tr>
                   <tr className="bt-sheet-grand-total">
-                    <td colSpan={12}>Grand total</td>
+                    <td colSpan={16}>Grand total</td>
                     <td className={grandTotalUsd > 0 ? 'pos' : grandTotalUsd < 0 ? 'neg' : ''}>
                       {formatUsdPnl(grandTotalUsd)}
                     </td>
                     <td className={grandTotalInr > 0 ? 'pos' : grandTotalInr < 0 ? 'neg' : ''}>
                       {inrPnl(grandTotalInr)}
                     </td>
+                    <td />
                     <td />
                   </tr>
                 </tbody>

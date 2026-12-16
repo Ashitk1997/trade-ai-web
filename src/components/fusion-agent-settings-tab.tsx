@@ -12,6 +12,7 @@ import {
 } from '@/lib/fusion-agent-fetch';
 import { FusionAgentHelpBox } from './fusion-agent-help-box';
 import { LossGuardFields } from './loss-guard-fields';
+import { ReentrySlBySymbol } from './reentry-sl-by-symbol';
 import { InfoTip } from './info-tip';
 import type { FieldHelpKey } from '@/lib/field-help';
 import { EMPTY_LOSS_GUARD_FORM } from '@/lib/profit-protect-types';
@@ -633,6 +634,15 @@ export function FusionAgentSettingsTab({
                   onChange({
                     ...settings,
                     mt5ProfitProtect: { ...settings.mt5ProfitProtect, lossGuardForm },
+                  })
+                }
+              />
+              <ReentrySlBySymbol
+                rows={settings.mt5ProfitProtect?.reEntrySlRows ?? []}
+                onChange={(reEntrySlRows) =>
+                  onChange({
+                    ...settings,
+                    mt5ProfitProtect: { ...settings.mt5ProfitProtect, reEntrySlRows },
                   })
                 }
               />

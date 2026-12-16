@@ -219,9 +219,7 @@ export function ManualTrade({
         return;
       }
       setProfitProtectMsg(
-        settings.enabled
-          ? `Profit protect applied on ${payload.updated ?? targetIds.length} account(s).`
-          : `Profit protect disabled on ${payload.updated ?? targetIds.length} account(s).`,
+        `Saved on ${payload.updated ?? targetIds.length} account(s): profit protection ${settings.enabled ? 'on' : 'off'}, SL protection ${settings.lossGuard?.enabled ? 'on' : 'off'}.`,
       );
     } catch {
       setProfitProtectMsg('Could not reach the API.');
@@ -505,7 +503,7 @@ export function ManualTrade({
         </fieldset>
 
         <ProfitProtectPicker
-          selectedAccountCount={targetIds.length}
+          accountIds={targetIds}
           busy={profitProtectBusy}
           statusMessage={profitProtectMsg}
           onApply={applyProfitProtect}

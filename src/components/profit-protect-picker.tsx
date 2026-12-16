@@ -1,33 +1,77 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { LoaderCircle, Shield } from 'lucide-react';
 import { InfoTip } from './info-tip';
 import { PROFIT_PROTECT_PRESETS, type ProfitProtectPresetId } from '@/lib/profit-protect-presets';
 import { LossGuardFields } from './loss-guard-fields';
+import { ReentrySlBySymbol } from './reentry-sl-by-symbol';
 import {
   EMPTY_LOSS_GUARD_FORM,
   EMPTY_PROFIT_PROTECT_FORM,
   formToPayload,
+  reentrySlToForm,
   settingsToForm,
   type ProfitProtectForm,
+  type ProfitProtectSettings,
 } from '@/lib/profit-protect-types';
 
 export type { ProfitProtectSettings } from '@/lib/profit-protect-types';
 
+type SavedRow = { accountId: string; displayName?: string; accountLogin: string; profitProtect: ProfitProtectSettings | null };
+
 export function ProfitProtectPicker({
-  selectedAccountCount,
+  accountIds,
   busy,
   statusMessage,
   onApply,
 }: {
-  selectedAccountCount: number;
+  /** Accounts the settings are applied to; the form starts from what is saved on the first one. */
+  accountIds: string[];
   busy?: boolean;
   statusMessage?: string;
   onApply: (payload: ReturnType<typeof formToPayload>) => void | Promise<void>;
 }) {
   const [presetId, setPresetId] = useState<ProfitProtectPresetId>('off');
-  const [form, setForm] = useState<ProfitProtectForm>({ ...EMPTY_PROFIT_PROTECT_FORM, lossGuard: { ...EMPTY_LOSS_GUARD_FORM } });
+  const selectedAccountCount = accountIds.length;
+  const [form, setFormState] = useState<ProfitProtectForm>({ ...EMPTY_PROFIT_PROTECT_FORM, lossGuard: { ...EMPTY_LOSS_GUARD_FORM } });
+  const [loadNote, setLoadNote] = useState('');
+  /** Once the user edits, a change of selected accounts no longer replaces the form. */
+  const edited = useRef(false);
+  const setForm: typeof setFormState = (next) => {
+    edited.current = true;
+    setFormState(next);
+  };
+
+  const accountKey = accountIds.join(',');
+  useEffect(() => {
+    if (!accountKey || edited.current) return;
+    let active = true;
+    fetch('/api/brokers/accounts/manual-profit-protect', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('load failed'))))
+      .then((payload: { accounts?: SavedRow[] }) => {
+        if (!active || edited.current) return;
+        const ids = accountKey.split(',');
+        const rows = ids.flatMap((id) => payload.accounts?.find((a) => a.accountId === id) ?? []);
+        const first = rows[0];
+        if (!first) return;
+        const saved = first.profitProtect ?? {};
+        setFormState({ ...settingsToForm(saved), reEntrySlBySymbol: reentrySlToForm(saved.reEntrySlBySymbol) });
+        setPresetId(saved.enabled ? 'custom' : 'off');
+        const same = rows.every((r) => JSON.stringify(r.profitProtect ?? {}) === JSON.stringify(saved));
+        setLoadNote(
+          same
+            ? ''
+            : `The selected accounts have different saved settings. Showing ${first.displayName || first.accountLogin}; Apply replaces all of them.`,
+        );
+      })
+      .catch(() => {
+        if (active) setLoadNote('Saved settings could not be loaded. Apply replaces what is saved.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [accountKey]);
 
   const activePreset = useMemo(
     () => PROFIT_PROTECT_PRESETS.find((p) => p.id === presetId) ?? PROFIT_PROTECT_PRESETS[0]!,
@@ -38,8 +82,8 @@ export function ProfitProtectPicker({
     setPresetId(id);
     const preset = PROFIT_PROTECT_PRESETS.find((p) => p.id === id);
     if (!preset) return;
-    // Presets cover the profit side only; keep the loss guard as the user set it.
-    setForm((prev) => ({ ...settingsToForm(preset.settings), lossGuard: prev.lossGuard ?? { ...EMPTY_LOSS_GUARD_FORM } }));
+    // Presets cover the profit side only; keep the loss guard and the per-symbol SL as the user set it.
+    setForm((prev) => ({ ...settingsToForm(preset.settings), lossGuard: prev.lossGuard ?? { ...EMPTY_LOSS_GUARD_FORM }, reEntrySlBySymbol: prev.reEntrySlBySymbol }));
   }
 
   const showCustom = presetId === 'custom' || presetId !== 'off';
@@ -166,6 +210,14 @@ export function ProfitProtectPicker({
         onChange={(lossGuard) => setForm((f) => ({ ...f, lossGuard }))}
         disabled={busy}
       />
+      {form.enabled || form.lossGuard?.enabled ? (
+        <ReentrySlBySymbol
+          rows={form.reEntrySlBySymbol ?? []}
+          onChange={(reEntrySlBySymbol) => setForm((f) => ({ ...f, reEntrySlBySymbol }))}
+          disabled={busy}
+        />
+      ) : null}
+      {loadNote ? <p className="manual-trade-target-hint" role="status">{loadNote}</p> : null}
       {statusMessage ? <p className="trade-success">{statusMessage}</p> : null}
       <button
         type="button"

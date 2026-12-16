@@ -2,12 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LossGuardFields } from './loss-guard-fields';
+import { ReentrySlBySymbol } from './reentry-sl-by-symbol';
 import { InfoTip } from './info-tip';
 import { TelegramParserTemplates } from './telegram-parser-templates';
 import {
   EMPTY_LOSS_GUARD_FORM,
   lossGuardFromForm,
   lossGuardToForm,
+  reentrySlFromForm,
+  reentrySlToForm,
+  type ReentrySlFormRow,
+  type ReentrySlRow,
   type LossGuardForm,
   type LossGuardSettings,
 } from '@/lib/profit-protect-types';
@@ -36,6 +41,7 @@ type ProfitProtectSettings = {
   reEntryEnabled?: boolean;
   reEntryUseLastBookVolume?: boolean;
   reEntrySlPoints?: number;
+  reEntrySlBySymbol?: ReentrySlRow[];
   maxCycles?: number;
   untilTpOnly?: boolean;
   oppositeFilter?: boolean;
@@ -79,6 +85,7 @@ type ProfitProtectForm = {
   reEntryEnabled: boolean;
   reEntryUseLastBookVolume: boolean;
   reEntrySlPoints: string;
+  reEntrySlBySymbol: ReentrySlFormRow[];
   maxCycles: string;
   untilTpOnly: boolean;
   oppositeFilter: boolean;
@@ -107,6 +114,7 @@ const DEFAULT_PROFIT_PROTECT: ProfitProtectForm = {
   reEntryEnabled: true,
   reEntryUseLastBookVolume: true,
   reEntrySlPoints: '10',
+  reEntrySlBySymbol: [],
   maxCycles: '2',
   untilTpOnly: true,
   oppositeFilter: true,
@@ -141,6 +149,7 @@ function profitProtectFromApi(raw?: ProfitProtectSettings): ProfitProtectForm {
     reEntryEnabled: raw.reEntryEnabled !== false,
     reEntryUseLastBookVolume: raw.reEntryUseLastBookVolume !== false,
     reEntrySlPoints: String(raw.reEntrySlPoints ?? 10),
+    reEntrySlBySymbol: reentrySlToForm(raw.reEntrySlBySymbol),
     maxCycles: String(raw.maxCycles ?? 2),
     untilTpOnly: raw.untilTpOnly !== false,
     oppositeFilter: raw.oppositeFilter !== false,
@@ -180,6 +189,7 @@ function parseProfitProtectPayload(form: ProfitProtectForm): ProfitProtectSettin
     reEntryEnabled: form.reEntryEnabled,
     reEntryUseLastBookVolume: form.reEntryUseLastBookVolume,
     reEntrySlPoints: Number.isFinite(reSl) ? Math.min(500, Math.max(0.01, reSl)) : 10,
+    reEntrySlBySymbol: reentrySlFromForm(form.reEntrySlBySymbol),
     maxCycles: Number.isFinite(maxCy) ? Math.min(50, Math.max(0, maxCy)) : 2,
     untilTpOnly: form.untilTpOnly,
     oppositeFilter: form.oppositeFilter,
@@ -1385,6 +1395,13 @@ export function TelegramGroupSignalsPanel() {
                                   onChange={(lossGuard) => patchProfitProtect(account.id, { lossGuard })}
                                   disabled={!!busy}
                                 />
+                                {pp.enabled || pp.lossGuard?.enabled ? (
+                                  <ReentrySlBySymbol
+                                    rows={pp.reEntrySlBySymbol}
+                                    onChange={(reEntrySlBySymbol) => patchProfitProtect(account.id, { reEntrySlBySymbol })}
+                                    disabled={!!busy}
+                                  />
+                                ) : null}
                               </div>
                               </>
                             ) : null}

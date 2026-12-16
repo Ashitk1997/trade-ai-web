@@ -1,5 +1,6 @@
 import type { StrategyId } from '@/hooks/use-strategy-chart';
 import type { ChallengeCapitalTier } from '@/lib/challenge-plan';
+import { normalizeSavedTimeframe } from '@/lib/trading-timeframes';
 
 const SETUP_KEY = 'tradeai.strategySetup';
 const CHART_MODE_KEY = 'tradeai.chartParamsMode';
@@ -92,7 +93,7 @@ export function readStrategySetup(): StoredStrategySetup | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredStrategySetup;
     if (parsed?.version !== 1) return null;
-    return parsed;
+    return parsed.timeframe ? { ...parsed, timeframe: normalizeSavedTimeframe(parsed.timeframe) } : parsed;
   } catch {
     return null;
   }

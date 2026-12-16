@@ -1,6 +1,10 @@
 import {
   lossGuardFromForm,
   lossGuardToForm,
+  reentrySlFromForm,
+  reentrySlToForm,
+  type ReentrySlFormRow,
+  type ReentrySlRow,
   type LossGuardForm,
   type LossGuardSettings,
 } from './profit-protect-types';
@@ -71,6 +75,10 @@ export type FusionMt5ProfitProtectUi = {
   reEntryEnabled?: boolean;
   maxCycles?: number;
   reEntrySlPoints?: number;
+  /** Per-symbol re-entry SL (API shape). */
+  reEntrySlBySymbol?: ReentrySlRow[];
+  /** UI-only editable form of reEntrySlBySymbol. */
+  reEntrySlRows?: ReentrySlFormRow[];
   /** Early exit before SL (API shape). */
   lossGuard?: LossGuardSettings;
   /** UI-only editable form of lossGuard (strings while typing). */
@@ -162,6 +170,7 @@ export function enrichFusionSettingsFromApi(raw: FusionSettings): FusionSettings
       reEntryEnabled: fp?.reEntryEnabled === true,
       maxCycles: fp?.maxCycles ?? 0,
       reEntrySlPoints: fp?.reEntrySlPoints ?? 10,
+      reEntrySlRows: reentrySlToForm(fp?.reEntrySlBySymbol),
       lossGuardForm: lossGuardToForm(fp?.lossGuard),
     },
   };
@@ -233,6 +242,7 @@ export function prepareFusionSettingsForSave(
       reEntryEnabled: reOn,
       maxCycles: cycles,
       reEntrySlPoints: slPts,
+      ...(mt5ProfitProtect?.reEntrySlRows ? { reEntrySlBySymbol: reentrySlFromForm(mt5ProfitProtect.reEntrySlRows) } : {}),
       reEntryUseLastBookVolume: true,
       ...(lossGuard ? { lossGuard } : {}),
     },
