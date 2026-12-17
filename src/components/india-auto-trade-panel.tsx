@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import Link from 'next/link';
 import { LoaderCircle, Octagon, Play, Plus, Square, Trash2 } from 'lucide-react';
-import { exitText, indiaApi as api, istTime, openPnl, rupees, tone, type Overview } from '@/lib/india-auto-trade';
+import { exitText, indiaApi as api, istTime, openPnl, rupees, tone, trailText, type Overview } from '@/lib/india-auto-trade';
 import { ConfirmActionDialog } from './confirm-action-dialog';
 import { IndiaBacktestSection } from './india-backtest-section';
 import { IndiaStrategyFields } from './india-strategy-fields';
@@ -116,7 +116,7 @@ export function IndiaAutoTradePanel() {
         {data.deployments.length === 0 ? <p className="cs-config-hint">No strategy added yet.</p> : (
           <div className="open-positions-table-wrap">
             <table className="open-positions-table">
-              <thead><tr><th>Strategy</th><th>Index</th><th>Timeframe</th><th>Lots</th><th>SL buffer</th><th>Trades</th><th>Wins</th><th>P&amp;L</th><th>Status</th><th /></tr></thead>
+              <thead><tr><th>Strategy</th><th>Index</th><th>Timeframe</th><th>Lots</th><th>SL buffer</th><th>SL trail</th><th>Trades</th><th>Wins</th><th>P&amp;L</th><th>Status</th><th /></tr></thead>
               <tbody>
                 {data.deployments.map((row) => (
                   <tr key={row._id}>
@@ -125,6 +125,7 @@ export function IndiaAutoTradePanel() {
                     <td>{row.timeframe} min</td>
                     <td>{row.lots}</td>
                     <td>{row.slBufferPoints} pts</td>
+                    <td>{trailText(row)}</td>
                     <td>{row.stats.trades}</td>
                     <td>{row.stats.wins}</td>
                     <td style={tone(row.stats.pnl)}>{rupees(row.stats.pnl)}</td>
@@ -174,7 +175,10 @@ export function IndiaAutoTradePanel() {
                     <tr key={t._id}>
                       <td>{strategyName(t.strategyId)} · {t.underlying} {t.timeframe}m</td>
                       <td>{t.spotEntry}</td>
-                      <td>{t.target1Done ? `${t.spotEntry} (breakeven)` : t.spotStop}</td>
+                      <td>
+                        {t.trailStop !== undefined ? `${t.trailStop} (trailing)` : t.target1Done ? `${t.spotEntry} (breakeven)` : t.spotStop}
+                        {t.trailDistanceR !== undefined ? <div className="cs-config-hint">trail {trailText(t)}</div> : null}
+                      </td>
                       <td>
                         {t.spotTarget1 === undefined ? t.spotTarget : (
                           <>
@@ -261,7 +265,10 @@ function BrokerSection({ data, busy, act, onError }: SectionProps & { onError: (
   const { account } = data;
   const expired = account ? new Date(account.tokenExpiresAt).getTime() <= Date.now() : false;
   const [editing, setEditing] = useState(false);
-  const showForm = !account || expired || editing;
+  /** Live prices come from the login, so nothing works without it. */
+  const needsLogin = data.options.brokers.find((b) => b.id === account?.brokerId)?.needsLogin ?? true;
+  const mustLogIn = expired && needsLogin;
+  const showForm = !account || mustLogIn || editing;
   const [brokerId, setBrokerId] = useState(account?.brokerId ?? data.options.brokers[0]?.id ?? '');
   const [clientId, setClientId] = useState(account?.clientId ?? '');
   const [opening, setOpening] = useState(false);
@@ -295,7 +302,7 @@ function BrokerSection({ data, busy, act, onError }: SectionProps & { onError: (
         <h2>Broker</h2>
         {account ? (
           <div style={{ display: 'flex', gap: 6 }}>
-            {!expired ? (
+            {!mustLogIn ? (
               <button type="button" className="connect-button" disabled={busy} onClick={() => setEditing(!editing)}>
                 {editing ? 'Cancel' : 'Change token'}
               </button>
@@ -307,7 +314,7 @@ function BrokerSection({ data, busy, act, onError }: SectionProps & { onError: (
       {account ? (
         <p className="cs-config-hint" style={{ maxWidth: 'none' }}>
           {data.options.brokers.find((b) => b.id === account.brokerId)?.name ?? account.brokerId} · {account.clientId} ·{' '}
-          {expired ? 'token has expired, paste a new one' : `token valid until ${istTime(account.tokenExpiresAt)}`}
+          {mustLogIn ? 'token has expired, paste a new one' : expired ? 'login has ended; paper trading goes on without it' : `token valid until ${istTime(account.tokenExpiresAt)}`}
         </p>
       ) : null}
       {account?.lastError ? <p className="form-error" style={{ marginTop: 6 }}>{account.lastError}</p> : null}
@@ -372,6 +379,11 @@ function AddStrategy({ data, busy, act }: SectionProps) {
       timeframe: Number(form.get('timeframe')),
       lots: Number(form.get('lots')),
       slBufferPoints: Number(form.get('slBufferPoints')),
+      ...(form.get('trailDistanceR') === null ? {} : {
+        trailStartR: Number(form.get('trailStartR')),
+        trailDistanceR: Number(form.get('trailDistanceR')),
+        trailRemoveTarget: form.get('trailRemoveTarget') === 'on',
+      }),
     });
   }
 

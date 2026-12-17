@@ -1,11 +1,18 @@
 /** Client for the API's /india routes, through /api/india. */
 
 type Stats = { trades: number; wins: number; pnl: number };
-type Deployment = {
+/** Trailing stop settings of a strategy; off when `trailDistanceR` is missing. */
+export type TrailSettings = { trailStartR?: number; trailDistanceR?: number; trailRemoveTarget?: boolean };
+/** For lists: "Off", or when it starts, how far behind, and whether the target was removed. */
+export const trailText = (t: TrailSettings) => (t.trailDistanceR === undefined ? 'Off'
+  : `from ${t.trailStartR ?? 0}R profit, ${t.trailDistanceR}R behind${t.trailRemoveTarget ? ', no target' : ''}`);
+type Deployment = TrailSettings & {
   _id: string; strategyId: string; underlying: string; timeframe: number; lots: number;
   slBufferPoints: number; enabled: boolean; lastError?: string; stats: Stats;
 };
-export type Trade = {
+export type Trade = TrailSettings & {
+  /** Where the trailing stop is now (index level), once it has moved. */
+  trailStop?: number;
   _id: string; strategyId: string; underlying: string; timeframe: number; side: 'BUY' | 'SELL'; status: string;
   spotEntry: number; spotStop: number; spotTarget: number; optionSymbol?: string; quantity?: number;
   entryPrice?: number; lastPrice?: number; exitPrice?: number; exitReason?: string; pnl?: number;
@@ -18,7 +25,7 @@ export type Overview = {
   engineRunning: boolean;
   options: {
     /** login: the broker's own login page. 'client' needs the client ID first; null = only a pasted token. */
-    brokers: { id: string; name: string; tokenSteps?: string[]; login: 'client' | 'direct' | null }[];
+    brokers: { id: string; name: string; tokenSteps?: string[]; login: 'client' | 'direct' | null; /** false: paper trading goes on after the login has ended. */ needsLogin?: boolean }[];
     strategies: {
       id: string; name: string; side: string;
       /** Limits and suggested values of this strategy; missing = no limit. */
@@ -29,7 +36,7 @@ export type Overview = {
     underlyings: string[];
     timeframes: number[];
   };
-  account: { brokerId: string; clientId: string; tokenExpiresAt: string; lastError?: string } | null;
+  account: { brokerId: string; clientId: string; tokenExpiresAt: string; optionHistory?: boolean; lastError?: string } | null;
   deployments: Deployment[];
   active: Trade[];
   history: Trade[];
@@ -37,7 +44,7 @@ export type Overview = {
 };
 
 const EXIT_LABEL: Record<string, string> = {
-  TARGET: 'Target', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Breakeven', SQUARE_OFF: '3:15 square-off', MANUAL: 'Closed by you',
+  TARGET: 'Target', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Breakeven', TRAILING_STOP: 'Trailing SL', SQUARE_OFF: '3:15 square-off', MANUAL: 'Closed by you',
   LATE_SQUARE_OFF: 'Late square-off', EXPIRED_NO_PRICE: 'Expired, no price',
 };
 /** `half`: half was sold at the first target before this exit. */

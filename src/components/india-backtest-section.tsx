@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { LoaderCircle, Play, Trash2, X } from 'lucide-react';
-import { exitText, indiaApi, istTime, rupees, tone, type Overview } from '@/lib/india-auto-trade';
-import { IndiaStrategyFields } from './india-strategy-fields';
+import { useCallback, useEffect, useState } from 'react';
+import { Trash2, X } from 'lucide-react';
+import { exitText, indiaApi, istTime, rupees, tone, trailText, type Overview, type TrailSettings } from '@/lib/india-auto-trade';
+import { IndiaBacktestForm } from './india-backtest-form';
 
 type Summary = {
   setups: number; trades: number; noData: number; wins: number; winRate: number;
@@ -23,12 +23,19 @@ type Trade = {
   strike: number; points: number; quantity?: number; entryPrice?: number; exitPrice?: number; charges?: number; net?: number;
   spotTarget1?: number; target1At?: number; target1Price?: number; estimate?: number;
 };
-type Backtest = {
-  _id: string; strategyId: string; underlying: string; timeframe: number; lots: number; slBufferPoints: number;
-  from: string; to: string; status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED'; active: boolean; progress: number;
-  unit: Unit; error?: string; lotSize?: number; summary?: Summary;
+type Month = { month: string; trades: number; net: number; estimate?: number };
+/** One strategy on one index. */
+type Item = TrailSettings & {
+  strategyId: string; underlying: string; timeframe: number; slBufferPoints: number;
+  lotSize?: number; summary?: Summary; months?: Month[];
 };
-type Detail = Backtest & { months?: { month: string; trades: number; net: number; estimate?: number }[]; trades?: Trade[] };
+type Backtest = {
+  _id: string; items: Item[]; lots: number;
+  from: string; to: string; status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED'; active: boolean; progress: number;
+  unit: Unit; error?: string;
+  /** All items together. */
+  summary?: Summary; months?: Month[];
+};
 
 const REFRESH_MS = 3_000;
 const PAGE = 100;
@@ -43,7 +50,7 @@ const text = (error: unknown) => (error instanceof Error ? error.message : 'Requ
 export function IndiaBacktestSection({ data }: { data: Overview }) {
   const [rows, setRows] = useState<Backtest[]>([]);
   const [unit, setUnit] = useState<Unit | null>(null);
-  const [detail, setDetail] = useState<Detail | null>(null);
+  const [detail, setDetail] = useState<Backtest | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const running = rows.find((row) => row.active);
@@ -81,51 +88,29 @@ export function IndiaBacktestSection({ data }: { data: Overview }) {
     }
   }
 
-  function start(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    void act(() => indiaApi('backtests', 'POST', {
-      strategyId: form.get('strategyId'),
-      underlying: form.get('underlying'),
-      timeframe: Number(form.get('timeframe')),
-      lots: Number(form.get('lots')),
-      slBufferPoints: Number(form.get('slBufferPoints')),
-      from: form.get('from'),
-      to: form.get('to'),
-    }));
-  }
-
-  const name = (row: Backtest) =>
-    `${data.options.strategies.find((s) => s.id === row.strategyId)?.name ?? row.strategyId} · ${row.underlying} ${row.timeframe}m`;
+  const itemName = (item: Item) =>
+    `${data.options.strategies.find((s) => s.id === item.strategyId)?.name ?? item.strategyId} · ${item.underlying} ${item.timeframe}m${item.trailDistanceR === undefined ? '' : ' · trail'}`;
+  const name = (row: Backtest) => {
+    if (row.items.length === 1) return itemName(row.items[0]);
+    const count = new Set(row.items.map((item) => item.strategyId)).size;
+    return `${count} ${count === 1 ? 'strategy' : 'strategies'} · ${[...new Set(row.items.map((item) => item.underlying))].join(', ')}`;
+  };
 
   return (
     <section className="section-panel strategy-config-panel">
       <div className="panel-heading"><h2>Backtest</h2></div>
       <p className="cs-config-hint" style={{ maxWidth: 'none' }}>
-        Runs a strategy on past prices with the same rules as live paper trading. A long period can take several minutes; you
+        Runs one or more strategies on past prices with the same rules as live paper trading. A long period can take several minutes; you
         can leave this page. Past results do not promise future profit.
       </p>
-      <form className="cs-config-grid" style={{ margin: '12px 0' }} onSubmit={start}>
-        <IndiaStrategyFields options={data.options} />
-        <label>
-          From
-          <input name="from" type="date" min={daysAgo(1824)} max={daysAgo(1)} defaultValue={daysAgo(90)} required />
-        </label>
-        <label>
-          To (at most 1 year)
-          <input name="to" type="date" min={daysAgo(1824)} max={daysAgo(1)} defaultValue={daysAgo(1)} required />
-        </label>
-        <button
-          type="submit" className="submit-button compact-submit"
-          disabled={busy || Boolean(running) || !unit || !data.planAllowed}
-          title={!unit ? 'Connect a broker first' : !data.planAllowed ? 'Not in your plan' : running ? 'A backtest is running' : undefined}
-        >
-          {busy ? <LoaderCircle size={14} className="spin" /> : <Play size={14} />} Run backtest
-        </button>
-      </form>
+      <IndiaBacktestForm
+        options={data.options} firstDay={daysAgo(1824)} lastDay={daysAgo(1)} startDay={daysAgo(90)} busy={busy}
+        blocked={!unit ? 'Connect a broker first' : !data.planAllowed ? 'Not in your plan' : running ? 'A backtest is running' : undefined}
+        onRun={(request) => void act(() => indiaApi('backtests', 'POST', request))}
+      />
       {unit === 'POINTS' ? (
         <p className="cs-config-hint" style={{ maxWidth: 'none' }}>
-          Without a connected broker the result is in index points with an estimated P&amp;L for your lots: old option prices come from your broker login.
+          The result is in index points with an estimated P&amp;L for your lots, from calculated option prices. Real old option prices need a broker login with a data plan (at Dhan the paid Data API); this is optional.
         </p>
       ) : null}
       {unit === null ? <p className="cs-config-hint">Connect a broker above to run a backtest.</p> : null}
@@ -134,22 +119,16 @@ export function IndiaBacktestSection({ data }: { data: Overview }) {
       {rows.length > 0 ? (
         <div className="open-positions-table-wrap">
           <table className="open-positions-table">
-            <thead><tr><th>Strategy</th><th>Period</th><th>Lots</th><th>SL buffer</th><th>Trades</th><th>Win rate</th><th>Result</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Strategy</th><th>Period</th><th>Lots</th><th>Trades</th><th>Win rate</th><th>Result</th><th>Status</th><th /></tr></thead>
             <tbody>
               {rows.map((row) => (
                 <tr key={row._id}>
                   <td>{name(row)}</td>
                   <td>{row.from} to {row.to}</td>
                   <td>{row.lots}</td>
-                  <td>{row.slBufferPoints} pts</td>
                   <td>{row.summary?.trades ?? '—'}</td>
                   <td>{row.summary ? `${row.summary.winRate}%` : '—'}</td>
-                  <td style={tone(row.summary?.net ?? 0)}>
-                    {row.summary ? amount(row.summary.net, row.unit) : '—'}
-                    {row.summary?.estimate === undefined ? null : (
-                      <div style={tone(row.summary.estimate)}>≈ {rupees(row.summary.estimate)}</div>
-                    )}
-                  </td>
+                  <td>{row.summary ? <Result summary={row.summary} unit={row.unit} items={row.items} /> : '—'}</td>
                   <td>
                     {row.status === 'RUNNING' ? `Running ${row.progress}%`
                       : { QUEUED: 'Waiting to start', DONE: 'Done', FAILED: 'Failed', CANCELLED: 'Cancelled' }[row.status]}
@@ -162,7 +141,7 @@ export function IndiaBacktestSection({ data }: { data: Overview }) {
                           type="button" className="connect-button" disabled={busy}
                           onClick={() => (detail?._id === row._id
                             ? setDetail(null)
-                            : void act(async () => setDetail(await indiaApi<Detail>(`backtests/${row._id}`))))}
+                            : void act(async () => setDetail(await indiaApi<Backtest>(`backtests/${row._id}`))))}
                         >
                           {detail?._id === row._id ? 'Hide' : 'View'}
                         </button>
@@ -186,8 +165,133 @@ export function IndiaBacktestSection({ data }: { data: Overview }) {
         </div>
       ) : <p className="cs-config-hint">No backtest yet.</p>}
 
-      {detail?.summary ? <Report key={detail._id} title={name(detail)} detail={detail} summary={detail.summary} /> : null}
+      {detail?.summary ? <RunReport key={detail._id} run={detail} title={name(detail)} itemName={itemName} /> : null}
     </section>
+  );
+}
+
+/** Points of different indices cannot be added: one NIFTY point is not one SENSEX point. */
+const oneIndex = (items: Item[]) => new Set(items.map((item) => item.underlying)).size === 1;
+
+function Result({ summary, unit, items }: { summary: Summary; unit: Unit; items: Item[] }) {
+  const showNet = unit === 'RUPEES' || oneIndex(items);
+  return (
+    <>
+      {showNet ? <div style={tone(summary.net)}>{amount(summary.net, unit)}</div> : null}
+      {summary.estimate === undefined ? (showNet ? null : '—') : <div style={tone(summary.estimate)}>≈ {rupees(summary.estimate)}</div>}
+    </>
+  );
+}
+
+/** The opened trades are below two tables, so bring them into view. */
+const scrollTo = (element: HTMLElement | null) => element?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+/** One run: every strategy and index side by side, best first, by month, and the trades of the one that is opened. */
+function RunReport({ run, title, itemName }: { run: Backtest; title: string; itemName: (item: Item) => string }) {
+  const [open, setOpen] = useState(run.items.length === 1 ? 0 : -1);
+  const [trades, setTrades] = useState<Record<number, Trade[]>>({});
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (open < 0 || trades[open]) return;
+    setError('');
+    indiaApi<{ trades: Trade[] }>(`backtests/${run._id}/trades/${open}`)
+      .then((result) => setTrades((current) => ({ ...current, [open]: result.trades })))
+      .catch((problem: unknown) => setError(text(problem)));
+  }, [open, run._id, trades]);
+
+  const report = (index: number) => {
+    const item = run.items[index];
+    if (error) return <p className="form-error" role="alert">{error}</p>;
+    if (!trades[index]) return <p className="cs-config-hint">Loading trades…</p>;
+    return <Report key={index} title={itemName(item)} run={run} item={item} summary={item.summary!} trades={trades[index]} />;
+  };
+  if (run.items.length === 1) return report(0);
+
+  const { summary: total } = run;
+  const rupeeTotals = run.unit === 'RUPEES' || run.items.every((item) => item.summary?.estimate !== undefined || !item.summary?.trades);
+  const money = (value: number) => (rupeeTotals ? rupees(value) : amount(value, run.unit));
+  const drawdown = (summary: Summary) => (run.unit === 'POINTS' && rupeeTotals ? summary.estimateDrawdown ?? 0 : summary.maxDrawdown);
+  const value = (row: { net: number; estimate?: number }) => (run.unit === 'POINTS' && rupeeTotals ? row.estimate ?? 0 : row.net);
+  const canAdd = rupeeTotals || oneIndex(run.items);
+  const rows = run.items.map((item, index) => ({ item, index, summary: item.summary! })).sort((a, b) => value(b.summary) - value(a.summary));
+  const months = run.months ?? [];
+  const approx = run.unit === 'POINTS' && rupeeTotals ? '≈ ' : '';
+
+  return (
+    <div style={{ marginTop: 20 }}>
+      <h3>{title} · {run.from} to {run.to} · {run.lots} {run.lots === 1 ? 'lot' : 'lots'}</h3>
+      <p className="cs-config-hint" style={{ maxWidth: 'none' }}>
+        Best result first. The total is the result if all of these had traded at the same time.
+        {approx ? ' Amounts marked with ≈ are estimated from calculated option prices, after charges; the real result is probably lower.' : ''}
+      </p>
+      <div className="open-positions-table-wrap">
+        <table className="open-positions-table">
+          <thead>
+            <tr><th>Strategy</th><th>SL buffer</th><th>Trades</th><th>Win rate</th><th>Profit factor</th><th>Index points</th><th>{approx ? 'Estimated P&L' : 'P&L'}</th><th>Max drawdown</th><th /></tr>
+          </thead>
+          <tbody>
+            {rows.map(({ item, index, summary }) => (
+                <tr key={index}>
+                  <td>{itemName(item)}</td>
+                  <td>{item.slBufferPoints} pts</td>
+                  <td>{summary.trades}{summary.noData ? ` (+${summary.noData} no data)` : ''}</td>
+                  <td>{summary.winRate}%</td>
+                  <td>{summary.profitFactor ?? '—'}</td>
+                  <td>{run.unit === 'POINTS' ? <span style={tone(summary.net)}>{amount(summary.net, 'POINTS')}</span> : '—'}</td>
+                  <td style={tone(value(summary))}>{approx}{money(value(summary))}</td>
+                  <td>{money(drawdown(summary))}</td>
+                  <td>
+                    <button type="button" className="connect-button" aria-expanded={open === index} onClick={() => setOpen(open === index ? -1 : index)}>
+                      {open === index ? 'Hide' : 'View'}
+                    </button>
+                  </td>
+                </tr>
+            ))}
+            {total ? (
+              <tr>
+                <td><strong>Total</strong></td>
+                <td>—</td>
+                <td><strong>{total.trades}</strong></td>
+                <td><strong>{total.winRate}%</strong></td>
+                <td>{canAdd && oneIndex(run.items) ? total.profitFactor ?? '—' : '—'}</td>
+                <td>{run.unit === 'POINTS' && oneIndex(run.items) ? amount(total.net, 'POINTS') : '—'}</td>
+                <td style={tone(canAdd ? value(total) : 0)}><strong>{canAdd ? `${approx}${money(value(total))}` : '—'}</strong></td>
+                <td>{canAdd ? money(drawdown(total)) : '—'}</td>
+                <td />
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+      {months.length ? (
+        <>
+          <h3 style={{ marginTop: 16 }}>{approx ? 'Estimated P&L by month' : 'By month'}</h3>
+          <div className="open-positions-table-wrap">
+            <table className="open-positions-table">
+              <thead><tr><th>Strategy</th>{months.map(({ month }) => <th key={month}>{monthName(month)}</th>)}</tr></thead>
+              <tbody>
+                {rows.map(({ item, index }) => (
+                  <tr key={index}>
+                    <td>{itemName(item)}</td>
+                    {months.map(({ month }) => {
+                      const row = item.months?.find((one) => one.month === month);
+                      return <td key={month} style={tone(row ? value(row) : 0)}>{row ? money(value(row)) : '—'}</td>;
+                    })}
+                  </tr>
+                ))}
+                {canAdd ? (
+                  <tr>
+                    <td><strong>Total</strong></td>
+                    {months.map((row) => <td key={row.month} style={tone(value(row))}><strong>{money(value(row))}</strong></td>)}
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : null}
+      {open >= 0 ? <div key={open} ref={scrollTo}>{report(open)}</div> : null}
+    </div>
   );
 }
 
@@ -196,11 +300,12 @@ function Level({ label = '', index, premium }: { label?: string; index: number; 
   return <div>{label}{premium === undefined ? '' : `≈ ₹${premium} `}<small>(index {index})</small></div>;
 }
 
-function Report({ title, detail, summary }: { title: string; detail: Detail; summary: Summary }) {
+function Report({ title, run, item, summary, trades }: {
+  title: string; run: Backtest; item: Item; summary: Summary; trades: Trade[];
+}) {
   const [shown, setShown] = useState(PAGE);
-  const trades = detail.trades ?? [];
-  const points = detail.unit === 'POINTS';
-  const money = (value: number) => amount(value, detail.unit);
+  const points = run.unit === 'POINTS';
+  const money = (value: number) => amount(value, run.unit);
   const twoTargets = trades.some((t) => t.spotTarget1 !== undefined);
   const { exits } = summary;
   const estimated = summary.estimate !== undefined;
@@ -211,7 +316,7 @@ function Report({ title, detail, summary }: { title: string; detail: Detail; sum
       ['Charges', money(summary.charges)],
     ] as [string, string, number?][]),
     ...(summary.estimate === undefined ? [] : [['Estimated P&L', rupees(summary.estimate), summary.estimate]] as [string, string, number][]),
-    ...(detail.lotSize ? [['Quantity', `${detail.lots} × ${detail.lotSize} = ${detail.lots * detail.lotSize}`]] as [string, string][] : []),
+    ...(item.lotSize ? [['Quantity', `${run.lots} × ${item.lotSize} = ${run.lots * item.lotSize}`]] as [string, string][] : []),
     ['Trades', String(summary.trades)],
     ['Winning', String(summary.wins)],
     ['Losing', String(summary.trades - summary.wins)],
@@ -224,12 +329,13 @@ function Report({ title, detail, summary }: { title: string; detail: Detail; sum
       [twoTargets ? 'TP2 hit' : 'Target hit', String(exits.TARGET ?? 0)],
       ['Stop loss hit', String(exits.STOP_LOSS ?? 0)],
       ...(twoTargets ? [['Breakeven hit', String(exits.BREAKEVEN ?? 0)]] : []),
+      ...(item.trailDistanceR !== undefined || exits.TRAILING_STOP ? [['Trailing SL hit', String(exits.TRAILING_STOP ?? 0)]] : []),
       ['Closed at 3:15', String(exits.SQUARE_OFF ?? 0)],
     ] as [string, string][] : []),
   ];
   return (
     <div style={{ marginTop: 20 }}>
-      <h3>{title} · {detail.from} to {detail.to}</h3>
+      <h3>{title} · {run.from} to {run.to} · SL buffer {item.slBufferPoints} pts{item.trailDistanceR === undefined ? '' : ` · SL trail ${trailText(item)}`}</h3>
       <div className="fusion-stat-row">
         {chips.map(([label, value, signed]) => (
           <div key={label} className="suite-stat-chip"><div><span>{label}</span><strong style={tone(signed ?? 0)}>{value}</strong></div></div>
@@ -244,18 +350,18 @@ function Report({ title, detail, summary }: { title: string; detail: Detail; sum
       <p className="cs-config-hint" style={{ maxWidth: 'none', marginTop: 10 }}>
         {summary.setups} setups were found; the others never reached the entry.{' '}
         {points
-          ? 'Points show how far the index moved for or against each trade. Option prices marked with ≈ are calculated from the index, India VIX and the days left to expiry; they are usually within 10 to 15 percent of the real ones. The estimated P&L uses them, after charges. Expect the real result to be lower: in a check against real prices the calculated one was too good, and it is least certain on expiry days. Connect a broker for real option prices.'
-          : `Every trade uses today's lot size (${detail.lotSize}) and charges (brokerage ₹20 per order, STT, exchange fees, GST, stamp duty).`}{' '}
+          ? 'Points show how far the index moved for or against each trade. Option prices marked with ≈ are calculated from the index, India VIX and the days left to expiry; they are usually within 10 to 15 percent of the real ones. The estimated P&L uses them, after charges. Expect the real result to be lower: in a check against real prices the calculated one was too good, and it is least certain on expiry days. A broker login with a data plan gives real option prices.'
+          : `Every trade uses today's lot size (${item.lotSize}) and charges (brokerage ₹20 per order, STT, exchange fees, GST, stamp duty).`}{' '}
         Prices are checked per minute: if stop loss and
         target fall in the same minute, the stop loss counts. Slippage is not included.
         {twoTargets ? ' Half is sold at TP1 and the stop loss then moves to the entry; points are the average of both halves.' : ''}
       </p>
-      {detail.months?.length ? (
+      {item.months?.length ? (
         <div className="open-positions-table-wrap" style={{ marginTop: 12 }}>
           <table className="open-positions-table">
             <thead><tr><th>Month</th><th>Trades</th><th>{points ? 'Points' : 'Net P&L'}</th>{estimated ? <th>Estimated P&amp;L</th> : null}</tr></thead>
             <tbody>
-              {detail.months.map((row) => (
+              {item.months.map((row) => (
                 <tr key={row.month}><td>{monthName(row.month)}</td><td>{row.trades}</td><td style={tone(row.net)}>{money(row.net)}</td>{estimated ? <td style={tone(row.estimate ?? 0)}>{rupees(row.estimate ?? 0)}</td> : null}</tr>
               ))}
             </tbody>
