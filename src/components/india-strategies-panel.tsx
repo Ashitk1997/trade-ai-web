@@ -82,7 +82,7 @@ export function IndiaStrategiesPanel() {
    * One alert per strategy and index, and with `trade` the same rows in India auto trade (paper, switched off until
    * the user starts them). Shows what was added and why anything was not.
    */
-  async function addMany(rows: Combo[], problem: string, chat: string, trade: boolean) {
+  async function addMany(rows: Combo[], problem: string, chat: string, trade: boolean, sendFree = true) {
     setActionError('');
     setNotice('');
     if (problem) {
@@ -92,7 +92,7 @@ export function IndiaStrategiesPanel() {
     setBusy(true);
     try {
       const alerts = await addForEach(
-        rows, (row) => api('settings', 'POST', { ...rowBody(row), ...(chat ? { telegramChatId: chat } : {}) }), 'Alerts',
+        rows, (row) => api('settings', 'POST', { ...rowBody(row), sendFree, ...(chat ? { telegramChatId: chat } : {}) }), 'Alerts',
       );
       const trades = trade
         ? await addForEach(rows, (row) => indiaApi('deployments', 'POST', rowBody(row)), 'Auto trade')
@@ -245,6 +245,15 @@ function AlertRow({ row, data, busy, act, groups }: {
           <button type="button" className="ins-chat-link" onClick={() => setEditChat((open) => !open)}>
             {row.telegramChatId ? chatName(row.telegramChatId) : 'Default group'}
           </button>
+          {data.channel.freeChatId ? (
+            <button
+              type="button" className={`ins-free-chip ${row.sendFree !== false ? 'ins-free-on' : ''}`} disabled={busy}
+              aria-pressed={row.sendFree !== false} title="Entries also go to the free group (no SL or targets)"
+              onClick={() => void act(`settings/${row.id}`, 'PATCH', { sendFree: row.sendFree === false })}
+            >
+              Free {row.sendFree !== false ? 'on' : 'off'}
+            </button>
+          ) : null}
         </span>
       </div>
       <div className="ia-srow-nums">
@@ -283,12 +292,17 @@ function AlertRow({ row, data, busy, act, groups }: {
 
 function TelegramCard({ data, busy, act, groups }: { data: AlertsOverview; busy: boolean; act: Act; groups: TelegramChat[] | null }) {
   const [chat, setChat] = useState(data.channel.telegramChatId);
+  const [freeChat, setFreeChat] = useState(data.channel.freeChatId ?? '');
+  const [link, setLink] = useState(data.channel.premiumLink ?? '');
   return (
     <Card title="Telegram">
       {!data.telegramConfigured ? <p className="ia-error">Telegram is not set up on the server yet. Alerts cannot be sent.</p> : null}
       <form
         className="ins-telegram"
-        onSubmit={(event) => { event.preventDefault(); void act('channel', 'PUT', { telegramChatId: chat }, 'Default chat saved.'); }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void act('channel', 'PUT', { telegramChatId: chat, freeChatId: freeChat, premiumLink: link.trim() }, 'Telegram groups saved.');
+        }}
       >
         <label>
           Default group
@@ -298,6 +312,21 @@ function TelegramCard({ data, busy, act, groups }: { data: AlertsOverview; busy:
               ? <>No groups found. Connect Telegram and tap Sync groups under <Link href="/telegram-signals">Telegram group signals</Link>, or enter a chat ID.</>
               : 'The bot must be a member of the group. Each alert can use another group.'}
           </small>
+        </label>
+        <label>
+          Free group (entry only)
+          <TelegramChatSelect value={freeChat} onChange={setFreeChat} groups={groups ?? []} emptyLabel="No free group" label="Free Telegram group" />
+          <small>
+            Gets only the entry, without SL or targets, once the premium is ₹5 above it. Then &ldquo;₹125 ++&rdquo; replies every ₹5 until the target.
+          </small>
+        </label>
+        <label>
+          Premium group link
+          <input
+            type="url" value={link} onChange={(event) => setLink(event.target.value)} placeholder="https://t.me/+…" maxLength={200}
+            pattern="https://.*" aria-label="Premium group join link"
+          />
+          <small>Shown in the free group as &ldquo;Join premium&rdquo;.</small>
         </label>
         <div className="ins-telegram-actions">
           <button type="submit" className="ia-btn ia-btn-primary ia-btn-sm" disabled={busy}>Save</button>
@@ -363,9 +392,10 @@ function ReportCard({ data }: { data: AlertsOverview }) {
 
 function AddAlert({ data, busy, addMany, initial, groups }: {
   data: AlertsOverview; busy: boolean; initial: string; groups: TelegramChat[];
-  addMany: (rows: Combo[], problem: string, chat: string, trade: boolean) => Promise<void>;
+  addMany: (rows: Combo[], problem: string, chat: string, trade: boolean, sendFree?: boolean) => Promise<void>;
 }) {
   const [trade, setTrade] = useState(false);
+  const [sendFree, setSendFree] = useState(true);
   const [chat, setChat] = useState('');
   const [chosen, setChosen] = useState<string[]>(() => [initial || data.options.strategies[0]?.id || '']);
   const allTimeframes = [...new Set(data.options.strategies.flatMap((s) => s.timeframes))].sort((a, b) => a - b);
@@ -374,7 +404,7 @@ function AddAlert({ data, busy, addMany, initial, groups }: {
     const form = new FormData(event.currentTarget);
     const strategies = readStrategyPicks(form, data.options.strategies);
     const indices = readIndexPicks(form, data.options.underlyings);
-    await addMany(combos(strategies, indices), picksProblem(strategies, indices), String(form.get('telegramChatId') ?? '').trim(), trade);
+    await addMany(combos(strategies, indices), picksProblem(strategies, indices), String(form.get('telegramChatId') ?? '').trim(), trade, sendFree);
   }
   return (
     <form className="cs-config-grid ia-form" onSubmit={(event) => void add(event)}>
@@ -384,6 +414,15 @@ function AddAlert({ data, busy, addMany, initial, groups }: {
         Telegram group
         <TelegramChatSelect value={chat} onChange={setChat} groups={groups} emptyLabel="Default group" name="telegramChatId" label="Telegram group for these alerts" />
       </label>
+      {data.channel.freeChatId ? (
+        <label className="cs-config-check cs-config-field-wide">
+          <span>
+            <input type="checkbox" checked={sendFree} onChange={(event) => setSendFree(event.target.checked)} />{' '}
+            Also send entries to the free group
+          </span>
+          <small>Entry only, without SL or targets, once the premium is ₹5 above it; then &ldquo;₹125 ++&rdquo; every ₹5 until the target.</small>
+        </label>
+      ) : null}
       <label className="cs-config-check cs-config-field-wide">
         <span>
           <input type="checkbox" checked={trade} onChange={(event) => setTrade(event.target.checked)} />{' '}

@@ -6143,6 +6143,9 @@ a { color: inherit; text-decoration: none; }
 
 /* India Index Strategies (/india-strategies) */
 .ins-chat-link { margin-left: 8px; padding: 0; border: 0; background: none; color: var(--mint); font-size: 11px; cursor: pointer; text-decoration: underline dotted; }
+.ins-free-chip { margin-left: 8px; padding: 1px 7px; border: 1px solid var(--line, rgba(255,255,255,.15)); border-radius: 999px; background: none; color: inherit; font-size: 10px; cursor: pointer; opacity: .65; }
+.ins-free-chip.ins-free-on { border-color: var(--mint); color: var(--mint); opacity: 1; }
+.ins-free-chip:disabled { cursor: default; }
 .ins-chat-form { grid-column: 1 / -1; display: flex; gap: 8px; }
 .ins-chat-form input { flex: 1; min-width: 0; }
 .ins-telegram { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
