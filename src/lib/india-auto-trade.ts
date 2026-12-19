@@ -9,25 +9,41 @@ export const trailText = (t: TrailSettings) => (t.trailDistanceR === undefined ?
 type Deployment = TrailSettings & {
   _id: string; strategyId: string; underlying: string; timeframe: number; lots: number;
   slBufferPoints: number; enabled: boolean; lastError?: string; stats: Stats;
+  /** LIVE: real orders with the broker. */
+  mode?: 'PAPER' | 'LIVE';
 };
 export type Trade = TrailSettings & {
   /** Where the trailing stop is now (index level), once it has moved. */
   trailStop?: number;
   _id: string; strategyId: string; underlying: string; timeframe: number; side: 'BUY' | 'SELL'; status: string;
   spotEntry: number; spotStop: number; spotTarget: number; optionSymbol?: string; quantity?: number;
-  entryPrice?: number; lastPrice?: number; exitPrice?: number; exitReason?: string; pnl?: number;
+  lots: number; strike?: number; /** Option expiry, YYYY-MM-DD. */ expiry?: string;
+  entryPrice?: number; lastPrice?: number; /** Index price at the last update of an open trade. */ lastSpot?: number; exitPrice?: number; exitReason?: string; pnl?: number;
   entryAt?: string; exitAt?: string; exitRequested?: boolean;
   /** Only for strategies that sell half at a first target; `quantity` stays the bought total. */
   spotTarget1?: number; target1Done?: boolean; target1Quantity?: number; target1Price?: number;
+  mode?: 'PAPER' | 'LIVE';
+  /** Live: ENTERING = buy order working, EXITING = selling. */
+  liveStep?: 'ENTERING' | 'HOLDING' | 'EXITING';
+  /** Live: the last problem with the broker's orders. */
+  liveError?: string;
 };
+/** A plan or add-on with India auto trade that can be bought now. */
+export type IndiaOffer = { id: string; name: string; priceMonthlyInr: number; features: string[] };
 export type Overview = {
   planAllowed: boolean;
+  /** Only without the plan. A missing plan or add-on is not on sale yet. */
+  offer?: { plan?: IndiaOffer; addon?: IndiaOffer; hasPaidPlan: boolean };
   engineRunning: boolean;
   options: {
     /** login: the broker's own login page. 'client' needs the client ID first; null = only a pasted token. */
-    brokers: { id: string; name: string; tokenSteps?: string[]; login: 'client' | 'direct' | null; /** false: paper trading goes on after the login has ended. */ needsLogin?: boolean }[];
+    brokers: {
+      id: string; name: string; tokenSteps?: string[]; login: 'client' | 'direct' | null;
+      /** false: paper trading goes on after the login has ended. */ needsLogin?: boolean;
+      /** false: the owner turned it off; listed only because this account is connected to it. */ enabled?: boolean;
+    }[];
     strategies: {
-      id: string; name: string; side: string;
+      id: string; name: string; side: string; /** For customers: what it looks for and how it exits. */ summary?: string;
       /** Limits and suggested values of this strategy; missing = no limit. */
       timeframes?: number[]; evenLots?: boolean; defaultSlBuffer?: number;
       /** Indices on which it trades only on expiry day. */
@@ -36,7 +52,15 @@ export type Overview = {
     underlyings: string[];
     timeframes: number[];
   };
-  account: { brokerId: string; clientId: string; tokenExpiresAt: string; optionHistory?: boolean; lastError?: string } | null;
+  account: {
+    brokerId: string; clientId: string; tokenExpiresAt: string; optionHistory?: boolean; lastError?: string;
+    liveMaxLots?: number; liveMaxDailyLoss?: number;
+  } | null;
+  /** Live trading. `allowed`: this user may switch a strategy to live. `server`: INDIA_LIVE on the server. */
+  live?: {
+    server: 'off' | 'owner' | 'all'; allowed: boolean; maxLots: number; maxDailyLoss: number;
+    haltedToday: boolean; todayPnl: number; todayTrades: number;
+  };
   deployments: Deployment[];
   active: Trade[];
   history: Trade[];
@@ -46,6 +70,8 @@ export type Overview = {
 const EXIT_LABEL: Record<string, string> = {
   TARGET: 'Target', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Breakeven', TRAILING_STOP: 'Trailing SL', SQUARE_OFF: '3:15 square-off', MANUAL: 'Closed by you',
   LATE_SQUARE_OFF: 'Late square-off', EXPIRED_NO_PRICE: 'Expired, no price',
+  DAILY_LOSS_LIMIT: 'Daily loss limit', BROKER_STOP: 'Broker stop', ORDER_REJECTED: 'Order refused', NOT_FILLED: 'Not filled',
+  LIVE_BLOCKED: 'Live blocked', NO_POSITION: 'Closed in broker app',
 };
 /** `half`: half was sold at the first target before this exit. */
 export const exitText = (reason?: string, half = false) => {
@@ -79,4 +105,17 @@ export async function indiaApi<T>(path: string, method = 'GET', body?: unknown):
     throw new Error((Array.isArray(message) ? message.join(' ') : message) || `Request failed (${response.status}).`);
   }
   return payload as T;
+}
+
+/** What a broker's login page adds to our address when it sends the browser back. Same list as the API's. */
+export const LOGIN_RETURN_PARAMS = ['tokenId', 'request_token', 'auth_token', 'refresh_token', 'feed_token'] as const;
+
+/** The login fields in this address, or null when it is not a return from a broker's login page. */
+export function loginReturn(params: URLSearchParams): Record<string, string> | null {
+  const back: Record<string, string> = {};
+  for (const key of LOGIN_RETURN_PARAMS) {
+    const value = params.get(key);
+    if (value) back[key] = value;
+  }
+  return back.tokenId || back.request_token || back.auth_token ? back : null;
 }

@@ -85,9 +85,21 @@ export function IndiaBacktestForm({ options, firstDay, lastDay, startDay, busy, 
     });
   }
 
+  /** Quick periods ending yesterday. */
+  const setPeriod = (months: number) => {
+    const end = new Date(`${lastDay}T00:00:00Z`);
+    const start = new Date(end);
+    start.setUTCMonth(start.getUTCMonth() - months);
+    if (months === 12) start.setUTCDate(start.getUTCDate() + 1);
+    const day = start.toISOString().slice(0, 10);
+    setTo(lastDay);
+    setFrom(day < firstDay ? firstDay : day);
+  };
+  const reason = blocked ?? missing;
+
   return (
-    <form style={{ margin: '12px 0' }} onSubmit={submit}>
-      <div className="cs-config-grid">
+    <form className="ia-bt-form" onSubmit={submit}>
+      <div className="cs-config-grid ia-bt-grid">
         <MultiSelect
           label="Strategies" chosen={strategyIds} onChange={setStrategyIds}
           choices={options.strategies.map((s) => ({ id: s.id, label: `${s.name}${s.side === 'BUY' ? ' (CE)' : s.side === 'SELL' ? ' (PE)' : ''}` }))}
@@ -110,31 +122,42 @@ export function IndiaBacktestForm({ options, firstDay, lastDay, startDay, busy, 
           <input type="date" min={firstDay} max={lastDay} value={from} onChange={(event) => setFrom(event.target.value)} required />
         </label>
         <label>
-          To (at most 1 year)
+          To
           <input type="date" min={firstDay} max={lastDay} value={to} onChange={(event) => setTo(event.target.value)} required />
         </label>
+        <div className="ia-bt-quick">
+          <span>Period (max 1 year)</span>
+          <div>
+            {[[1, '1M'], [3, '3M'], [6, '6M'], [12, '1Y']].map(([months, label]) => (
+              <button key={label} type="button" className="ia-chip" onClick={() => setPeriod(Number(months))}>{label}</button>
+            ))}
+          </div>
+        </div>
         <TrailFields value={trail} onChange={setTrail} />
       </div>
       {strategies.length ? (
-        <div className="cs-config-grid" style={{ marginTop: 10 }}>
-          {strategies.map((s) => (
-            <label key={s.id}>
-              SL buffer (points): {s.name}, {frameOf(s)} min
-              <input
-                type="number" min={0} max={1000} step={0.05} value={bufferOf(s)} required
-                onChange={(event) => setBuffers((current) => ({ ...current, [s.id]: event.target.value }))}
-              />
-              {s.expiryDayOnly?.some((u) => underlyings.includes(u)) ? <small>{s.expiryDayOnly.join(', ')}: trades only on expiry day</small> : null}
-            </label>
-          ))}
+        <div className="ia-bt-buffers">
+          <span className="ia-bt-label">SL buffer (index points)</span>
+          <div className="cs-config-grid ia-bt-grid">
+            {strategies.map((s) => (
+              <label key={s.id}>
+                {s.name} · {frameOf(s)}m
+                <input
+                  type="number" min={0} max={1000} step={0.05} value={bufferOf(s)} required
+                  onChange={(event) => setBuffers((current) => ({ ...current, [s.id]: event.target.value }))}
+                />
+                {s.expiryDayOnly?.some((u) => underlyings.includes(u)) ? <small>{s.expiryDayOnly.join(', ')}: expiry day only</small> : null}
+              </label>
+            ))}
+          </div>
         </div>
       ) : null}
-      <button
-        type="submit" className="submit-button compact-submit" style={{ marginTop: 10 }}
-        disabled={busy || Boolean(blocked ?? missing)} title={blocked ?? missing}
-      >
-        {busy ? <LoaderCircle size={14} className="spin" /> : <Play size={14} />} Run backtest
-      </button>
+      <div className="ia-bt-run">
+        {reason ? <span className="ia-muted">{reason}</span> : null}
+        <button type="submit" className="submit-button compact-submit" disabled={busy || Boolean(reason)} title={reason}>
+          {busy ? <LoaderCircle size={14} className="spin" /> : <Play size={14} />} Run backtest
+        </button>
+      </div>
     </form>
   );
 }

@@ -22,7 +22,7 @@ import {
 
 async function signOut() {
   await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
-  window.location.assign('/');
+  window.location.assign('/login');
 }
 
 const primaryTabs = [

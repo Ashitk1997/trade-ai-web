@@ -1,0 +1,101 @@
+/** A strategy as the add forms need it (alerts and auto trade send the same fields). */
+export type PickableStrategy = {
+  id: string; name: string; side: string; summary?: string;
+  timeframes?: number[]; evenLots?: boolean; defaultSlBuffer?: number; expiryDayOnly?: string[];
+};
+/** One index chosen when adding, with its lots and SL buffer (undefined: each strategy's own). */
+export type IndexPick = { underlying: string; lots: number; slBufferPoints?: number };
+/** One strategy chosen when adding, with its timeframe. */
+export type StrategyPick = { strategy: PickableStrategy; timeframe: number };
+/** One row to add: a strategy on an index. */
+export type Combo = {
+  label: string; strategyId: string; underlying: string; timeframe: number; lots: number; slBufferPoints: number;
+  /** Lots were raised to an even number, because this strategy sells half at TP1. */
+  lotsRaised: boolean;
+};
+
+/** 15 minutes when the strategy allows it, else its first timeframe. */
+export const defaultTimeframe = (strategy: PickableStrategy, all: number[]) => {
+  const allowed = strategy.timeframes?.length ? strategy.timeframes : all;
+  return allowed.includes(15) ? 15 : allowed[0];
+};
+
+/** The ticked strategies of a StrategyPicker (strat_ID, tf_ID), in list order. */
+export function readStrategyPicks(form: FormData, strategies: PickableStrategy[]): StrategyPick[] {
+  return strategies
+    .filter((strategy) => form.get(`strat_${strategy.id}`) === 'on')
+    .map((strategy) => ({ strategy, timeframe: Number(form.get(`tf_${strategy.id}`)) }));
+}
+
+/** The ticked indices of an IndexPicker (pick_X, lots_X, sl_X), in its order. An empty SL buffer means the default. */
+export function readIndexPicks(form: FormData, underlyings: string[]): IndexPick[] {
+  return underlyings
+    .filter((underlying) => form.get(`pick_${underlying}`) === 'on')
+    .map((underlying) => {
+      const sl = String(form.get(`sl_${underlying}`) ?? '').trim();
+      return { underlying, lots: Number(form.get(`lots_${underlying}`) ?? 1), ...(sl ? { slBufferPoints: Number(sl) } : {}) };
+    });
+}
+
+/** Every strategy on every index. Odd lots become the next even number for a strategy that sells half at TP1. */
+export function combos(strategies: StrategyPick[], indices: IndexPick[]): Combo[] {
+  return strategies.flatMap(({ strategy, timeframe }) => indices.map((pick) => {
+    const lotsRaised = Boolean(strategy.evenLots) && pick.lots % 2 !== 0;
+    return {
+      label: strategies.length > 1 ? `${strategy.name} · ${pick.underlying}` : pick.underlying,
+      strategyId: strategy.id, underlying: pick.underlying, timeframe,
+      lots: lotsRaised ? pick.lots + 1 : pick.lots,
+      slBufferPoints: pick.slBufferPoints ?? strategy.defaultSlBuffer ?? 0,
+      lotsRaised,
+    };
+  }));
+}
+
+/** Why the form cannot be sent yet, or ''. */
+export function picksProblem(strategies: StrategyPick[], indices: IndexPick[]): string {
+  if (!strategies.length) return 'Tick at least one strategy.';
+  if (!indices.length) return 'Tick at least one index.';
+  return '';
+}
+
+/** Says which rows got even lots. */
+export function raisedNote(rows: Combo[]): string {
+  const raised = rows.filter((row) => row.lotsRaised);
+  return raised.length
+    ? `${raised.map((row) => `${row.label}: ${row.lots} lots`).join(', ')} (half is sold at TP1, so lots must be even).`
+    : '';
+}
+
+/**
+ * Adds the rows one request each, so a row that is already there does not stop the others.
+ * Returns the message to show: what was added, and why any row was not.
+ */
+export async function addForEach(rows: Combo[], send: (row: Combo) => Promise<unknown>, label = '') {
+  const added: string[] = [];
+  const failed: string[] = [];
+  for (const row of rows) {
+    try {
+      await send(row);
+      added.push(row.label);
+    } catch (error) {
+      failed.push(`${label ? `${label} · ` : ''}${row.label}: ${error instanceof Error ? error.message : 'Request failed.'}`);
+    }
+  }
+  return {
+    notice: added.length ? `${label || 'Added'}${label ? ' added' : ''} for ${added.join(', ')}.` : '',
+    error: failed.join(' '),
+  };
+}
+
+/** Several results in one message. */
+export function joinResults(...results: Array<{ notice: string; error: string }>) {
+  return {
+    notice: results.map((r) => r.notice).filter(Boolean).join(' '),
+    error: results.map((r) => r.error).filter(Boolean).join(' '),
+  };
+}
+
+/** The fields both APIs take for a row. */
+export const rowBody = (row: Combo) => ({
+  strategyId: row.strategyId, underlying: row.underlying, timeframe: row.timeframe, lots: row.lots, slBufferPoints: row.slBufferPoints,
+});

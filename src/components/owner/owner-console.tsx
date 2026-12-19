@@ -2,6 +2,7 @@
 
 import { PaymentRequestsReview } from '../payment-requests-review';
 import { OwnerAudit } from './owner-audit';
+import { OwnerBrokers } from './owner-brokers';
 import { OwnerCustomers } from './owner-customers';
 import { OwnerInvoices } from './owner-invoices';
 import { OwnerMrpc } from './owner-mrpc';
@@ -30,6 +31,8 @@ export function OwnerConsole({ section }: { section: OwnerSection }) {
       return <OwnerInvoices />;
     case 'symbols':
       return <OwnerSymbols />;
+    case 'brokers':
+      return <OwnerBrokers />;
     case 'mrpc':
       return <OwnerMrpc />;
     case 'operations':

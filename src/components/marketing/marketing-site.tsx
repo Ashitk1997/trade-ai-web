@@ -28,12 +28,14 @@ import {
   Zap,
 } from 'lucide-react';
 import { NexusAnimatedLogo } from '@/components/nexus-animated-logo';
+import { RiskTicker } from '@/components/risk-ticker';
 import {
   formatRupees,
   planHasFeature,
   type PublicCatalog,
   type PublicPlan,
 } from '@/lib/public-catalog';
+import { byResult, dayText, type ForexPerformanceRow, type StrategyPerformance } from '@/lib/strategy-performance';
 import { LANG_OPTIONS, MARKETING_COPY, type FeatureKey, type Lang, type MarketingCopy } from './marketing-copy';
 import styles from './marketing.module.css';
 
@@ -187,8 +189,65 @@ function HeroVisual({ t }: { t: MarketingCopy }) {
   );
 }
 
-export function MarketingSite({ catalog, lang = 'en' }: { catalog: PublicCatalog | null; lang?: Lang }) {
+/** Backtest rows: strategy, symbol, trades, win rate, profit factor, net and drawdown in pips. */
+function ResultsTable({ rows, t, showTimeframe = false }: {
+  rows: ForexPerformanceRow[]; t: (typeof MARKETING_COPY)[Lang]; showTimeframe?: boolean;
+}) {
+  const pipsText = (value: number) => value.toLocaleString('en-IN', { maximumFractionDigits: 1 });
+  return (
+    <div className={styles.resultsWrap}>
+      <table className={styles.results}>
+        <thead>
+          <tr>
+            <th>{t.results.strategy}</th>
+            <th>{t.results.market}</th>
+            <th>{t.results.trades}</th>
+            <th>{t.results.winRate}</th>
+            <th>{t.results.profitFactor}</th>
+            <th>{t.results.net}</th>
+            <th>{t.results.drawdown}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.strategyId}-${row.symbol}`}>
+              <td>
+                <strong>{row.name}</strong>
+                <span className={row.side === 'BUY' ? styles.sideBuy : row.side === 'SELL' ? styles.sideSell : styles.sideBoth}>
+                  {row.side === 'BOTH' ? t.results.bothSides : row.side}
+                </span>
+                {showTimeframe ? <span className={styles.tf}>{row.timeframe}</span> : null}
+              </td>
+              <td>{row.symbol}</td>
+              <td>{row.trades}</td>
+              <td>
+                <span className={styles.winBar}><i style={{ width: `${Math.min(100, row.winRate)}%` }} /></span>
+                {row.winRate.toFixed(1)}%
+              </td>
+              <td>{row.profitFactor === null ? '∞' : row.profitFactor.toFixed(2)}</td>
+              <td className={row.netPips >= 0 ? styles.up : styles.down}>{row.netPips >= 0 ? '+' : '−'}{pipsText(Math.abs(row.netPips))}</td>
+              <td>{pipsText(row.maxDrawdownPips)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function MarketingSite({ catalog, performance = null, lang = 'en' }: {
+  catalog: PublicCatalog | null; performance?: StrategyPerformance | null; lang?: Lang;
+}) {
   const t = MARKETING_COPY[lang];
+  const forex = performance?.forex ?? null;
+  // Only rows with enough trades to mean something, best first.
+  const ranked = (forex?.rows ?? []).filter((row) => row.trades >= 10).sort(byResult);
+  const eligible = ranked.length;
+  const best = ranked.slice(0, 8);
+  const gold = performance?.forexEngine ?? null;
+  const goldRanked = (gold?.rows ?? []).filter((row) => row.trades >= 10 && !row.dashboardOnly).sort(byResult);
+  const goldBest = goldRanked.slice(0, 8);
+  const hasResults = best.length > 0 || goldBest.length > 0;
   const plans = catalog?.plans ?? [];
   const addons = catalog?.addons ?? [];
   const label = (key: string, fallback: string) => t.featureLabels[key] ?? fallback;
@@ -214,6 +273,8 @@ export function MarketingSite({ catalog, lang = 'en' }: { catalog: PublicCatalog
     <div className={styles.site} lang={lang}>
       <div className={styles.bgGlow} aria-hidden="true" />
 
+      <RiskTicker lang={lang} sticky />
+
       {/* ── Navigation ─────────────────────────────────────────────── */}
       <header className={styles.nav}>
         <Link href="/" className={styles.brand}>
@@ -224,7 +285,9 @@ export function MarketingSite({ catalog, lang = 'en' }: { catalog: PublicCatalog
         </Link>
         <nav className={styles.navLinks} aria-label="Sections">
           <a href="#features">{t.nav.features}</a>
+          <a href="#india">{t.india.nav}</a>
           <a href="#strategies">{t.nav.strategies}</a>
+          {hasResults ? <a href="#results">{t.results.nav}</a> : null}
           <a href="#pricing">{t.nav.pricing}</a>
           <a href="#how">{t.nav.how}</a>
           <a href="#faq">{t.nav.faq}</a>
@@ -244,7 +307,9 @@ export function MarketingSite({ catalog, lang = 'en' }: { catalog: PublicCatalog
             </summary>
             <div className={styles.mobileSheet}>
               <a href="#features">{t.nav.features}</a>
+              <a href="#india">{t.india.nav}</a>
               <a href="#strategies">{t.nav.strategies}</a>
+              {hasResults ? <a href="#results">{t.results.nav}</a> : null}
               <a href="#pricing">{t.nav.pricing}</a>
               <a href="#how">{t.nav.how}</a>
               <a href="#faq">{t.nav.faq}</a>
@@ -348,6 +413,35 @@ export function MarketingSite({ catalog, lang = 'en' }: { catalog: PublicCatalog
         </div>
       </section>
 
+      {/* ── India ───────────────────────────────────────────────── */}
+      <section id="india" className={styles.section}>
+        <div className={styles.sectionHead}>
+          <span className={styles.kicker}>
+            <Globe2 size={14} /> {t.india.kicker}
+          </span>
+          <h2>{t.india.title}</h2>
+          <p>{t.india.text}</p>
+        </div>
+        <div className={styles.featureGrid}>
+          {t.india.cards.map((card, i) => (
+            <article key={card.title} className={styles.featureCard}>
+              <div className={styles.featureIcon}>{[<Bell size={20} key="b" />, <Bot size={20} key="a" />, <FlaskConical size={20} key="f" />][i]}</div>
+              <span className={styles.featureTag}>{card.tag}{i === 1 ? ` · ${t.india.soon}` : ''}</span>
+              <h3>{card.title}</h3>
+              <p>{card.text}</p>
+              <ul>
+                {card.points.map((point) => (
+                  <li key={point}>
+                    <Check size={14} /> {point}
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+        <p className={styles.resultsNote}>{t.india.note}</p>
+      </section>
+
       {/* ── Strategies ─────────────────────────────────────────────── */}
       <section id="strategies" className={`${styles.section} ${styles.strategyBand}`}>
         <div className={styles.sectionHead}>
@@ -365,6 +459,44 @@ export function MarketingSite({ catalog, lang = 'en' }: { catalog: PublicCatalog
           ))}
         </div>
       </section>
+
+      {/* ── Results ─────────────────────────────────────────────── */}
+      {hasResults ? (
+        <section id="results" className={styles.section}>
+          <div className={styles.sectionHead}>
+            <span className={styles.kicker}>
+              <BarChart3 size={14} /> {t.results.kicker}
+            </span>
+            <h2>{t.results.title}</h2>
+            <p>{t.results.text}</p>
+          </div>
+          {best.length ? (
+            <>
+              <ResultsTable rows={best} t={t} />
+              <p className={styles.resultsNote}>
+                {t.results.period.replace('{from}', dayText(forex!.from)).replace('{to}', dayText(forex!.to)).replace('{timeframe}', forex!.timeframe)}
+                {' · '}
+                {t.results.best.replace('{count}', String(best.length)).replace('{total}', String(eligible))}
+              </p>
+            </>
+          ) : null}
+          {goldBest.length ? (
+            <>
+              <div className={styles.resultsSub}>
+                <h3>{t.results.goldTitle}</h3>
+                <p>{t.results.goldText}</p>
+              </div>
+              <ResultsTable rows={goldBest} t={t} showTimeframe />
+              <p className={styles.resultsNote}>
+                {t.results.goldPeriod.replace('{from}', dayText(gold!.from)).replace('{to}', dayText(gold!.to))}
+                {' · '}
+                {t.results.goldBest.replace('{count}', String(goldBest.length)).replace('{total}', String(goldRanked.length))}
+              </p>
+            </>
+          ) : null}
+          <p className={styles.resultsNote}>{t.results.note}</p>
+        </section>
+      ) : null}
 
       {/* ── Pricing ────────────────────────────────────────────────── */}
       <section id="pricing" className={styles.section}>

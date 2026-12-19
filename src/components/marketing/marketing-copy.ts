@@ -36,6 +36,17 @@ export type MarketingCopy = {
   features: { kicker: string; title: string; text: string };
   featureCards: Record<FeatureKey, FeatureCopy>;
   strategies: { kicker: string; title: string; text: string };
+  india: {
+    nav: string; kicker: string; title: string; text: string;
+    cards: Array<{ tag: string; title: string; text: string; points: string[] }>;
+    soon: string; note: string;
+  };
+  results: {
+    nav: string; kicker: string; title: string; text: string; period: string;
+    strategy: string; market: string; trades: string; winRate: string; profitFactor: string; net: string; drawdown: string;
+    best: string; note: string;
+    goldTitle: string; goldText: string; goldPeriod: string; goldBest: string; bothSides: string;
+  };
   pricing: {
     kicker: string;
     title: string;
@@ -252,6 +263,55 @@ const en: MarketingCopy = {
     manualAlways: 'Manual trading, positions & closes',
     included: 'Included',
     notIncluded: 'Not included',
+  },
+  india: {
+    nav: 'India',
+    kicker: 'Indian markets',
+    title: 'NIFTY, BANKNIFTY and SENSEX strategies',
+    text: 'The same discipline for Indian index options: setups on the index chart, traded with the at-the-money option.',
+    cards: [
+      {
+        tag: 'Telegram alerts',
+        title: 'India Index Strategies',
+        text: 'Nine index strategies watch NIFTY, BANKNIFTY and SENSEX and send every step to your Telegram group.',
+        points: ['Setup, entry with the ATM option, TP1 and exit', 'Pick the strategy, index and timeframe', 'No broker account needed for alerts'],
+      },
+      {
+        tag: 'Automation',
+        title: 'India auto trade',
+        text: 'Index setups traded with ATM options through your Dhan account, with stop loss, targets and a 3:15 PM square-off.',
+        points: ['Half booked at TP1, stop to cost', 'Optional trailing stop', 'Paper trading while it is being tested'],
+      },
+      {
+        tag: 'Research',
+        title: 'India backtest',
+        text: 'Test any strategy on up to one year of one-minute index data before you use it.',
+        points: ['Win rate, profit factor and drawdown', 'Estimated option P&L after charges', 'Results by month and by index'],
+      },
+    ],
+    soon: 'Coming soon',
+    note: 'Options trading carries a high level of risk. Alerts are information, not investment advice.',
+  },
+  results: {
+    nav: 'Results',
+    kicker: 'Backtest results',
+    title: 'How the strategies did',
+    text: 'Every forex candlestick strategy, tested on the last year of hourly candles with the default settings. Updated every day.',
+    period: 'Period: {from} – {to} · {timeframe} candles',
+    strategy: 'Strategy',
+    market: 'Symbol',
+    trades: 'Trades',
+    winRate: 'Win rate',
+    profitFactor: 'Profit factor',
+    net: 'Net (pips)',
+    drawdown: 'Max drawdown (pips)',
+    best: 'The {count} best of {total} strategy and symbol pairs with at least 10 trades. Sign in to see all of them.',
+    note: 'Backtest on past data, before spread, commission and slippage. Past results do not guarantee future returns.',
+    goldTitle: 'Gold strategies',
+    goldText: 'The auto-trade strategies for XAUUSD, each on its own timeframe with its default stop and target, over the last three months. Updated every day.',
+    goldPeriod: 'Period: {from} – {to} · XAUUSD candles from MT5',
+    goldBest: 'The {count} best of {total} strategies with at least 10 trades.',
+    bothSides: 'BUY / SELL',
   },
   featureLabels: {},
   how: {
@@ -493,6 +553,55 @@ const mr: MarketingCopy = {
     manualAlways: 'मॅन्युअल ट्रेडिंग, पोझिशन आणि क्लोज',
     included: 'समाविष्ट',
     notIncluded: 'समाविष्ट नाही',
+  },
+  india: {
+    nav: 'भारत',
+    kicker: 'भारतीय बाजार',
+    title: 'NIFTY, BANKNIFTY आणि SENSEX स्ट्रॅटेजी',
+    text: 'भारतीय इंडेक्स ऑप्शनसाठीही तीच शिस्त: इंडेक्स चार्टवर सेटअप, आणि ATM ऑप्शनमध्ये ट्रेड.',
+    cards: [
+      {
+        tag: 'Telegram अलर्ट',
+        title: 'India Index Strategies',
+        text: 'नऊ इंडेक्स स्ट्रॅटेजी NIFTY, BANKNIFTY आणि SENSEX वर लक्ष ठेवतात आणि प्रत्येक टप्पा तुमच्या Telegram ग्रुपला पाठवतात.',
+        points: ['सेटअप, ATM ऑप्शनसह एंट्री, TP1 आणि एक्झिट', 'स्ट्रॅटेजी, इंडेक्स आणि टाइमफ्रेम तुम्ही निवडा', 'अलर्टसाठी ब्रोकर अकाउंट लागत नाही'],
+      },
+      {
+        tag: 'ऑटोमेशन',
+        title: 'India ऑटो-ट्रेड',
+        text: 'तुमच्या Dhan अकाउंटमधून ATM ऑप्शनमध्ये इंडेक्स सेटअपचे ट्रेड, स्टॉप लॉस, टार्गेट आणि दुपारी 3:15 ला स्क्वेअर-ऑफसह.',
+        points: ['TP1 ला अर्धा बुक, स्टॉप कॉस्टला', 'हवा असल्यास ट्रेलिंग स्टॉप', 'चाचणी सुरू असेपर्यंत पेपर ट्रेडिंग'],
+      },
+      {
+        tag: 'संशोधन',
+        title: 'India बॅकटेस्ट',
+        text: 'कोणतीही स्ट्रॅटेजी वापरण्याआधी एक वर्षापर्यंतच्या एक-मिनिट इंडेक्स डेटावर तपासा.',
+        points: ['विन रेट, प्रॉफिट फॅक्टर आणि ड्रॉडाउन', 'चार्जेस वजा करून ऑप्शन P&L चा अंदाज', 'महिन्यानुसार आणि इंडेक्सनुसार निकाल'],
+      },
+    ],
+    soon: 'लवकरच',
+    note: 'ऑप्शन ट्रेडिंगमध्ये मोठा धोका असतो. अलर्ट ही माहिती आहे, गुंतवणूक सल्ला नाही.',
+  },
+  results: {
+    nav: 'निकाल',
+    kicker: 'बॅकटेस्ट निकाल',
+    title: 'स्ट्रॅटेजी कशा चालल्या',
+    text: 'प्रत्येक फॉरेक्स कँडलस्टिक स्ट्रॅटेजी, मागच्या वर्षाच्या एक-तास कँडलवर डिफॉल्ट सेटिंगने तपासलेली. रोज अपडेट होते.',
+    period: 'कालावधी: {from} – {to} · {timeframe} कँडल',
+    strategy: 'स्ट्रॅटेजी',
+    market: 'सिम्बॉल',
+    trades: 'ट्रेड',
+    winRate: 'विन रेट',
+    profitFactor: 'प्रॉफिट फॅक्टर',
+    net: 'निव्वळ (पिप्स)',
+    drawdown: 'कमाल ड्रॉडाउन (पिप्स)',
+    best: 'किमान 10 ट्रेड असलेल्या {total} पैकी सर्वोत्तम {count}. सगळे पाहण्यासाठी साइन इन करा.',
+    note: 'मागील डेटावरचा बॅकटेस्ट, स्प्रेड, कमिशन आणि स्लिपेज आधी. मागील निकाल भविष्यातील परताव्याची हमी देत नाहीत.',
+    goldTitle: 'गोल्ड स्ट्रॅटेजी',
+    goldText: 'XAUUSD साठीच्या ऑटो-ट्रेड स्ट्रॅटेजी, प्रत्येकी तिच्या स्वतःच्या टाइमफ्रेमवर आणि डिफॉल्ट स्टॉप व टार्गेटसह, मागच्या तीन महिन्यांवर तपासलेल्या. रोज अपडेट होते.',
+    goldPeriod: 'कालावधी: {from} – {to} · MT5 वरील XAUUSD कँडल',
+    goldBest: 'किमान 10 ट्रेड असलेल्या {total} पैकी सर्वोत्तम {count} स्ट्रॅटेजी.',
+    bothSides: 'BUY / SELL',
   },
   featureLabels: {
     auto_trade: 'स्ट्रॅटेजी आणि AI ऑटो-ट्रेड',

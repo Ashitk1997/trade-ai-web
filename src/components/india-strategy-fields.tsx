@@ -2,51 +2,31 @@
 
 import { useState } from 'react';
 import type { Overview, TrailSettings } from '@/lib/india-auto-trade';
+import type { PickableStrategy } from '@/lib/india-index-picks';
+import { IndexPicker, StrategyPicker } from './india-index-picker';
 
-/** Strategy, index, timeframe, lots and SL buffer, limited to what the chosen strategy supports. */
-export function IndiaStrategyFields({ options }: { options: Overview['options'] }) {
-  const [strategyId, setStrategyId] = useState(options.strategies[0]?.id ?? '');
-  const strategy = options.strategies.find((s) => s.id === strategyId);
+/**
+ * One or more strategies (each with its timeframe), one or more indices (each with lots and SL buffer) and the
+ * trailing stop. Read them with readStrategyPicks and readIndexPicks.
+ */
+export function IndiaStrategyFields({ options, initial }: { options: Overview['options']; initial?: string }) {
+  const [chosen, setChosen] = useState<string[]>(() => [initial ?? options.strategies[0]?.id ?? '']);
   const [trail, setTrail] = useState<TrailInput>(TRAIL_OFF);
-  const timeframes = strategy?.timeframes ?? options.timeframes;
-  const step = strategy?.evenLots ? 2 : 1;
-  // Back to the suggested values only when the new strategy has other ones.
-  const key = `${strategy?.timeframes ?? ''}|${step}|${strategy?.defaultSlBuffer ?? ''}`;
   return (
     <>
-      <label>
-        Strategy
-        <select name="strategyId" value={strategyId} onChange={(event) => setStrategyId(event.target.value)}>
-          {options.strategies.map((s) => (
-            <option key={s.id} value={s.id}>{s.name}{s.side === 'BUY' ? ' (CE)' : s.side === 'SELL' ? ' (PE)' : ''}</option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Index
-        <select name="underlying">{options.underlyings.map((u) => <option key={u}>{u}</option>)}</select>
-        {strategy?.expiryDayOnly?.length ? <small>{strategy.expiryDayOnly.join(', ')}: trades only on expiry day</small> : null}
-      </label>
-      <label>
-        Timeframe
-        <select key={key} name="timeframe" defaultValue={timeframes.includes(15) ? 15 : timeframes[0]}>
-          {timeframes.map((t) => <option key={t} value={t}>{t} min</option>)}
-        </select>
-      </label>
-      <label>
-        {step === 2 ? 'Lots (2, 4, 6…: half is sold at TP1)' : 'Lots'}
-        <input key={key} name="lots" type="number" min={step} max={1000} step={step} defaultValue={step} required />
-      </label>
+      <StrategyPicker strategies={options.strategies} timeframes={options.timeframes} initial={initial} onChange={setChosen} />
+      <IndexPicker underlyings={options.underlyings} withLots {...pickerNotes(options.strategies, chosen)} />
       <TrailFields value={trail} onChange={setTrail} />
-      <label>
-        SL buffer (index points)
-        <input
-          key={key} name="slBufferPoints" type="number" min={0} max={1000} step={0.05}
-          defaultValue={strategy?.defaultSlBuffer ?? 5} required
-        />
-      </label>
     </>
   );
+}
+
+/** For the index picker: expiry-day-only strategies per index, and those that need even lots. */
+export function pickerNotes(strategies: PickableStrategy[], chosen: string[]) {
+  const picked = strategies.filter((s) => chosen.includes(s.id));
+  const expiryNotes: Record<string, string[]> = {};
+  for (const s of picked) for (const u of s.expiryDayOnly ?? []) (expiryNotes[u] ??= []).push(s.name);
+  return { expiryNotes, evenNote: picked.filter((s) => s.evenLots).map((s) => s.name) };
 }
 
 export type TrailInput = { on: boolean; start: string; distance: string; removeTarget: boolean };

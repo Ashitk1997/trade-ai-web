@@ -97,73 +97,68 @@ export function IndiaBacktestSection({ data }: { data: Overview }) {
   };
 
   return (
-    <section className="section-panel strategy-config-panel">
-      <div className="panel-heading"><h2>Backtest</h2></div>
-      <p className="cs-config-hint" style={{ maxWidth: 'none' }}>
-        Runs one or more strategies on past prices with the same rules as live paper trading. A long period can take several minutes; you
-        can leave this page. Past results do not promise future profit.
+    <section className="section-panel strategy-config-panel ia-card" id="india-backtest">
+      <div className="panel-heading">
+        <div className="ia-card-title"><h2>Backtest</h2>{!data.planAllowed ? <span className="ia-badge ia-badge-mint">Free</span> : null}</div>
+      </div>
+      <p className="ia-bt-intro">
+        Test strategies on past prices with the same rules as live paper trading. You can leave this page while it runs. Past results do not promise future profit.
       </p>
       <IndiaBacktestForm
         options={data.options} firstDay={daysAgo(1824)} lastDay={daysAgo(1)} startDay={daysAgo(90)} busy={busy}
-        blocked={!unit ? 'Connect a broker first' : !data.planAllowed ? 'Not in your plan' : running ? 'A backtest is running' : undefined}
+        blocked={!unit ? 'Connect a broker first' : running ? 'A backtest is running' : undefined}
         onRun={(request) => void act(() => indiaApi('backtests', 'POST', request))}
       />
       {unit === 'POINTS' ? (
-        <p className="cs-config-hint" style={{ maxWidth: 'none' }}>
-          The result is in index points with an estimated P&amp;L for your lots, from calculated option prices. Real old option prices need a broker login with a data plan (at Dhan the paid Data API); this is optional.
+        <p className="ia-bt-intro">
+          ≈ amounts are estimated from calculated option prices. Real old option prices need a broker data plan (optional).
         </p>
       ) : null}
-      {unit === null ? <p className="cs-config-hint">Connect a broker above to run a backtest.</p> : null}
       {error ? <p className="form-error" role="alert">{error}</p> : null}
 
-      {rows.length > 0 ? (
-        <div className="open-positions-table-wrap">
-          <table className="open-positions-table">
-            <thead><tr><th>Strategy</th><th>Period</th><th>Lots</th><th>Trades</th><th>Win rate</th><th>Result</th><th>Status</th><th /></tr></thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row._id}>
-                  <td>{name(row)}</td>
-                  <td>{row.from} to {row.to}</td>
-                  <td>{row.lots}</td>
-                  <td>{row.summary?.trades ?? '—'}</td>
-                  <td>{row.summary ? `${row.summary.winRate}%` : '—'}</td>
-                  <td>{row.summary ? <Result summary={row.summary} unit={row.unit} items={row.items} /> : '—'}</td>
-                  <td>
-                    {row.status === 'RUNNING' ? `Running ${row.progress}%`
-                      : { QUEUED: 'Waiting to start', DONE: 'Done', FAILED: 'Failed', CANCELLED: 'Cancelled' }[row.status]}
-                    {row.status === 'FAILED' && row.error ? <div style={{ color: 'var(--red)' }}>{row.error}</div> : null}
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      {row.status === 'DONE' ? (
-                        <button
-                          type="button" className="connect-button" disabled={busy}
-                          onClick={() => (detail?._id === row._id
-                            ? setDetail(null)
-                            : void act(async () => setDetail(await indiaApi<Backtest>(`backtests/${row._id}`))))}
-                        >
-                          {detail?._id === row._id ? 'Hide' : 'View'}
-                        </button>
-                      ) : null}
-                      <button
-                        type="button" className="connect-button" disabled={busy}
-                        aria-label={row.active ? `Cancel backtest ${name(row)}` : `Delete backtest ${name(row)}`}
-                        onClick={() => void act(async () => {
-                          await indiaApi(`backtests/${row._id}`, 'DELETE');
-                          if (detail?._id === row._id) setDetail(null);
-                        })}
-                      >
-                        {row.active ? <><X size={12} /> Cancel</> : <Trash2 size={12} />}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : <p className="cs-config-hint">No backtest yet.</p>}
+      <div className="ia-bt-list">
+        <span className="ia-bt-label">Your backtests{rows.length ? ` · ${rows.length}` : ''}</span>
+        {rows.length === 0 ? <p className="ia-empty">No backtest yet. Choose strategies above and press Run backtest.</p> : null}
+        {rows.map((row) => {
+          const open = detail?._id === row._id;
+          const status = row.status === 'RUNNING' ? `Running ${row.progress}%`
+            : { QUEUED: 'Waiting', DONE: 'Done', FAILED: 'Failed', CANCELLED: 'Cancelled' }[row.status];
+          return (
+            <article key={row._id} className={`ia-btrow ${open ? 'ia-btrow-open' : ''}`}>
+              <div className="ia-btrow-name">
+                <strong>{name(row)}</strong>
+                <span>{row.from} → {row.to} · {row.lots} {row.lots === 1 ? 'lot' : 'lots'}</span>
+              </div>
+              <div className="ia-btrow-num"><span>Trades</span><strong>{row.summary?.trades ?? '—'}</strong></div>
+              <div className="ia-btrow-num"><span>Win rate</span><strong>{row.summary ? `${row.summary.winRate}%` : '—'}</strong></div>
+              <div className="ia-btrow-result">{row.summary ? <Result summary={row.summary} unit={row.unit} items={row.items} /> : <span className="ia-muted">—</span>}</div>
+              <span className={`ia-reason ia-reason-${row.status === 'DONE' ? 'good' : row.status === 'FAILED' ? 'bad' : 'neutral'}`}>{status}</span>
+              <div className="ia-btrow-actions">
+                {row.status === 'DONE' ? (
+                  <button
+                    type="button" className="ia-btn ia-btn-sm" disabled={busy} aria-expanded={open}
+                    onClick={() => (open ? setDetail(null) : void act(async () => setDetail(await indiaApi<Backtest>(`backtests/${row._id}`))))}
+                  >
+                    {open ? 'Hide' : 'View'}
+                  </button>
+                ) : null}
+                <button
+                  type="button" className="ia-icon-btn" disabled={busy} title={row.active ? 'Cancel' : 'Delete'}
+                  aria-label={row.active ? `Cancel backtest ${name(row)}` : `Delete backtest ${name(row)}`}
+                  onClick={() => void act(async () => {
+                    await indiaApi(`backtests/${row._id}`, 'DELETE');
+                    if (open) setDetail(null);
+                  })}
+                >
+                  {row.active ? <X size={13} /> : <Trash2 size={13} />}
+                </button>
+              </div>
+              {row.status === 'RUNNING' ? <span className="ia-btrow-progress"><span style={{ width: `${row.progress}%` }} /></span> : null}
+              {row.status === 'FAILED' && row.error ? <p className="ia-error ia-btrow-full">{row.error}</p> : null}
+            </article>
+          );
+        })}
+      </div>
 
       {detail?.summary ? <RunReport key={detail._id} run={detail} title={name(detail)} itemName={itemName} /> : null}
     </section>

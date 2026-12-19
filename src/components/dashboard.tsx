@@ -7,6 +7,7 @@ import {
   CircleHelp, Command, Gauge, History, LayoutDashboard, LogOut, PanelLeftClose, PanelLeftOpen,
   Radio, Newspaper, Search, Settings2, ShieldCheck, Sparkles, TrendingUp, WalletCards,
   Lock, Users, Layers, ListChecks, Receipt, Server, ScrollText, Store, FileText,
+ Plug,
 } from 'lucide-react';
 import { OwnerConsole, type OwnerSection } from './owner/owner-console';
 import { PLAN_FEATURE_LABELS, usePlanAccess, VIEW_FEATURE } from '@/lib/plan-access';
@@ -37,8 +38,10 @@ import { EconomicNewsPanel } from './economic-news-panel';
 import { FusionAgentPanel } from './fusion-agent-panel';
 import { CandlestickStrategiesPanel } from './candlestick-strategies-panel';
 import { IndiaAutoTradePanel } from './india-auto-trade-panel';
-import { IndiaCandlestickStrategiesPanel } from './india-candlestick-strategies-panel';
+import { IndiaStrategiesPanel } from './india-strategies-panel';
 import { NotificationsPanel } from './notifications-panel';
+import { StrategyPerformancePanel } from './strategy-performance-panel';
+import { RiskTicker } from './risk-ticker';
 import { ProfileMenu } from './profile-menu';
 import { ProfilePage } from './profile-page';
 import { UserAvatar, useLiveProfile } from './user-avatar';
@@ -67,7 +70,7 @@ type DashboardView =
   | 'telegram-alerts'
   | 'fusion-agent'
   | 'candlestick-strategies'
-  | 'india-candlestick-strategies'
+  | 'india-strategies'
   | 'india-auto-trade'
   | 'news';
 type ApiStatus = 'checking' | 'online' | 'offline';
@@ -138,13 +141,13 @@ const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: s
     footer: 'CANDLESTICK',
     phase: 'PATTERNS',
   },
-  'india-candlestick-strategies': {
-    crumb: 'India CS',
-    eyebrow: 'NSE · UPSTOX',
-    title: 'India candlestick strategies',
-    subtitle: 'Same six patterns on NSE cash — Upstox data, Telegram alerts only (no MT5).',
-    footer: 'INDIA PATTERNS',
-    phase: 'NSE',
+  'india-strategies': {
+    crumb: 'India Index Strategies',
+    eyebrow: 'NIFTY · BANKNIFTY · SENSEX',
+    title: 'India Index Strategies',
+    subtitle: 'Every India index strategy, with Telegram alerts for setup, entry, TP1 and exit.',
+    footer: 'INDIA STRATEGIES',
+    phase: 'ALERTS',
   },
   'india-auto-trade': {
     crumb: 'India auto trade',
@@ -171,6 +174,7 @@ const OWNER_TITLES: Record<OwnerSection, { crumb: string; title: string; subtitl
   payments: { crumb: 'Payments', title: 'UPI payments', subtitle: 'Approve or reject customer payments (plans and add-ons).' },
   invoices: { crumb: 'Invoices', title: 'Invoices', subtitle: 'Every invoice and receipt issued, monthly totals, Excel export and seller details.' },
   symbols: { crumb: 'Symbols', title: 'Symbols', subtitle: 'Which symbols customers can see and trade.' },
+  brokers: { crumb: 'India brokers', title: 'India brokers', subtitle: 'Brokers customers can connect for India auto trade, and their API keys.' },
   mrpc: { crumb: 'MRPC cost', title: 'MRPC cost', subtitle: 'Terminal-hours, provider wallet, recharges and monthly reconciliation.' },
   operations: { crumb: 'Operations', title: 'Operations', subtitle: 'Automated orders that need a check and every MT5 terminal.' },
   audit: { crumb: 'Audit', title: 'Audit log', subtitle: 'Owner actions and customer trading actions.' },
@@ -273,7 +277,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
 
   async function signOut() {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
-    window.location.assign('/');
+    window.location.assign('/login');
   }
 
   const connected = overviewSummary?.connectedAccounts ?? 0;
@@ -307,6 +311,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
               <Link className={ownerNav('payments')} href="/owner/payments"><Receipt size={17} /> Payments</Link>
               <Link className={ownerNav('invoices')} href="/owner/invoices"><FileText size={17} /> Invoices</Link>
               <Link className={ownerNav('symbols')} href="/owner/symbols"><ListChecks size={17} /> Symbols</Link>
+              <Link className={ownerNav('brokers')} href="/owner/brokers"><Plug size={17} /> India brokers</Link>
               <Link className={ownerNav('mrpc')} href="/owner/mrpc"><Server size={17} /> MRPC cost</Link>
               <Link className={ownerNav('operations')} href="/owner/operations"><Activity size={17} /> Operations</Link>
               <Link className={ownerNav('audit')} href="/owner/audit"><ScrollText size={17} /> Audit</Link>
@@ -326,7 +331,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
           <Link className={`nav-item ${view === 'chart' ? 'active' : ''}`} href="/chart"><CandlestickChart size={17} /> Chart</Link>
           <Link className={navClass('strategies')} href={navHref('strategies', '/strategies')}><Gauge size={17} /> Strategies{lockMark('strategies')}</Link>
           <Link className={navClass('candlestick-strategies')} href={navHref('candlestick-strategies', '/candlestick-strategies')}><CandlestickChart size={17} /> Candlestick{lockMark('candlestick-strategies')}</Link>
-          <Link className={navClass('india-candlestick-strategies')} href={navHref('india-candlestick-strategies', '/india-candlestick-strategies')}><CandlestickChart size={17} /> India candlestick{lockMark('india-candlestick-strategies')}</Link>
+          <Link className={navClass('india-strategies')} href={navHref('india-strategies', '/india-strategies')}><CandlestickChart size={17} /> India Index Strategies{lockMark('india-strategies')}</Link>
           {(access.indiaOpen || user.role === 'admin' || user.role === 'super_admin') && (
             // Opens also when locked: after a plan ends the open trades must stay visible. The page shows the plan notice.
             <Link className={`nav-item ${view === 'india-auto-trade' ? 'active' : ''}${access.indiaLocked ? ' nav-locked' : ''}`} href="/india-auto-trade">
@@ -368,6 +373,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
       </aside>
 
       <main className="main-panel" id="overview">
+        <RiskTicker />
         <header className={`topbar${view === 'chart' ? ' topbar-chart-hidden' : ''}`}>
           <div className="topbar-leading">
             {!sidebarOpen && (
@@ -424,7 +430,16 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
           </section>}
 
           {view === 'overview' && (
-            <NexusOverviewDashboard user={user} autoTradeLive={autoTradeLive} onSummary={handleOverviewSummary} />
+            <>
+              <NexusOverviewDashboard user={user} autoTradeLive={autoTradeLive} onSummary={handleOverviewSummary} />
+              <StrategyPerformancePanel
+                links={{
+                  india: { href: navHref('india-strategies', '/india-strategies'), locked: !access.allows(VIEW_FEATURE['india-strategies']) },
+                  forex: { href: navHref('candlestick-strategies', '/candlestick-strategies'), locked: !access.allows(VIEW_FEATURE['candlestick-strategies']) },
+                  gold: { href: navHref('strategies', '/strategies'), locked: !access.allows(VIEW_FEATURE.strategies) },
+                }}
+              />
+            </>
           )}
 
           {view === 'positions' && (
@@ -580,20 +595,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
             </>
           )}
           {view === 'india-auto-trade' && <IndiaAutoTradePanel />}
-          {view === 'india-candlestick-strategies' && (
-            <>
-              <SuitePageStrip
-                title="India candlestick suite"
-                subtitle="Six NSE pattern scanners · Upstox analytics · Telegram alerts · independent from Forex MT5 candlestick."
-                actions={
-                  <Link className="connect-button" href="/candlestick-strategies">
-                    <CandlestickChart size={14} /> Forex candlestick
-                  </Link>
-                }
-              />
-              <IndiaCandlestickStrategiesPanel />
-            </>
-          )}
+          {view === 'india-strategies' && <IndiaStrategiesPanel />}
 
           {view === 'fusion-agent' && (
             <>

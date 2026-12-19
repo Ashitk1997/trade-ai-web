@@ -2,9 +2,9 @@
 
 import { useEffect } from 'react';
 
-/** The broker login was started in the mobile app, so this browser has no session: hand the one-time id back to the app. */
-export function IndiaAppReturn({ tokenId }: { tokenId: string }) {
-  const href = `tradeaimobile://india-auto-trade?tokenId=${encodeURIComponent(tokenId)}`;
+/** The broker login was started in the mobile app, so this browser has no session: hand the login back to the app. */
+export function IndiaAppReturn({ back }: { back: Record<string, string> }) {
+  const href = `tradeaimobile://india-auto-trade?${new URLSearchParams(back).toString()}`;
   useEffect(() => {
     if (/android|iphone|ipad/i.test(navigator.userAgent)) window.location.assign(href);
   }, [href]);

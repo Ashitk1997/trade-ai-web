@@ -20,6 +20,7 @@
   position: relative;
   min-height: 100vh;
   overflow-x: hidden;
+  overflow-x: clip; /* clip, unlike hidden, keeps the sticky ticker and nav working */
   background:
     radial-gradient(1200px 600px at 85% -10%, rgba(233, 196, 124, 0.09), transparent 60%),
     radial-gradient(1000px 700px at -10% 10%, rgba(120, 215, 174, 0.10), transparent 60%),
@@ -112,7 +113,7 @@
 /* ── Nav ─────────────────────────────────────────────────────────── */
 .nav {
   position: sticky;
-  top: 0;
+  top: var(--risk-ticker-offset, 0px);
   z-index: 30;
   display: flex;
   align-items: center;
@@ -559,7 +560,7 @@
   max-width: 1240px;
   margin: 0 auto;
   padding: clamp(64px, 9vw, 112px) clamp(18px, 5vw, 48px) 0;
-  scroll-margin-top: 60px;
+  scroll-margin-top: calc(60px + var(--risk-ticker-offset, 0px));
 }
 
 .sectionHead {
@@ -1270,3 +1271,24 @@
     display: none;
   }
 }
+
+/* Backtest results (forex) */
+.resultsWrap { overflow-x: auto; border: 1px solid rgb(255 255 255 / 8%); border-radius: 16px; background: rgb(255 255 255 / 2%); }
+.results { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 720px; }
+.results th { padding: 12px 14px; text-align: left; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; opacity: .6; border-bottom: 1px solid rgb(255 255 255 / 8%); }
+.results td { padding: 12px 14px; border-bottom: 1px solid rgb(255 255 255 / 5%); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.results tr:last-child td { border-bottom: 0; }
+.results td strong { margin-right: 8px; }
+.sideBuy, .sideSell, .sideBoth { padding: 2px 7px; border-radius: 6px; font-size: 10px; font-weight: 700; }
+.sideBuy { color: #78d7ae; background: rgb(120 215 174 / 14%); }
+.sideSell { color: #ff7a7a; background: rgb(255 122 122 / 14%); }
+.sideBoth { color: #e9c47c; background: rgb(233 196 124 / 14%); }
+.tf { margin-left: 8px; font-size: 12px; opacity: .55; }
+.resultsSub { max-width: 860px; margin: 56px auto 18px; text-align: center; }
+.resultsSub h3 { margin: 0 0 8px; font-size: clamp(20px, 2.4vw, 26px); }
+.resultsSub p { margin: 0; opacity: .7; line-height: 1.6; }
+.winBar { display: inline-block; width: 56px; height: 6px; margin-right: 8px; border-radius: 4px; background: rgb(255 255 255 / 8%); vertical-align: middle; overflow: hidden; }
+.winBar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #4fb38a, #78d7ae); }
+.up { color: #78d7ae; font-weight: 600; }
+.down { color: #ff7a7a; font-weight: 600; }
+.resultsNote { max-width: 860px; margin: 16px auto 0; text-align: center; font-size: 12px; line-height: 1.6; opacity: .6; }
