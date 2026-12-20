@@ -21,8 +21,9 @@ requirePath('server.js');
 requirePath('build/BUILD_ID');
 requirePath('build/static');
 requirePath('build/server/app/page.js', 'home page SSR');
-requirePath('build/server/app/auto-trade/page.js', 'auto-trade page SSR');
-requirePath('build/server/app/strategies/page.js', 'strategies page SSR');
+requirePath('build/server/app/forex/auto-trade/page.js', 'forex auto-trade page SSR');
+requirePath('build/server/app/forex/strategies/page.js', 'forex strategies page SSR');
+requirePath('build/server/app/indian/strategies/page.js', 'indian strategies page SSR');
 
 const buildIdPath = path.join(releaseDir, 'build', 'BUILD_ID');
 if (existsSync(buildIdPath)) {
