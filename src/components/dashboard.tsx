@@ -369,8 +369,8 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
         <span className="mobile-brand-strip" aria-hidden>
           TRADE <b>NEXUS AI</b>
         </span>
-        {view !== 'chart' && <PwaInstallHint />}
         <div className="page-content">
+          {view !== 'chart' && <PwaInstallHint />}
           {lockedFeature && (
             <section className="section-panel plan-lock-banner">
               <Lock size={16} /> <b>{PLAN_FEATURE_LABELS[lockedFeature]}</b> is not included in your plan{access.planName ? ` (${access.planName})` : ''}. You can view this page, but starting or enabling things here needs an upgrade or add-on.{' '}
