@@ -7,7 +7,7 @@ export type TelegramChat = { chatId: string; title: string };
 const OTHER = '__other__';
 
 /**
- * A Telegram chat: one of the user's groups (synced under Telegram group signals), `emptyLabel` for none, or a typed
+ * A Telegram chat: one of the user's groups (synced under Telegram auto trade), `emptyLabel` for none, or a typed
  * chat ID. A saved ID that is not in the list stays selectable.
  */
 export function TelegramChatSelect({ value, onChange, groups, emptyLabel, name, label }: {

@@ -4,7 +4,7 @@ import { getSessionUser } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
-export default async function CandlestickReportsPage() {
+export default async function TelegramSignalsPage() {
   const user = await getSessionUser();
-  return user ? <Dashboard user={user} view="candlestick-strategies" /> : <AuthPanel />;
+  return user ? <Dashboard user={user} view="telegram-auto-trade" /> : <AuthPanel />;
 }

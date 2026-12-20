@@ -81,11 +81,14 @@ type StrategyChartOptions = {
   autoLoadChart?: boolean;
   /** Chart page: read/write Auto vs Manual load preference (localStorage). */
   chartLoadModeControl?: boolean;
+  /** Fixed strategy (a strategy's own page): wins over the saved setup. */
+  strategyId?: string;
 };
 
 export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => void, options?: StrategyChartOptions) {
   const chartLoads = options?.loadChart !== false;
   const chartLoadModeControl = options?.chartLoadModeControl === true;
+  const fixedStrategyId = options?.strategyId;
   const [chartLoadMode, setChartLoadModeState] = useState<ChartLoadMode>('manual');
   const autoLoadChart = chartLoadModeControl
     ? chartLoadMode === 'auto'
@@ -255,8 +258,9 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
       if (stored.timeframe) setTimeframe(stored.timeframe);
       if (stored.accountId) setAccountId(stored.accountId);
     }
+    if (fixedStrategyId) setStrategyId(fixedStrategyId as StrategyId);
     setSetupHydrated(true);
-  }, [chartLoadModeControl]);
+  }, [chartLoadModeControl, fixedStrategyId]);
 
   useEffect(() => {
     void Promise.all([

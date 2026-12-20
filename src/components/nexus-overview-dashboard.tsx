@@ -220,10 +220,10 @@ export function NexusOverviewDashboard({
               <p>Execute with MT5-connected rule engines.</p>
             </div>
             <div className="suite-card-actions">
-              <Link className="suite-btn-gold" href="/auto-trade">
+              <Link className="suite-btn-gold" href="/forex/auto-trade">
                 <Zap size={15} /> Execute smart trade
               </Link>
-              <Link className="suite-btn-ghost" href="/strategies">
+              <Link className="suite-btn-ghost" href="/forex/strategies">
                 <Sparkles size={15} /> Customize AI
               </Link>
             </div>
@@ -287,7 +287,7 @@ export function NexusOverviewDashboard({
               {balance && balance > 0 ? `${((floating / balance) * 100).toFixed(1)}%` : '—'}
             </strong>
           </p>
-          <Link className="suite-optimize-btn" href="/ai-analysis">
+          <Link className="suite-optimize-btn" href="/forex/auto-trade">
             <Brain size={14} /> AI optimization {autoTradeLive ? 'active' : 'ready'}
           </Link>
         </aside>
@@ -301,7 +301,7 @@ export function NexusOverviewDashboard({
             <span className={floating >= 0 ? 'pos' : 'neg'}>{money(currency, floating)}</span>
           </p>
           <p className="zone-copy">Full ticket list, SL/TP, and per-terminal breakdown on the Positions page.</p>
-          <Link className="suite-optimize-btn" href="/positions">
+          <Link className="suite-optimize-btn" href="/forex/positions">
             <TrendingUp size={14} /> View all positions
           </Link>
         </section>
@@ -334,7 +334,7 @@ export function NexusOverviewDashboard({
               <li className="suite-strategy-empty">
                 <WalletCards size={16} />
                 <span>No auto-trade running.</span>
-                <Link href="/auto-trade">Start</Link>
+                <Link href="/forex/auto-trade">Start</Link>
               </li>
             )}
             {activeStrategies.map((s) => (
@@ -343,7 +343,7 @@ export function NexusOverviewDashboard({
                   <strong>{s.strategyId ?? 'Strategy'}</strong>
                   <span>{s.symbol ?? 'XAUUSD'}</span>
                 </div>
-                <Link className="suite-manage-btn" href="/auto-trade">
+                <Link className="suite-manage-btn" href="/forex/auto-trade">
                   Manage
                 </Link>
               </li>

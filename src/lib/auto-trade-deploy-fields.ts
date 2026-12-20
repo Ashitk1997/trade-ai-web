@@ -30,7 +30,3 @@ export function deployUsesPyramidAndTrail(strategyId: StrategyId, growthOn: bool
   if (strategyId === 'SMC_GOLD_CHALLENGE') return false;
   return deployUsesPointRisk(strategyId);
 }
-
-export function deployShowTelegramSection(engineRunMode: string): boolean {
-  return engineRunMode === 'telegram' || engineRunMode === 'both' || engineRunMode === 'off';
-}

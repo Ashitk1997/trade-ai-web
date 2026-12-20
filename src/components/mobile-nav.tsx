@@ -27,24 +27,22 @@ async function signOut() {
 
 const primaryTabs = [
   { href: '/', label: 'Home', icon: LayoutDashboard, match: (p: string) => p === '/' },
-  { href: '/positions', label: 'Positions', icon: Activity, match: (p: string) => p.startsWith('/positions') },
+  { href: '/forex/positions', label: 'Positions', icon: Activity, match: (p: string) => p.startsWith('/forex/positions') },
   { href: '/brokers/accounts', label: 'Accounts', icon: WalletCards, match: (p: string) => p.startsWith('/brokers') },
-  { href: '/auto-trade', label: 'Auto', icon: Sparkles, match: (p: string) => p.startsWith('/auto-trade') },
-  { href: '/chart', label: 'Chart', icon: CandlestickChart, match: (p: string) => p.startsWith('/chart') },
+  { href: '/forex/auto-trade', label: 'Auto', icon: Sparkles, match: (p: string) => p.startsWith('/forex/auto-trade') },
+  { href: '/forex/chart', label: 'Chart', icon: CandlestickChart, match: (p: string) => p.startsWith('/forex/chart') },
 ] as const;
 
 const moreLinks = [
-  { href: '/trade', label: 'Multi trade', icon: ArrowLeftRight },
-  { href: '/market-watch', label: 'Markets', icon: CandlestickChart },
-  { href: '/ai-analysis', label: 'AI scan', icon: Sparkles },
-  { href: '/fusion-agent', label: 'Fusion agent', icon: Sparkles },
-  { href: '/strategies', label: 'Strategies', icon: Gauge },
-  { href: '/candlestick-strategies', label: 'Candlestick', icon: CandlestickChart },
-  { href: '/reports', label: 'Reports', icon: Activity },
-  { href: '/trade-history', label: 'History', icon: History },
-  { href: '/backtest', label: 'Backtest', icon: FlaskConical },
-  { href: '/telegram-alerts', label: 'TG alerts', icon: Radio },
-  { href: '/telegram-signals', label: 'TG signals', icon: Radio },
+  { href: '/forex/trade', label: 'Multi trade', icon: ArrowLeftRight },
+  { href: '/forex/fusion-agent', label: 'Fusion agent', icon: Sparkles },
+  { href: '/forex/strategies', label: 'Forex strategies', icon: Gauge },
+  { href: '/forex/reports', label: 'Reports', icon: Activity },
+  { href: '/forex/trade-history', label: 'History', icon: History },
+  { href: '/forex/backtest', label: 'Backtest', icon: FlaskConical },
+  { href: '/forex/telegram-auto-trade', label: 'Telegram auto trade', icon: Radio },
+  { href: '/indian/strategies', label: 'Indian strategies', icon: CandlestickChart },
+  { href: '/indian/auto-trade', label: 'Indian auto trade', icon: CandlestickChart },
   { href: '/billing', label: 'Billing', icon: CreditCard },
 ] as const;
 

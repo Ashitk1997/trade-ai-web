@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -21,15 +20,6 @@ import {
 import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { parseGroupList, tgFetchJson } from '@/lib/telegram-group-signals-fetch';
 import { SymbolInput } from './symbol-input';
-
-const STRATEGY_IDS = [
-  'BULLISH_ENGULFING',
-  'MORNING_STAR',
-  'HAMMER',
-  'BEARISH_ENGULFING',
-  'EVENING_STAR',
-  'SHOOTING_STAR',
-] as const;
 
 type StrategyCard = {
   id: string;
@@ -74,201 +64,6 @@ type SignalRow = {
   signalTime: number;
 };
 
-export function CandlestickStrategiesPanel() {
-  const pathname = usePathname() ?? '';
-  const detailId = useMemo(() => {
-    if (!pathname.includes('/candlestick-strategies/')) return null;
-    if (pathname.endsWith('/reports')) return null;
-    const tail = pathname.split('/candlestick-strategies/')[1]?.split('/')[0];
-    return tail && STRATEGY_IDS.includes(tail as (typeof STRATEGY_IDS)[number]) ? tail : null;
-  }, [pathname]);
-  const isReports = pathname.endsWith('/candlestick-strategies/reports');
-
-  if (isReports) return <CandlestickReportsView />;
-  if (detailId) return <CandlestickDetailView strategyId={detailId} />;
-  return <CandlestickListView />;
-}
-
-function CandlestickListView() {
-  const [cards, setCards] = useState<StrategyCard[]>([]);
-  const [combined, setCombined] = useState<Record<string, number> | null>(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState('');
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const details = await Promise.all(
-        STRATEGY_IDS.map(async (id) => {
-          const res = await fetch(`/api/candlestick-strategies/${id}`, { cache: 'no-store' });
-          if (!res.ok) throw new Error(`Failed ${id}`);
-          return res.json() as Promise<StrategyCard>;
-        }),
-      );
-      setCards(details);
-      const combRes = await fetch('/api/candlestick-strategies/combined/performance', { cache: 'no-store' });
-      if (combRes.ok) {
-        const comb = (await combRes.json()) as { combined?: Record<string, number> };
-        setCombined(comb.combined ?? null);
-      }
-    } catch {
-      setError('Could not load candlestick strategies.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function toggleEnabled(id: string, enabled: boolean) {
-    setBusyId(id);
-    try {
-      await fetch(`/api/candlestick-strategies/${id}/config`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled }),
-      });
-      await load();
-    } finally {
-      setBusyId('');
-    }
-  }
-
-  if (loading) {
-    return (
-      <section className="section-panel strategy-config-panel">
-        <p className="secure-note"><LoaderCircle size={14} className="spin" /> Loading candlestick strategies…</p>
-      </section>
-    );
-  }
-
-  if (error) {
-    return <p className="form-error">{error}</p>;
-  }
-
-  const enabledCount = cards.filter((c) => c.config?.enabled).length;
-
-  return (
-    <div className="strategy-lab-layout">
-      <section className="section-panel strategy-config-panel">
-        <div className="panel-heading">
-          <div>
-            <span className="eyebrow">PATTERN ENGINES</span>
-            <h2>Candlestick suite</h2>
-          </div>
-          <Link className="connect-button" href="/candlestick-strategies/reports">
-            <BarChart3 size={15} /> Daily reports
-          </Link>
-        </div>
-        <p className="lab-strategy-desc">
-          Six independent scanners — own Telegram group, signals, SL buffer by timeframe, and dynamic TP (RR 1:2 or swing).
-        </p>
-
-        {combined && (
-          <div className="fusion-stat-row">
-            <div className="suite-stat-chip tone-shield">
-              <CandlestickChart size={18} />
-              <div>
-                <span>Enabled</span>
-                <strong>{enabledCount} / 6</strong>
-              </div>
-            </div>
-            <div className="suite-stat-chip">
-              <Radio size={18} />
-              <div>
-                <span>Signals</span>
-                <strong>{combined.totalSignals ?? 0}</strong>
-              </div>
-            </div>
-            <div className="suite-stat-chip tone-pos">
-              <TrendingUp size={18} />
-              <div>
-                <span>Wins</span>
-                <strong>{combined.wins ?? 0}</strong>
-              </div>
-            </div>
-            <div className="suite-stat-chip tone-neg">
-              <TrendingDown size={18} />
-              <div>
-                <span>Losses</span>
-                <strong>{combined.losses ?? 0}</strong>
-              </div>
-            </div>
-            <div className="suite-stat-chip">
-              <BarChart3 size={18} />
-              <div>
-                <span>Net P&amp;L (pts)</span>
-                <strong>{Number(combined.netPnlPoints ?? 0).toFixed(2)}</strong>
-              </div>
-            </div>
-          </div>
-        )}
-      </section>
-
-      <div className="payment-review-grid">
-        {cards.map((card) => {
-          const enabled = card.config?.enabled ?? false;
-          const trades = card.performance?.totalTrades ?? 0;
-          const winRate = trades > 0 ? ((card.performance?.wins ?? 0) / trades) * 100 : 0;
-          const isBuy = card.direction === 'BUY';
-          return (
-            <article key={card.id} className="section-panel strategy-config-panel cs-strategy-card">
-              <div className="panel-heading panel-heading-stacked">
-                <div>
-                  <span className="eyebrow">{card.groupKey ?? card.id}</span>
-                  <h2>{card.name}</h2>
-                </div>
-                <button
-                  type="button"
-                  className="submit-button compact-submit"
-                  disabled={busyId === card.id}
-                  onClick={() => void toggleEnabled(card.id, !enabled)}
-                >
-                  {busyId === card.id ? <LoaderCircle size={14} className="spin" /> : null}
-                  {enabled ? 'Enabled' : 'Disabled'}
-                </button>
-              </div>
-              <p className="lab-strategy-desc">
-                <span className={isBuy ? 'pos' : 'neg'}>{card.direction}</span>
-                {' · '}
-                {card.config?.symbol ?? 'XAUUSD'} · {card.config?.timeframe ?? '15M'}
-              </p>
-              <div className="auto-trade-metrics-grid">
-                <div className="auto-trade-metric-box">
-                  <span>Signals</span>
-                  <strong>{card.performance?.totalSignals ?? 0}</strong>
-                </div>
-                <div className="auto-trade-metric-box">
-                  <span>Trades</span>
-                  <strong>{trades}</strong>
-                </div>
-                <div className="auto-trade-metric-box highlight">
-                  <span>Win rate</span>
-                  <strong className={winRate >= 50 ? 'pos' : ''}>{winRate.toFixed(1)}%</strong>
-                </div>
-              </div>
-              {card.activeSignal && (
-                <p className="secure-note">
-                  Active {card.activeSignal.status} · Entry {card.activeSignal.entryPrice} · SL{' '}
-                  {card.activeSignal.stopLoss} · TP {card.activeSignal.finalTakeProfit} · Buffer{' '}
-                  {card.activeSignal.slBufferPips} pips
-                </p>
-              )}
-              <Link className="secure-note strategy-chart-link" href={`/candlestick-strategies/${card.id}`}>
-                <Settings2 size={14} /> Configure &amp; signal history
-              </Link>
-            </article>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 type TelegramAlertGroup = { chatId: string; title: string };
 
 type BrokerAccountOption = {
@@ -280,7 +75,8 @@ type BrokerAccountOption = {
   accountLogin: string;
 };
 
-function CandlestickDetailView({ strategyId }: { strategyId: string }) {
+
+export function CandlestickDetailView({ strategyId }: { strategyId: string }) {
   const [detail, setDetail] = useState<StrategyCard | null>(null);
   const [config, setConfig] = useState<StrategyCard['config']>({});
   const [signals, setSignals] = useState<SignalRow[]>([]);
@@ -304,7 +100,7 @@ function CandlestickDetailView({ strategyId }: { strategyId: string }) {
     setTelegramGroups(rows);
     setGroupsHint(
       rows.length === 0
-        ? 'No groups yet — open Telegram group signals and tap Sync groups.'
+        ? 'No groups yet — open Telegram auto trade and tap Sync groups.'
         : '',
     );
   }, []);
@@ -417,7 +213,7 @@ function CandlestickDetailView({ strategyId }: { strategyId: string }) {
 
   return (
     <div className="strategy-lab-layout">
-      <Link className="secure-note strategy-chart-link" href="/candlestick-strategies">
+      <Link className="secure-note strategy-chart-link" href="/forex/strategies">
         <ArrowLeft size={14} /> All candlestick strategies
       </Link>
 
@@ -504,11 +300,11 @@ function CandlestickDetailView({ strategyId }: { strategyId: string }) {
                   {groupsHint ? (
                     <span className="cs-config-hint">
                       {groupsHint}{' '}
-                      <Link href="/telegram-signals">Open Telegram group signals</Link>
+                      <Link href="/forex/telegram-auto-trade">Open Telegram auto trade</Link>
                     </span>
                   ) : (
                     <span className="cs-config-hint">
-                      Same list as Telegram group signals. Bot must be in the group.
+                      Same list as Telegram auto trade. Bot must be in the group.
                     </span>
                   )}
                 </label>
@@ -592,7 +388,7 @@ function CandlestickDetailView({ strategyId }: { strategyId: string }) {
             >
               {config?.enabled ? 'Disable scanner' : 'Enable scanner'}
             </button>
-            <Link className="connect-button" href="/backtest">Run backtest</Link>
+            <Link className="connect-button" href="/forex/backtest">Run backtest</Link>
           </div>
         </form>
       </section>
@@ -725,7 +521,7 @@ function CandlestickDetailView({ strategyId }: { strategyId: string }) {
   );
 }
 
-function CandlestickReportsView() {
+export function CandlestickReportsView() {
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -739,7 +535,7 @@ function CandlestickReportsView() {
 
   return (
     <div className="strategy-lab-layout">
-      <Link className="secure-note strategy-chart-link" href="/candlestick-strategies">
+      <Link className="secure-note strategy-chart-link" href="/forex/strategies">
         <ArrowLeft size={14} /> Back to strategies
       </Link>
       <section className="section-panel strategy-results-panel">

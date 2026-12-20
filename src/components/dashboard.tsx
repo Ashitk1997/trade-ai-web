@@ -17,15 +17,12 @@ import { BrokerAccounts } from './broker-accounts';
 import type { OpenPositionsSnapshot } from './open-positions-panel';
 import { BacktestScreen } from './backtest-screen';
 import { ChartPage } from './chart-page';
-import { StrategyLab } from './strategy-lab';
 import { TradeReports } from './trade-reports';
 import { TradeHistoryPage } from './trade-history-page';
 import { MobileNav } from './mobile-nav';
 import { PwaInstallHint } from './pwa-install-hint';
 import { NexusOverviewDashboard } from './nexus-overview-dashboard';
 import { PositionsPage } from './positions-page';
-import { MarketWatchPanel } from './market-watch-panel';
-import { AiAnalysisPanel } from './ai-analysis-panel';
 import { SettingsPanel } from './settings-panel';
 import { BillingPanel } from './billing-panel';
 import { AdminDashboard } from './admin-dashboard';
@@ -33,10 +30,9 @@ import { PlanUsageBanner } from './plan-usage-banner';
 import { MultiTradePage } from './multi-trade-page';
 import { SuitePageStrip } from './suite-page-strip';
 import { TelegramGroupSignalsPanel } from './telegram-group-signals-panel';
-import { TelegramAlertsWatch } from './telegram-alerts-watch';
 import { EconomicNewsPanel } from './economic-news-panel';
 import { FusionAgentPanel } from './fusion-agent-panel';
-import { CandlestickStrategiesPanel } from './candlestick-strategies-panel';
+import { ForexStrategiesPanel } from './forex-strategies-panel';
 import { IndiaAutoTradePanel } from './india-auto-trade-panel';
 import { IndiaStrategiesPanel } from './india-strategies-panel';
 import { NotificationsPanel } from './notifications-panel';
@@ -53,23 +49,19 @@ type DashboardView =
   | 'positions'
   | 'trade'
   | 'accounts'
-  | 'strategies'
+  | 'forex-strategies'
   | 'chart'
   | 'auto-trade'
   | 'reports'
   | 'trade-history'
   | 'backtest'
-  | 'market-watch'
-  | 'ai-analysis'
   | 'settings'
   | 'profile'
   | 'billing'
   | 'admin'
   | 'owner'
-  | 'telegram-signals'
-  | 'telegram-alerts'
+  | 'telegram-auto-trade'
   | 'fusion-agent'
-  | 'candlestick-strategies'
   | 'india-strategies'
   | 'india-auto-trade'
   | 'news';
@@ -89,9 +81,9 @@ const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: s
     phase: 'LIVE',
   },
   accounts: { crumb: 'Broker accounts', eyebrow: 'BROKER CONNECTIONS', title: 'Broker accounts', subtitle: 'Connect and monitor your MetaTrader terminal accounts.', footer: 'TERMINAL CONNECTIONS', phase: 'PHASE 02' },
-  strategies: { crumb: 'Strategies', eyebrow: 'STRATEGY LAB', title: 'Strategy setup & research', subtitle: 'Profiles, parameters, forward test, and backtest — live chart on Chart page.', footer: 'STRATEGY LAB', phase: 'PHASE 03' },
+  'forex-strategies': { crumb: 'Forex Strategies', eyebrow: 'FOREX · GOLD', title: 'Forex Strategies', subtitle: 'Every forex and gold strategy: candlestick alerts, engine backtests and saved profiles.', footer: 'FOREX STRATEGIES', phase: 'STRATEGIES' },
   chart: { crumb: 'Chart', eyebrow: 'PRO CHART', title: 'Live strategy chart', subtitle: 'Strategy, symbol, timeframe, ticks, and signals in one view.', footer: 'PRO CHART', phase: 'CHART' },
-  'auto-trade': { crumb: 'AI auto trade', eyebrow: 'AUTO EXECUTION', title: 'AI auto trade', subtitle: 'Live MT5 execution with SL, target, and strategy signals.', footer: 'AUTO EXECUTION', phase: 'PHASE 04' },
+  'auto-trade': { crumb: 'Forex Auto Trade', eyebrow: 'AUTO EXECUTION', title: 'Forex Auto Trade', subtitle: 'Live MT5 execution with SL, target, and strategy signals.', footer: 'AUTO EXECUTION', phase: 'PHASE 04' },
   reports: { crumb: 'Reports', eyebrow: 'TRADE REPORTS', title: 'Daily & weekly P&L', subtitle: 'Pips: XAUUSD 0.1 · JPY 0.01 · other 0.0001. INR uses your USD rate.', footer: 'TRADE REPORTS', phase: 'PHASE 05' },
   'trade-history': {
     crumb: 'Trade history',
@@ -102,27 +94,17 @@ const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: s
     phase: 'JOURNAL',
   },
   backtest: { crumb: 'Backtest', eyebrow: 'STRATEGY BACKTEST', title: 'Strategy backtest', subtitle: 'Historical signals, stops, targets, and P&L for each strategy.', footer: 'HISTORICAL SIMULATION', phase: 'PHASE 06' },
-  'market-watch': { crumb: 'Market watch', eyebrow: 'MARKET WATCH', title: 'Multi-instrument watchlist', subtitle: 'Symbols from your auto-trade sessions and default majors.', footer: 'MARKET DATA', phase: 'PHASE 08' },
-  'ai-analysis': { crumb: 'AI analysis', eyebrow: 'AI ANALYSIS', title: 'Rule + momentum scanner', subtitle: 'Forward-test the latest bar with your chosen strategy engine.', footer: 'DECISION ENGINE', phase: 'PHASE 09' },
   settings: { crumb: 'Settings', eyebrow: 'SETTINGS', title: 'Workspace settings', subtitle: 'Profile, display, and local UI preferences.', footer: 'PREFERENCES', phase: 'SYSTEM' },
   profile: { crumb: 'Profile', eyebrow: 'ACCOUNT', title: 'Your profile', subtitle: 'Photo, personal details and password.', footer: 'PROFILE', phase: 'ACCOUNT' },
   billing: { crumb: 'Billing', eyebrow: 'SUBSCRIPTION', title: 'Plans & entitlements', subtitle: 'Choose Starter, Pro, or Nexus AI capacity tiers.', footer: 'BILLING', phase: 'COMMERCE' },
   owner: { crumb: 'Owner console', eyebrow: 'OWNER', title: 'Owner console', subtitle: 'Customers, plans, payments, MRPC cost and operations.', footer: 'OWNER CONSOLE', phase: 'OWNER' },
   admin: { crumb: 'Admin', eyebrow: 'ADMIN', title: 'Platform overview', subtitle: 'User, broker, and automation totals across the tenant.', footer: 'ADMIN CONSOLE', phase: 'OPS' },
-  'telegram-signals': {
-    crumb: 'TG signals',
-    eyebrow: 'GROUP READER',
-    title: 'Telegram group signals',
-    subtitle: 'Connect your Telegram account, pick groups, and read parsed trade signals (no auto-trade).',
+  'telegram-auto-trade': {
+    crumb: 'Telegram auto trade',
+    eyebrow: 'TELEGRAM AUTO TRADE',
+    title: 'Telegram auto trade',
+    subtitle: 'Connect your Telegram account, pick signal groups, and copy their signals to MT5.',
     footer: 'TELEGRAM INGEST',
-    phase: 'ALERTS',
-  },
-  'telegram-alerts': {
-    crumb: 'TG alerts',
-    eyebrow: 'BOT ALERTS',
-    title: 'Telegram alerts watch',
-    subtitle: 'Strategy-wise lanes and every signal sent to your Telegram group (IST).',
-    footer: 'TELEGRAM OUT',
     phase: 'ALERTS',
   },
   'fusion-agent': {
@@ -132,14 +114,6 @@ const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: s
     subtitle: '',
     footer: 'FUSION AGENT',
     phase: 'INTEL',
-  },
-  'candlestick-strategies': {
-    crumb: 'Candlestick',
-    eyebrow: 'PATTERN ENGINES',
-    title: 'Candlestick strategies',
-    subtitle: 'Six independent pattern scanners — alerts, SL buffer, swing / RR targets.',
-    footer: 'CANDLESTICK',
-    phase: 'PATTERNS',
   },
   'india-strategies': {
     crumb: 'India Index Strategies',
@@ -198,12 +172,14 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
   /** Trading nav item: shows a lock and opens Billing when the plan does not include the page. */
   const navClass = (v: DashboardView) => `nav-item ${view === v ? 'active' : ''}${access.allows(VIEW_FEATURE[v]) ? '' : ' nav-locked'}`;
   const navHref = (v: DashboardView, href: string) => (access.allows(VIEW_FEATURE[v]) ? href : `/billing?feature=${VIEW_FEATURE[v]}`);
+  /** Forex Strategies has candlestick alerts (candlestick) and engine profiles (auto trade): locked only without both. */
+  const forexLocked = !access.allows('candlestick') && !access.allows('auto_trade');
   const lockMark = (v: DashboardView) => (access.allows(VIEW_FEATURE[v]) ? null : <Lock size={13} className="nav-lock" aria-label="Not in your plan" />);
   const ownerNav = (s: OwnerSection) => `nav-item ${view === 'owner' && ownerSection === s ? 'active' : ''}`;
 
   useEffect(() => {
     if (typeof window === 'undefined' || window.location.hash !== '#positions') return;
-    window.location.replace('/positions');
+    window.location.replace('/forex/positions');
   }, []);
 
   useEffect(() => {
@@ -319,35 +295,33 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
           ) : (
           <>
           <Link className={`nav-item ${view === 'overview' ? 'active' : ''}`} href="/"><LayoutDashboard size={17} /> Dashboard</Link>
-          <span className="nav-section">MARKETS</span>
-          <Link className={`nav-item ${view === 'market-watch' ? 'active' : ''}`} href="/market-watch"><CandlestickChart size={17} /> Market watch</Link>
           <Link className={`nav-item ${view === 'news' ? 'active' : ''}`} href="/news"><Newspaper size={17} /> Economic news</Link>
-          <Link className={`nav-item ${view === 'ai-analysis' ? 'active' : ''}`} href="/ai-analysis"><Sparkles size={17} /> AI analysis</Link>
-          <Link className={navClass('fusion-agent')} href={navHref('fusion-agent', '/fusion-agent')}><Sparkles size={17} /> Fusion AI Agent{lockMark('fusion-agent')}</Link>
-          <span className="nav-section">TRADING</span>
-          <Link className={`nav-item ${view === 'accounts' ? 'active' : ''}`} href="/brokers/accounts"><WalletCards size={17} /> Broker accounts</Link>
-          <Link className={navClass('trade')} href={navHref('trade', '/trade')}><ArrowLeftRight size={17} /> Multi trade{lockMark('trade')}</Link>
-          <Link className={`nav-item ${view === 'positions' ? 'active' : ''}`} href="/positions"><Activity size={17} /> Positions</Link>
-          <Link className={`nav-item ${view === 'chart' ? 'active' : ''}`} href="/chart"><CandlestickChart size={17} /> Chart</Link>
-          <Link className={navClass('strategies')} href={navHref('strategies', '/strategies')}><Gauge size={17} /> Strategies{lockMark('strategies')}</Link>
-          <Link className={navClass('candlestick-strategies')} href={navHref('candlestick-strategies', '/candlestick-strategies')}><CandlestickChart size={17} /> Candlestick{lockMark('candlestick-strategies')}</Link>
-          <Link className={navClass('india-strategies')} href={navHref('india-strategies', '/india-strategies')}><CandlestickChart size={17} /> India Index Strategies{lockMark('india-strategies')}</Link>
+          <span className="nav-section">INDIAN MARKET</span>
+          <Link className={navClass('india-strategies')} href={navHref('india-strategies', '/indian/strategies')}><CandlestickChart size={17} /> Index Strategies{lockMark('india-strategies')}</Link>
           {(access.indiaOpen || user.role === 'admin' || user.role === 'super_admin') && (
             // Opens also when locked: after a plan ends the open trades must stay visible. The page shows the plan notice.
-            <Link className={`nav-item ${view === 'india-auto-trade' ? 'active' : ''}${access.indiaLocked ? ' nav-locked' : ''}`} href="/india-auto-trade">
-              <CandlestickChart size={17} /> India auto trade
+            <Link className={`nav-item ${view === 'india-auto-trade' ? 'active' : ''}${access.indiaLocked ? ' nav-locked' : ''}`} href="/indian/auto-trade">
+              <CandlestickChart size={17} /> Auto trade
               {access.indiaLocked && <Lock size={13} className="nav-lock" aria-label="Not in your plan" />}
             </Link>
           )}
-          <Link className={navClass('auto-trade')} href={navHref('auto-trade', '/auto-trade')}>
-            <Sparkles size={17} /> AI auto trade
+          <span className="nav-section">FOREX MARKET</span>
+          <Link className={`nav-item ${view === 'accounts' ? 'active' : ''}`} href="/brokers/accounts"><WalletCards size={17} /> Broker accounts</Link>
+          <Link className={navClass('fusion-agent')} href={navHref('fusion-agent', '/forex/fusion-agent')}><Sparkles size={17} /> Fusion AI Agent{lockMark('fusion-agent')}</Link>
+          <Link className={`nav-item ${view === 'forex-strategies' ? 'active' : ''}${forexLocked ? ' nav-locked' : ''}`} href="/forex/strategies">
+            <Gauge size={17} /> Forex Strategies{forexLocked && <Lock size={13} className="nav-lock" aria-label="Not in your plan" />}
+          </Link>
+          <Link className={navClass('auto-trade')} href={navHref('auto-trade', '/forex/auto-trade')}>
+            <Sparkles size={17} /> Forex Auto Trade
             {autoTradeLive && <span className="nav-run-dot" title="Auto trade running" />}
           {lockMark('auto-trade')}</Link>
-          <Link className={`nav-item ${view === 'telegram-alerts' ? 'active' : ''}`} href="/telegram-alerts"><Bell size={17} /> TG alerts watch</Link>
-          <Link className={navClass('telegram-signals')} href={navHref('telegram-signals', '/telegram-signals')}><Radio size={17} /> TG group signals{lockMark('telegram-signals')}</Link>
-          <Link className={navClass('reports')} href={navHref('reports', '/reports')}><Activity size={17} /> Reports{lockMark('reports')}</Link>
-          <Link className={`nav-item ${view === 'trade-history' ? 'active' : ''}`} href="/trade-history"><History size={17} /> Trade history</Link>
-          <Link className={navClass('backtest')} href={navHref('backtest', '/backtest')}><FlaskConical size={17} /> Backtest{lockMark('backtest')}</Link>
+          <Link className={navClass('telegram-auto-trade')} href={navHref('telegram-auto-trade', '/forex/telegram-auto-trade')}><Radio size={17} /> Telegram auto trade{lockMark('telegram-auto-trade')}</Link>
+          <Link className={navClass('trade')} href={navHref('trade', '/forex/trade')}><ArrowLeftRight size={17} /> Multi trade{lockMark('trade')}</Link>
+          <Link className={`nav-item ${view === 'positions' ? 'active' : ''}`} href="/forex/positions"><Activity size={17} /> Positions</Link>
+          <Link className={`nav-item ${view === 'chart' ? 'active' : ''}`} href="/forex/chart"><CandlestickChart size={17} /> Chart</Link>
+          <Link className={navClass('backtest')} href={navHref('backtest', '/forex/backtest')}><FlaskConical size={17} /> Backtest{lockMark('backtest')}</Link>
+          <Link className={navClass('reports')} href={navHref('reports', '/forex/reports')}><Activity size={17} /> Reports{lockMark('reports')}</Link>
+          <Link className={`nav-item ${view === 'trade-history' ? 'active' : ''}`} href="/forex/trade-history"><History size={17} /> Trade history</Link>
           <span className="nav-section">SYSTEM</span>
           <Link className={`nav-item ${view === 'billing' ? 'active' : ''}`} href="/billing"><CreditCard size={17} /> Billing</Link>
           <Link className={`nav-item ${view === 'settings' ? 'active' : ''}`} href="/settings"><Settings2 size={17} /> Settings</Link>
@@ -407,23 +381,15 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
             <div><span className="eyebrow">TRADE NEXUS AI <span className="heading-separator">/</span> {meta.eyebrow}</span><h1>{meta.title}</h1><p>{meta.subtitle}</p></div>
             {view === 'accounts' ? (
               <>
-                <Link className="connect-button" href="/trade"><ArrowLeftRight size={16} /> Multi trade</Link>
+                <Link className="connect-button" href="/forex/trade"><ArrowLeftRight size={16} /> Multi trade</Link>
                 <a className="connect-button active-connect" href="#account-form"><ArrowDownToLine size={16} /> Add account</a>
               </>
             ) : view === 'trade' ? (
               <Link className="connect-button active-connect" href="/brokers/accounts"><WalletCards size={16} /> Connect MT5</Link>
-            ) : view === 'strategies' ? (
-              <Link className="connect-button active-connect" href="/chart"><CandlestickChart size={16} /> Full chart</Link>
+            ) : view === 'forex-strategies' ? (
+              <Link className="connect-button active-connect" href="/forex/chart"><CandlestickChart size={16} /> Full chart</Link>
             ) : view === 'auto-trade' ? (
-              <Link className="connect-button active-connect" href="/chart"><CandlestickChart size={16} /> Chart</Link>
-            ) : view === 'telegram-alerts' ? (
-              <Link className="connect-button active-connect" href="/auto-trade"><Sparkles size={16} /> Auto-trade</Link>
-            ) : view === 'ai-analysis' && hasLiveAccount ? (
-              <span className="connect-button muted-connect" aria-live="polite">
-                <ShieldCheck size={16} /> MT5 session ready
-              </span>
-            ) : view === 'ai-analysis' ? (
-              <Link className="connect-button active-connect" href="/brokers/accounts"><ArrowDownToLine size={16} /> Connect MT5</Link>
+              <Link className="connect-button active-connect" href="/forex/chart"><CandlestickChart size={16} /> Chart</Link>
             ) : view === 'owner' || view === 'india-auto-trade' ? null : (
               <Link className="connect-button active-connect" href="/brokers/accounts"><ArrowDownToLine size={16} /> Connect account</Link>
             )}
@@ -434,9 +400,9 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
               <NexusOverviewDashboard user={user} autoTradeLive={autoTradeLive} onSummary={handleOverviewSummary} />
               <StrategyPerformancePanel
                 links={{
-                  india: { href: navHref('india-strategies', '/india-strategies'), locked: !access.allows(VIEW_FEATURE['india-strategies']) },
-                  forex: { href: navHref('candlestick-strategies', '/candlestick-strategies'), locked: !access.allows(VIEW_FEATURE['candlestick-strategies']) },
-                  gold: { href: navHref('strategies', '/strategies'), locked: !access.allows(VIEW_FEATURE.strategies) },
+                  india: { href: navHref('india-strategies', '/indian/strategies'), locked: !access.allows(VIEW_FEATURE['india-strategies']) },
+                  forex: { href: '/forex/strategies', locked: !access.allows('candlestick') },
+                  gold: { href: '/forex/strategies', locked: !access.allows('auto_trade') },
                 }}
               />
             </>
@@ -452,7 +418,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
                     <Link className="submit-button compact-submit" href="/brokers/accounts">
                       <WalletCards size={16} /> Broker accounts
                     </Link>
-                    <Link className="connect-button" href="/auto-trade">
+                    <Link className="connect-button" href="/forex/auto-trade">
                       Auto-trade <ArrowUpRight size={14} />
                     </Link>
                   </>
@@ -494,18 +460,18 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
             </div>
           )}
 
-          {view === 'strategies' && (
+          {view === 'forex-strategies' && (
             <>
               <SuitePageStrip
-                title="AI strategies"
-                subtitle="Backtest, tune parameters, and save profiles."
+                title="Forex Strategies"
+                subtitle="Pick a strategy to set it up: alerts, MT5, backtest and profile."
                 actions={
-                  <Link className="connect-button" href="/candlestick-strategies">
-                    Candlestick strategies (6)
+                  <Link className="connect-button" href="/forex/backtest">
+                    <FlaskConical size={14} /> Backtest
                   </Link>
                 }
               />
-              <StrategyLab />
+              <ForexStrategiesPanel />
             </>
           )}
 
@@ -513,10 +479,10 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
             <>
               <SuitePageStrip
                 title="Smart execution"
-                subtitle="Live MT5 auto-trade with SL, targets, and Telegram alerts."
+                subtitle="Live MT5 auto-trade with SL and targets. Telegram alerts are on Forex Strategies."
                 actions={
-                  <Link className="connect-button" href="/telegram-alerts">
-                    TG alerts watch <ArrowUpRight size={14} />
+                  <Link className="connect-button" href="/forex/strategies">
+                    Telegram alerts <ArrowUpRight size={14} />
                   </Link>
                 }
               />
@@ -524,19 +490,9 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
             </>
           )}
 
-          {view === 'telegram-alerts' && (
+          {view === 'telegram-auto-trade' && (
             <>
-              <SuitePageStrip
-                title="Bot signal watch"
-                subtitle="Filter by strategy — primary lane and add-ons from AI auto trade."
-              />
-              <TelegramAlertsWatch />
-            </>
-          )}
-
-          {view === 'telegram-signals' && (
-            <>
-              <SuitePageStrip title="Intraday alerts" subtitle="Read signal groups with your Telegram user account — saved to the API." />
+              <SuitePageStrip title="Telegram auto trade" subtitle="Reads your Telegram signal groups and copies their signals to MT5." />
               <TelegramGroupSignalsPanel />
             </>
           )}
@@ -562,36 +518,10 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
             </>
           )}
 
-          {view === 'market-watch' && (
-            <>
-              <SuitePageStrip title="Market watch" subtitle="Symbols from auto-trade and default majors." />
-              <MarketWatchPanel />
-            </>
-          )}
           {view === 'news' && (
             <>
               <SuitePageStrip title="Macro calendar" subtitle="USD releases in IST — risk filter applies before auto XAUUSD orders." />
               <EconomicNewsPanel isAdmin={user.role === 'admin' || user.role === 'super_admin'} />
-            </>
-          )}
-          {view === 'ai-analysis' && (
-            <>
-              <SuitePageStrip title="AI scanner" subtitle="Forward-test latest bar with your strategy engine." />
-              <AiAnalysisPanel />
-            </>
-          )}
-          {view === 'candlestick-strategies' && (
-            <>
-              <SuitePageStrip
-                title="Candlestick suite"
-                subtitle="Six pattern engines · independent Telegram groups · timeframe SL buffer."
-                actions={
-                  <Link className="connect-button" href="/backtest">
-                    <FlaskConical size={14} /> Backtest
-                  </Link>
-                }
-              />
-              <CandlestickStrategiesPanel />
             </>
           )}
           {view === 'india-auto-trade' && <IndiaAutoTradePanel />}

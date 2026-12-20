@@ -189,9 +189,9 @@ const dict = {
   pushHint: { en: 'FCM on new fusion signals', mr: 'नवीन signal वर FCM', hi: 'नए signal पर FCM' },
   telegramOn: { en: 'Telegram bot', mr: 'Telegram bot', hi: 'Telegram bot' },
   settingsTelegramHint: {
-    en: 'Requires TELEGRAM_BOT_TOKEN; group = Telegram group signals list.',
-    mr: 'TELEGRAM_BOT_TOKEN लागतो; group = Telegram group signals यादी.',
-    hi: 'TELEGRAM_BOT_TOKEN चाहिए; group = Telegram group signals सूची.',
+    en: 'Requires TELEGRAM_BOT_TOKEN; group = Telegram auto trade list.',
+    mr: 'TELEGRAM_BOT_TOKEN लागतो; group = Telegram auto trade यादी.',
+    hi: 'TELEGRAM_BOT_TOKEN चाहिए; group = Telegram auto trade सूची.',
   },
   settingsTelegramGroupPlaceholder: { en: 'Select a group…', mr: 'Group निवडा…', hi: 'Group चुनें…' },
   settingsFusionTelegramGroup: {

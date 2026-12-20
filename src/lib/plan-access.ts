@@ -16,7 +16,7 @@ export type PlanFeature =
   | 'reports';
 
 export const PLAN_FEATURE_LABELS: Record<PlanFeature, string> = {
-  auto_trade: 'Strategies & AI auto-trade',
+  auto_trade: 'Strategies & Forex Auto Trade',
   telegram_signals: 'Telegram group signals',
   telegram_auto_trade: 'Telegram signal → auto-trade',
   candlestick: 'Candlestick strategies',
@@ -30,10 +30,8 @@ export const PLAN_FEATURE_LABELS: Record<PlanFeature, string> = {
 
 /** Which feature a page needs. Pages not listed (positions, chart, accounts, billing…) are always open. */
 export const VIEW_FEATURE: Partial<Record<string, PlanFeature>> = {
-  strategies: 'auto_trade',
   'auto-trade': 'auto_trade',
-  'telegram-signals': 'telegram_signals',
-  'candlestick-strategies': 'candlestick',
+  'telegram-auto-trade': 'telegram_signals',
   'india-strategies': 'india_candlestick',
   'fusion-agent': 'fusion_agent',
   trade: 'multi_trade',

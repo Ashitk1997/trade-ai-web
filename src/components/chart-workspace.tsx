@@ -265,7 +265,7 @@ export function ChartWorkspace({
               {chart.busy === 'chart' ? <LoaderCircle size={14} className="spin" /> : <LineChart size={14} />}
               {chart.chartSessionActive ? 'Refresh' : 'Load chart'}
             </button>
-            <Link className="tv-topbar-btn accent" href="/auto-trade">
+            <Link className="tv-topbar-btn accent" href="/forex/auto-trade">
               <Sparkles size={14} /> Trade
             </Link>
           </div>

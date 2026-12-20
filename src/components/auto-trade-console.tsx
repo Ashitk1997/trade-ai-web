@@ -35,7 +35,6 @@ import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { strategyParamHelp } from '@/lib/strategy-param-help';
 import { normalizeSavedTimeframe, TRADING_TIMEFRAME_OPTIONS, timeframeLabel } from '@/lib/trading-timeframes';
 import {
-  deployShowTelegramSection,
   deployUsesCapitalGrowth,
   deployUsesChallengePlan,
   deployUsesPointRisk,
@@ -240,21 +239,17 @@ type AutoTradeSession = {
   };
 };
 
+/** Telegram alerts moved to Forex Strategies: auto trade only trades on MT5. */
 function flagsFromRunMode(mode: EngineRunMode) {
   return {
     enabled: mode === 'trade' || mode === 'both',
-    telegramAlertsEnabled: mode === 'telegram' || mode === 'both',
+    telegramAlertsEnabled: false,
   };
 }
 
 function runModeFromSession(row: AutoTradeSession | null): EngineRunMode {
-  if (!row) return 'both';
-  const tg = Boolean(row.telegramAlertsEnabled);
-  const tr = Boolean(row.enabled);
-  if (tr && tg) return 'both';
-  if (tr) return 'trade';
-  if (tg) return 'telegram';
-  return 'off';
+  if (!row) return 'trade';
+  return row.enabled ? 'trade' : 'off';
 }
 
 function sessionIsActive(row: AutoTradeSession | null): boolean {
@@ -263,9 +258,9 @@ function sessionIsActive(row: AutoTradeSession | null): boolean {
 }
 
 /** After Stop, run mode shows Off — Start still uses a real mode (not save-only). */
-function effectiveStartMode(mode: EngineRunMode): EngineRunMode {
-  if (mode !== 'off') return mode;
-  return 'both';
+/** Start always starts MT5 trading: Telegram alerts are on Forex Strategies. */
+function effectiveStartMode(_mode: EngineRunMode): EngineRunMode {
+  return 'trade';
 }
 
 function errorMessage(message: string | string[] | undefined, fallback: string) {
@@ -455,9 +450,6 @@ export function AutoTradeConsole() {
   const selectedLaneStatus = strategyLaneStatus(session, strategyId);
   const selectedLaneLabel = LANE_STATUS_LABELS[selectedLaneStatus];
   const strategyDraftMismatch = Boolean(session?.enabled && mt5StrategyId && mt5StrategyId !== strategyId);
-  const canActivateTelegramOnly = Boolean(
-    session?.enabled && engineRunMode === 'telegram' && telegramAlertsSupported(strategyId),
-  );
   const activeRunMode = session ? runModeFromSession(session) : 'off';
   const maxTrades = session?.maxTradesPerDay;
   const tradesToday = session?.executionsToday ?? session?.tradesToday ?? 0;
@@ -467,7 +459,6 @@ export function AutoTradeConsole() {
     maxTrades != null && maxTrades > 0 ? Math.min(100, (tradesToday / maxTrades) * 100) : 0;
   const execTodayLabel =
     maxTrades != null && maxTrades > 0 ? `${tradesToday} / ${maxTrades}` : String(tradesToday);
-  const telegramAlertsToday = session?.telegramAlertsToday ?? [];
   const filteredActivityLog = useMemo(() => {
     const rows = session?.activityLog ?? [];
     if (logFilter === 'telegram') {
@@ -659,7 +650,7 @@ export function AutoTradeConsole() {
 
   useEffect(() => {
     if (session?.strategyId === strategyId) return;
-    setEngineRunMode('both');
+    setEngineRunMode('trade');
   }, [strategyId, session?.strategyId]);
 
   const strategyParamKeys = Object.keys(params).filter(
@@ -670,7 +661,6 @@ export function AutoTradeConsole() {
   const showGrowth = deployUsesCapitalGrowth(strategyId);
   const showChallenge = deployUsesChallengePlan(strategyId);
   const showTrailPyramid = deployUsesPyramidAndTrail(strategyId, enableCapitalGrowthMode);
-  const showTelegramForm = deployShowTelegramSection(engineRunMode);
   const showProfitProtectPanel = showTrailPyramid && !enableCapitalGrowthMode && !enableTargetTrailing;
 
   const applyProfitProtectUi = useCallback((id: ProfitProtectPresetId, form: ProfitProtectForm) => {
@@ -723,43 +713,6 @@ export function AutoTradeConsole() {
     activateTelegramOnly?: boolean;
     growthModeOverride?: boolean;
   };
-
-  async function preserveRuntimePatch(
-    extra: Record<string, unknown>,
-    busyKey = 'save',
-  ) {
-    if (!activeAccountId || !session) return;
-    setBusy(busyKey);
-    setError('');
-    try {
-      const response = await fetch('/api/auto-trade', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          accountId: activeAccountId,
-          enabled: Boolean(session.enabled),
-          telegramAlertsEnabled: Boolean(session.telegramAlertsEnabled),
-          strategyId: session.strategyId,
-          symbol: session.symbol,
-          volume: session.volume,
-          timeframe: session.timeframe ?? 5,
-          preserveRuntime: true,
-          ...extra,
-        }),
-      });
-      const payload = (await response.json()) as AutoTradeSession & { message?: string | string[] };
-      if (!response.ok) {
-        setError(errorMessage(payload.message, 'Could not update Telegram alerts.'));
-        return;
-      }
-      setEngineRunMode(runModeFromSession(payload));
-      applySession(payload, { refreshForm: false });
-    } catch {
-      setError('Could not reach the auto-trade API.');
-    } finally {
-      setBusy('');
-    }
-  }
 
   function selectAccountForSetup(targetId: string) {
     setAccountId(targetId);
@@ -1036,7 +989,7 @@ export function AutoTradeConsole() {
                   {' · ~45s cycle'}
                 </>
               )}
-              {statusMode === 'stopped' && 'Save settings does not stop MT5 or Telegram. Use Stop all to halt.'}
+              {statusMode === 'stopped' && 'Save settings does not stop MT5. Use Stop all to halt.'}
               {statusMode === 'idle' && 'Pick account, strategy, and run mode — then Start.'}
               {statusMode === 'error' && (session?.lastError ?? 'See activity log.')}
             </p>
@@ -1074,63 +1027,6 @@ export function AutoTradeConsole() {
                 ) : null}
               </span>
             </div>
-            {telegramWatches.map((row) => (
-              <div key={row.strategyId} className="auto-trade-lane auto-trade-lane-addon">
-                <div className="auto-trade-lane-top">
-                  <span className="auto-trade-lane-kind">Add-on</span>
-                  <span className={`auto-trade-badge ${row.alertsEnabled === false ? 'auto-trade-badge-muted' : 'auto-trade-badge-tg'}`}>
-                    {row.alertsEnabled === false ? 'Alerts off' : 'Telegram'}
-                  </span>
-                </div>
-                <strong className="auto-trade-lane-name">{strategyDisplayName(catalog, row.strategyId)}</strong>
-                <span className="auto-trade-lane-meta">
-                  {row.timeframe ? timeframeLabel(row.timeframe) : '—'}
-                  {row.lastSignal ? ` · Last scan: ${row.lastSignal}` : ''}
-                  {' · '}
-                  <span
-                    className={`auto-trade-alert-count${(row.alertsSentToday ?? 0) > 0 ? ' has-alerts' : ''}`}
-                    title="Alerts sent today (IST)"
-                  >
-                    {row.alertsSentToday ?? 0} alert{(row.alertsSentToday ?? 0) === 1 ? '' : 's'} today
-                  </span>
-                </span>
-                <div className="auto-trade-lane-actions">
-                  {row.alertsEnabled === false ? (
-                    <button
-                      type="button"
-                      className="lab-secondary-btn"
-                      disabled={!!busy}
-                      onClick={() => void preserveRuntimePatch({
-                        telegramWatchStrategyId: row.strategyId,
-                        telegramWatchAlertsEnabled: true,
-                      }, `tg-on-${row.strategyId}`)}
-                    >
-                      Enable alerts
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="lab-secondary-btn"
-                      disabled={!!busy}
-                      onClick={() => void preserveRuntimePatch({
-                        telegramWatchStrategyId: row.strategyId,
-                        telegramWatchAlertsEnabled: false,
-                      }, `tg-off-${row.strategyId}`)}
-                    >
-                      Disable alerts
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="lab-secondary-btn"
-                    disabled={!!busy}
-                    onClick={() => void preserveRuntimePatch({ removeTelegramStrategyId: row.strategyId }, `tg-rm-${row.strategyId}`)}
-                  >
-                    Remove
-                  </button>
-                </div>
-              </div>
-            ))}
           </div>
         )}
 
@@ -1177,7 +1073,7 @@ export function AutoTradeConsole() {
           <CircleAlert size={16} />
           <div>
             <strong>No MT5 account connected</strong>
-            <p>Connect a demo account on Broker accounts before starting AI auto trade.</p>
+            <p>Connect a demo account on Broker accounts before starting Forex Auto Trade.</p>
           </div>
         </div>
       )}
@@ -1189,8 +1085,8 @@ export function AutoTradeConsole() {
             <strong>MT5 auto trade keeps running</strong>
             <p>
               Broker is on <strong>{runningStrategy?.name ?? session?.strategyId}</strong>.
-              Form strategy <strong>{selected?.name ?? strategyId}</strong> is for <strong>Telegram alerts</strong> — use
-              {' '}<em>Activate Telegram</em> (run mode Telegram only). MT5 does not stop.
+              Form strategy <strong>{selected?.name ?? strategyId}</strong> is not running. <em>Save settings</em> keeps the running
+              strategy; stop and start to switch. Telegram alerts are on <Link href="/forex/strategies">Forex Strategies</Link>.
             </p>
           </div>
         </div>
@@ -1249,7 +1145,7 @@ export function AutoTradeConsole() {
               <span className="eyebrow">DEPLOYMENT</span>
               <h2>Trade settings</h2>
             </div>
-            <Link className="lab-secondary-btn auto-trade-chart-link" href="/strategies">
+            <Link className="lab-secondary-btn auto-trade-chart-link" href="/forex/strategies">
               <ExternalLink size={14} /> Open strategy chart
             </Link>
           </div>
@@ -1283,7 +1179,7 @@ export function AutoTradeConsole() {
             <div className="lab-section">
               <h3 className="lab-section-title"><Sparkles size={14} /> Run mode</h3>
               <p className="lab-strategy-desc">
-                <strong>Stop all</strong> halts MT5 and Telegram. <strong>Save settings</strong> does not stop a running engine.
+                <strong>Stop all</strong> halts MT5 trading. <strong>Save settings</strong> does not stop a running engine.
               </p>
               <div className="broker-form-grid strategy-form-grid">
                 <label>
@@ -1292,8 +1188,6 @@ export function AutoTradeConsole() {
                     value={engineRunMode}
                     onChange={(e) => setEngineRunMode(e.target.value as EngineRunMode)}
                   >
-                    <option value="both">{RUN_MODE_LABELS.both}</option>
-                    <option value="telegram">{RUN_MODE_LABELS.telegram}</option>
                     <option value="trade">{RUN_MODE_LABELS.trade}</option>
                     <option value="off">{RUN_MODE_LABELS.off}</option>
                   </select>
@@ -1325,7 +1219,7 @@ export function AutoTradeConsole() {
                   {isCandlestickCatalogEntry(selected) ? (
                     <span className="lab-strategy-desc">
                       Candlestick engine — Run mode controls scanner, Telegram, and MT5 auto-trade separately.{' '}
-                      <Link href={`/candlestick-strategies/${strategyId}`}>Open settings</Link>
+                      <Link href={`/forex/strategies/${strategyId}`}>Open settings</Link>
                     </span>
                   ) : null}
                 </label>
@@ -1513,7 +1407,7 @@ export function AutoTradeConsole() {
               <h3 className="lab-section-title"><Shield size={14} /> Risk &amp; target</h3>
               {showPointRisk && (
                 <p className="lab-strategy-desc">
-                  SL/TP caps sync with <Link href="/strategies">Strategies</Link> / backtest. TP 0 = strategy default.
+                  SL/TP caps sync with <Link href="/forex/strategies">Forex Strategies</Link> / backtest. TP 0 = strategy default.
                 </p>
               )}
               {showChallenge && !showPointRisk && (
@@ -1650,60 +1544,6 @@ export function AutoTradeConsole() {
               </p>
             )}
 
-            {showTelegramForm && (
-            <div className="lab-section">
-                <h3 className="lab-section-title"><Radio size={14} /> Telegram alerts</h3>
-                <p className="lab-strategy-desc">
-                  Run mode चालू ठेव. Bot token + chat ID API .env मध्ये. Optional chat override खाली.
-                </p>
-                {session?.enabled && (
-                  <label className="lab-toggle">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(session.telegramAlertsEnabled)}
-                      disabled={!!busy || !session}
-                      onChange={(e) => void preserveRuntimePatch(
-                        { telegramAlertsEnabled: e.target.checked },
-                        'tg-primary',
-                      )}
-                    />
-                    <span>Telegram alerts for primary strategy (MT5 keeps running)</span>
-                  </label>
-                )}
-                {!session?.telegramConfigured && session !== null && (
-                  <p className="broker-alert" role="status">
-                    <CircleAlert size={15} />
-                    Telegram is not configured on the server — add bot token and chat ID to the API .env.
-                  </p>
-                )}
-                {session?.telegramConfigured && (
-                  <p className="lab-strategy-desc" role="status">
-                    Alerts deliver to Telegram group{' '}
-                    <strong>{session.telegramDeliveryChatId ?? session.telegramDefaultChatId ?? '—'}</strong>
-                    {session.telegramChatId?.trim()
-                      ? ' (session override). Clear the field below and save to use only API .env group.'
-                      : ' (API TELEGRAM_CHAT_ID). Bot must be a member/admin in that group.'}
-                  </p>
-                )}
-                <div className="broker-form-grid strategy-form-grid">
-                  <label>
-                    <span className="field-label-row">Chat ID override (optional)<InfoTip k="atChatId" /></span>
-                    <input
-                      value={telegramChatId}
-                      onChange={(e) => setTelegramChatId(e.target.value)}
-                      placeholder={session?.telegramDefaultChatId ?? 'Uses server group if empty'}
-                      autoComplete="off"
-                    />
-                  </label>
-                </div>
-                {!showProfitProtectPanel ? (
-                  <p className="lab-strategy-desc" style={{ marginTop: '0.65rem' }}>
-                    MT5 profit protection presets are in <strong>Profit protection (MT5)</strong> when target trailing is off.
-                  </p>
-                ) : null}
-            </div>
-            )}
-
             {strategyParamKeys.length > 0 && (
             <div className="lab-section">
               <h3 className="lab-section-title"><Target size={14} /> Strategy parameters</h3>
@@ -1735,31 +1575,14 @@ export function AutoTradeConsole() {
             {error && <p className="broker-alert" role="alert"><CircleAlert size={15} />{error}</p>}
 
             <div className="manual-trade-actions strategy-deploy-actions">
-              {canActivateTelegramOnly ? (
-                <button
-                  type="button"
-                  className="submit-button trade-buy"
-                  disabled={!!busy || !activeAccountId}
-                  onClick={(e) => void deployRunMode('telegram', e, 'telegram', { activateTelegramOnly: true })}
-                >
-                  {busy === 'telegram' ? <LoaderCircle size={15} className="spin" /> : <Play size={15} />}
-                  {' '}Activate Telegram
-                </button>
-              ) : (
                 <button
                   type="submit"
                   className="submit-button trade-buy"
                   disabled={!!busy || engineActive || !activeAccountId}
                 >
                   {busy === 'start' ? <LoaderCircle size={15} className="spin" /> : <Play size={15} />}
-                  {(() => {
-                    const startMode = effectiveStartMode(engineRunMode);
-                    if (startMode === 'both') return ' Start MT5 + Telegram';
-                    if (startMode === 'telegram') return ' Start Telegram';
-                    return ' Start MT5';
-                  })()}
+                  {' '}Start MT5
                 </button>
-              )}
               <button
                 type="button"
                 className="lab-secondary-btn"
@@ -1784,37 +1607,14 @@ export function AutoTradeConsole() {
           <section className="section-panel auto-trade-tg-today-panel">
             <div className="panel-heading strategy-panel-head">
               <div>
-                <span className="eyebrow">TELEGRAM · IST</span>
-                <h2>Alerts sent today</h2>
+                <span className="eyebrow">TELEGRAM</span>
+                <h2>Telegram alerts</h2>
               </div>
-              <button type="button" className="lab-secondary-btn" onClick={() => void loadSession()}>
-                Refresh
-              </button>
             </div>
-            {telegramAlertsToday.length === 0 ? (
-              <p className="auto-trade-tg-today-empty">
-                No Telegram entry alerts today. Count on add-on cards comes from this list after a signal is sent
-                (engine log keeps only the last 60 lines — use this panel to see today&apos;s alerts).
-              </p>
-            ) : (
-              <ul className="auto-trade-tg-today-list">
-                {telegramAlertsToday.map((alert) => (
-                  <li key={alert.key} className="auto-trade-tg-today-item">
-                    <span className="auto-trade-tg-today-time">{alert.timeIst} IST</span>
-                    <span className="auto-trade-tg-today-strategy">{strategyDisplayName(catalog, alert.strategyId)}</span>
-                    <span className={`auto-trade-tg-today-side side-${alert.side.toLowerCase()}`}>{alert.side}</span>
-                    <span className="auto-trade-tg-today-levels">
-                      {alert.symbol} entry {alert.entry.toFixed(2)} · SL {alert.stopLoss.toFixed(2)} · TP1{' '}
-                      {alert.tp1.toFixed(2)}
-                    </span>
-                    <span className="auto-trade-tg-today-meta">
-                      {alert.messageId ? `Group msg #${alert.messageId}` : 'Sent to delivery group'}
-                      {alert.exit !== 'OPEN' ? ` · ${alert.exit}` : ' · OPEN'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <p className="auto-trade-tg-today-empty">
+              Auto trade only trades on MT5 now. Signal alerts (paid and free group) and the daily report are set up on{' '}
+              <Link href="/forex/strategies">Forex Strategies</Link>.
+            </p>
           </section>
 
           <section className="section-panel auto-trade-log-panel">
@@ -1881,7 +1681,7 @@ export function AutoTradeConsole() {
               <li>Closes early if floating profit ≥ $ target or strategy flips signal.</li>
             </ul>
             <p className="lab-hint">
-              Chart, backtest, and indicators live on <Link href="/strategies">Strategies</Link> ({timeframeLabel(timeframe)} · {symbol.trim()}).
+              Chart, backtest, and indicators live on <Link href="/forex/strategies">Forex Strategies</Link> ({timeframeLabel(timeframe)} · {symbol.trim()}).
             </p>
           </section>
         </aside>

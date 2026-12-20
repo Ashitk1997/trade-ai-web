@@ -48,7 +48,7 @@ export function IndiaStrategiesPanel() {
     }
   }, []);
 
-  // The user's Telegram groups, synced under Telegram group signals. Without a connected Telegram the list is empty.
+  // The user's Telegram groups, synced under Telegram auto trade. Without a connected Telegram the list is empty.
   useEffect(() => {
     void tgFetchJson('groups')
       .then(({ ok, payload }) => setGroups(ok ? parseGroupList(payload).map(({ chatId, title }) => ({ chatId, title })) : []))
@@ -309,7 +309,7 @@ function TelegramCard({ data, busy, act, groups }: { data: AlertsOverview; busy:
           <TelegramChatSelect value={chat} onChange={setChat} groups={groups ?? []} emptyLabel="Select a group…" label="Default Telegram group" />
           <small>
             {groups && groups.length === 0
-              ? <>No groups found. Connect Telegram and tap Sync groups under <Link href="/telegram-signals">Telegram group signals</Link>, or enter a chat ID.</>
+              ? <>No groups found. Connect Telegram and tap Sync groups under <Link href="/forex/telegram-auto-trade">Telegram auto trade</Link>, or enter a chat ID.</>
               : 'The bot must be a member of the group. Each alert can use another group.'}
           </small>
         </label>

@@ -106,7 +106,7 @@ export function FusionAgentSettingsTab({
     }));
     setTelegramGroups(rows);
     setGroupsHint(
-      rows.length === 0 ? 'No groups yet — open Telegram group signals and tap Sync groups.' : '',
+      rows.length === 0 ? 'No groups yet — open Telegram auto trade and tap Sync groups.' : '',
     );
   }, []);
 
@@ -752,7 +752,7 @@ function TelegramGroupPick({
         {groupsHint ? (
           <>
             {groupsHint}{' '}
-            <Link href="/telegram-signals">Open Telegram group signals</Link>
+            <Link href="/forex/telegram-auto-trade">Open Telegram auto trade</Link>
           </>
         ) : (
           hint

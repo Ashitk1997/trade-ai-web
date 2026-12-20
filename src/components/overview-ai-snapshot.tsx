@@ -81,8 +81,8 @@ export function OverviewAiSnapshot({ hasLiveAccount, autoTradeLive }: { hasLiveA
             <span className="eyebrow">MARKET WATCH</span>
             <h2>Key instruments</h2>
           </div>
-          <Link className="select-placeholder" href="/market-watch">
-            Full watch <ArrowUpRight size={12} />
+          <Link className="select-placeholder" href="/forex/chart">
+            Open chart <ArrowUpRight size={12} />
           </Link>
         </div>
         <ul className="watch-mini-list">
@@ -90,7 +90,7 @@ export function OverviewAiSnapshot({ hasLiveAccount, autoTradeLive }: { hasLiveA
             <li key={sym}>
               <span className="watch-sym">{sym}</span>
               <span className="watch-tf">M5 · Rule feed</span>
-              <Link className="text-action" href={`/chart?symbol=${sym}`}>
+              <Link className="text-action" href={`/forex/chart?symbol=${sym}`}>
                 Chart
               </Link>
             </li>
@@ -139,8 +139,8 @@ export function OverviewAiSnapshot({ hasLiveAccount, autoTradeLive }: { hasLiveA
           <b>RULES + AI</b>
           <span>MODE</span>
           <b>{live ? 'LIVE AUTO' : 'MANUAL'}</b>
-          <Link className="text-action" href="/ai-analysis">
-            Open workspace <ArrowUpRight size={12} />
+          <Link className="text-action" href="/forex/strategies">
+            Open strategies <ArrowUpRight size={12} />
           </Link>
         </div>
       </article>

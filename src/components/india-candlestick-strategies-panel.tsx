@@ -170,7 +170,7 @@ function IndiaListView() {
             <span className="eyebrow">NSE · INDIA PATTERNS</span>
             <h2>India candlestick suite</h2>
           </div>
-          <Link className="connect-button" href="/candlestick-strategies">
+          <Link className="connect-button" href="/forex/strategies">
             <CandlestickChart size={15} /> Forex candlestick
           </Link>
         </div>
@@ -297,7 +297,7 @@ function IndiaListView() {
                   {card.activeSignal.slBufferPips} pts
                 </p>
               ) : null}
-              <Link className="secure-note strategy-chart-link" href={`/india-candlestick-strategies/${card.id}`}>
+              <Link className="secure-note strategy-chart-link" href={`/indian/strategies/${card.id}`}>
                 <Settings2 size={14} /> Configure &amp; signal history
               </Link>
             </article>
@@ -330,7 +330,7 @@ function IndiaDetailView({ strategyId }: { strategyId: string }) {
       title: row.title,
     }));
     setTelegramGroups(rows);
-    setGroupsHint(rows.length === 0 ? 'No groups yet — open Telegram group signals and tap Sync groups.' : '');
+    setGroupsHint(rows.length === 0 ? 'No groups yet — open Telegram auto trade and tap Sync groups.' : '');
   }, []);
 
   const load = useCallback(async () => {
@@ -396,7 +396,7 @@ function IndiaDetailView({ strategyId }: { strategyId: string }) {
 
   return (
     <div className="strategy-lab-layout">
-      <Link className="secure-note strategy-chart-link" href="/india-candlestick-strategies">
+      <Link className="secure-note strategy-chart-link" href="/indian/strategies">
         <ArrowLeft size={14} /> All India candlestick strategies
       </Link>
 
@@ -522,7 +522,7 @@ function IndiaDetailView({ strategyId }: { strategyId: string }) {
                     {groupsHint ? (
                       <span className="cs-config-hint">
                         {groupsHint}{' '}
-                        <Link href="/telegram-signals">Open Telegram group signals</Link>
+                        <Link href="/forex/telegram-auto-trade">Open Telegram auto trade</Link>
                       </span>
                     ) : (
                       <span className="cs-config-hint">Separate from Forex candlestick — pick any group for NSE alerts.</span>

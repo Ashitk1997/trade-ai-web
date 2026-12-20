@@ -122,9 +122,9 @@ export function ChallengePlanPanel({
           </p>
         ) : variant === 'chart' ? (
           <p className="challenge-plan-hint">
-            <Link href="/auto-trade">Auto-trade</Link>
+            <Link href="/forex/auto-trade">Auto-trade</Link>
             {' · '}
-            <Link href="/backtest">Backtest</Link>
+            <Link href="/forex/backtest">Backtest</Link>
             {' — start the robot for live P/L.'}
           </p>
         ) : (

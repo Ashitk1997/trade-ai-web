@@ -55,14 +55,15 @@ function errorMessage(message: string | string[] | undefined, fallback: string) 
   return Array.isArray(message) ? message.join(' ') : message ?? fallback;
 }
 
-export function StrategyLab() {
+/** `strategyId`: the strategy of its Forex Strategies page; without it, a dropdown. */
+export function StrategyLab({ strategyId }: { strategyId?: string } = {}) {
   const [volume, setVolume] = useState('0.01');
   const [backtest, setBacktest] = useState<BacktestResult | null>(null);
   const [forward, setForward] = useState<ForwardTestResult | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
-  const chart = useStrategyChart(undefined, { loadChart: false });
+  const chart = useStrategyChart(undefined, { loadChart: false, strategyId });
 
   async function saveProfile(event: FormEvent) {
     event.preventDefault();
@@ -190,7 +191,7 @@ export function StrategyLab() {
               <span className="eyebrow">CONFIGURATION</span>
               <h2>Strategy setup</h2>
             </div>
-            <Link className="secure-note strategy-chart-link" href="/chart"><Sparkles size={14} /> Open full chart</Link>
+            <Link className="secure-note strategy-chart-link" href="/forex/chart"><Sparkles size={14} /> Open full chart</Link>
           </div>
 
           <form className="strategy-form" onSubmit={saveProfile}>
@@ -199,14 +200,18 @@ export function StrategyLab() {
               <div className="broker-form-grid strategy-form-grid">
                 <label>
                   Strategy
-                  <select value={chart.strategyId} onChange={(e) => chart.setStrategyId(e.target.value as StrategyId)}>
-                    {chart.catalog.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                  </select>
+                  {strategyId ? (
+                    <input value={chart.catalog.find((row) => row.id === chart.strategyId)?.name ?? chart.strategyId} readOnly aria-readonly />
+                  ) : (
+                    <select value={chart.strategyId} onChange={(e) => chart.setStrategyId(e.target.value as StrategyId)}>
+                      {chart.catalog.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
+                  )}
                 </label>
                 {isCandlestickCatalogEntry(chart.catalog.find((row) => row.id === chart.strategyId)) ? (
                   <p className="lab-strategy-desc">
                     Candlestick engine — pattern alerts (not MT5 orders).{' '}
-                    <Link href={`/candlestick-strategies/${chart.strategyId}`}>Configure &amp; signals</Link>
+                    <Link href={`/forex/strategies/${chart.strategyId}`}>Configure &amp; signals</Link>
                   </p>
                 ) : null}
                 <label>
@@ -282,7 +287,7 @@ export function StrategyLab() {
 
             <p className="lab-hint">
               Changes sync to the chart automatically (chart → <strong>My setup</strong>).{' '}
-              <Link href="/chart">Open chart</Link> · <Link href="/auto-trade">Auto trade</Link>.
+              <Link href="/forex/chart">Open chart</Link> · <Link href="/forex/auto-trade">Auto trade</Link>.
             </p>
 
             {error && (
@@ -366,10 +371,10 @@ export function StrategyLab() {
 
           <section className="section-panel auto-trade-info-panel">
             <div className="panel-heading strategy-panel-head">
-              <div><span className="eyebrow">LIVE TRADING</span><h2>AI auto trade</h2></div>
+              <div><span className="eyebrow">LIVE TRADING</span><h2>Forex Auto Trade</h2></div>
             </div>
             <p className="lab-hint">Start/stop execution on a dedicated screen — use Chart for live candles and this page for profiles and tests.</p>
-            <Link className="submit-button broker-submit auto-trade-nav-btn" href="/auto-trade">
+            <Link className="submit-button broker-submit auto-trade-nav-btn" href="/forex/auto-trade">
               <ExternalLink size={15} /> Open auto trade
             </Link>
           </section>

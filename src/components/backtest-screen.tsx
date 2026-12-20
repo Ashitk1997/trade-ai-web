@@ -742,7 +742,7 @@ export function BacktestScreen() {
         {isForexCandlestick ? (
           <p className="bt-note">
             Candlestick engine: timeframe SL buffer + RR 1:2 or swing TP. Configure live alerts on{' '}
-            <a href={`/candlestick-strategies/${strategyId}`}>Candlestick strategies</a>.
+            <a href={`/forex/strategies/${strategyId}`}>Forex Strategies</a>.
           </p>
         ) : null}
         <p className="bt-note">

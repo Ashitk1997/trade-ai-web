@@ -115,7 +115,7 @@ export function AutoTradePanel({ accounts }: { accounts: BrokerAccount[] }) {
     <section className="section-panel broker-form-panel manual-trade-panel auto-trade-panel">
       <div className="panel-heading broker-form-heading">
         <div>
-          <span className="eyebrow">AI AUTO TRADE</span>
+          <span className="eyebrow">FOREX AUTO TRADE</span>
           <h2>Momentum engine</h2>
         </div>
         <span className="secure-note"><Sparkles size={14} /> Demo / connected MT5</span>
@@ -171,7 +171,7 @@ export function AutoTradePanel({ accounts }: { accounts: BrokerAccount[] }) {
         <div className="manual-trade-actions">
           <button type="submit" className="submit-button trade-buy" disabled={busy || session?.enabled}>
             {busy ? <LoaderCircle size={15} className="spin" /> : <Play size={15} />}
-            Start AI auto trade
+            Start Forex Auto Trade
           </button>
           <button
             type="button"
