@@ -92,6 +92,56 @@ export const istTime = (value?: string) => (value
   : '—');
 export const tone = (value: number) => ({ color: value > 0 ? 'var(--mint)' : value < 0 ? 'var(--red)' : undefined });
 
+/** Positions page (GET /india/positions): open trades with their profit or loss now, and setups not bought yet. */
+export type IndiaPosition = {
+  id: string;
+  mode: 'PAPER' | 'LIVE';
+  strategyId: string;
+  strategyName: string;
+  underlying: string;
+  timeframe: number;
+  side: 'BUY' | 'SELL';
+  contract: string;
+  expiry?: string;
+  lots: number;
+  quantity?: number;
+  entryPrice?: number;
+  lastPrice?: number;
+  points?: number;
+  pnl?: number;
+  spotEntry: number;
+  spotStop: number;
+  spotTarget1?: number;
+  spotTarget: number;
+  lastSpot?: number;
+  target1Done: boolean;
+  entryAt?: string;
+  closing: boolean;
+  liveError?: string;
+  updatedAt?: string;
+};
+export type IndiaWaiting = {
+  id: string;
+  mode: 'PAPER' | 'LIVE';
+  strategyId: string;
+  strategyName: string;
+  underlying: string;
+  timeframe: number;
+  side: 'BUY' | 'SELL';
+  entryType: 'STOP' | 'LIMIT';
+  spotEntry: number;
+  spotStop: number;
+  spotTarget: number;
+  lots: number;
+  createdAt?: string;
+};
+export type IndiaPositions = {
+  open: IndiaPosition[];
+  waiting: IndiaWaiting[];
+  summary: { open: number; profitable: number; losing: number; pnl: number; paperPnl: number; livePnl: number };
+};
+export type PositionFilter = 'ALL' | 'PAPER' | 'LIVE';
+
 export async function indiaApi<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch(`/api/india/${path}`, {
     method,

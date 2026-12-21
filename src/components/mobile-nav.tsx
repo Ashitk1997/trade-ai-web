@@ -43,6 +43,7 @@ const moreLinks = [
   { href: '/forex/telegram-auto-trade', label: 'Telegram auto trade', icon: Radio },
   { href: '/indian/strategies', label: 'Indian strategies', icon: CandlestickChart },
   { href: '/indian/auto-trade', label: 'Indian auto trade', icon: CandlestickChart },
+  { href: '/indian/positions', label: 'Indian positions', icon: CandlestickChart },
   { href: '/billing', label: 'Billing', icon: CreditCard },
 ] as const;
 
