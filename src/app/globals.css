@@ -6557,6 +6557,23 @@ a.ia-btn { text-decoration: none; }
 }
 .ip-wait strong { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 13px; }
 .ip-wait .ia-muted { font-size: 11.5px; }
+.ip-live {
+  display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; padding: 2px 8px; border-radius: 99px;
+  background: color-mix(in srgb, var(--mint) 14%, transparent); color: var(--mint); letter-spacing: .1em;
+}
+.ip-live i { width: 6px; height: 6px; border-radius: 50%; background: var(--mint); animation: ip-pulse 1.4s ease-in-out infinite; }
+@keyframes ip-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--mint) 60%, transparent); opacity: 1; }
+  50% { box-shadow: 0 0 0 5px transparent; opacity: .55; }
+}
+.ip-live-num { display: inline-block; padding: 0 4px; margin: 0 -4px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.ip-flash-up { animation: ip-flash-up .9s ease-out; }
+.ip-flash-down { animation: ip-flash-down .9s ease-out; }
+@keyframes ip-flash-up { from { background: color-mix(in srgb, var(--mint) 32%, transparent); } to { background: transparent; } }
+@keyframes ip-flash-down { from { background: color-mix(in srgb, var(--red) 32%, transparent); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .ip-live i, .ip-flash-up, .ip-flash-down { animation: none; }
+}
 @media (max-width: 860px) {
   .ip-hero { grid-template-columns: 1fr; }
   .ip-stats { justify-content: flex-start; }
