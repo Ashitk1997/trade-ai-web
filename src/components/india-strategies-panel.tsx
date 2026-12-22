@@ -342,7 +342,7 @@ function TelegramCard({ data, busy, act, groups }: { data: AlertsOverview; busy:
   );
 }
 
-/** The daily P&L picture: sent to the default group after 3:16 PM, and here for any day. */
+/** The daily P&L picture: sent to the alert groups and the free group after 3:16 PM, and here for any day. */
 function ReportCard({ data }: { data: AlertsOverview }) {
   const [day, setDay] = useState(istToday());
   const [report, setReport] = useState<DailyReport | null>(null);
@@ -366,7 +366,7 @@ function ReportCard({ data }: { data: AlertsOverview }) {
   return (
     <Card title="Daily report" note="P&L picture of the alerts">
       <p className="ia-muted ins-report-note">
-        Sent to the default group after 3:16 PM, once every trade of the day is closed.{sentToday ? ' Today’s report was sent.' : ''}
+        Sent after 3:16 PM, once every trade of the day is closed: to the groups the alerts went to (else the default group) and to the free group. 1 lot each. Send /report in a group for it anytime.{sentToday ? ' Today’s report was sent.' : ''}
       </p>
       {data.channel.reportError ? <p className="ia-error">{data.channel.reportError}</p> : null}
       <form className="ins-report-form" onSubmit={(event) => void show(event)}>
