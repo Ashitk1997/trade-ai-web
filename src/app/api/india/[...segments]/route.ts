@@ -6,8 +6,9 @@ type RouteContext = { params: Promise<{ segments: string[] }> };
 async function forward(request: NextRequest, context: RouteContext) {
   const { segments } = await context.params;
   const body: unknown = request.method === 'GET' ? undefined : await request.json().catch(() => undefined);
+  // The query too (positions/history?from=…&to=…).
   return proxyApiRequest(
-    `/india/${segments.map(encodeURIComponent).join('/')}`,
+    `/india/${segments.map(encodeURIComponent).join('/')}${request.nextUrl.search}`,
     request.method as 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
     body,
     20_000,

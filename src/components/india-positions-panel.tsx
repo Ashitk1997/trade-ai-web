@@ -454,7 +454,7 @@ function ClosedHistory({ filter, closedToday }: { filter: PositionFilter; closed
       ) : null}
 
       {!history ? (
-        <p className="ia-muted"><LoaderCircle size={14} className="spin" /> Loading closed positions…</p>
+        error ? null : <p className="ia-muted"><LoaderCircle size={14} className="spin" /> Loading closed positions…</p>
       ) : rows.length === 0 ? (
         <Empty text={range === 'TODAY' ? 'No India position closed today' : 'No closed India position for these filters'} filter={filter} />
       ) : (
