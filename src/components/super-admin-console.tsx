@@ -180,20 +180,19 @@ export function SuperAdminConsole({ user }: { user: SessionUser }) {
                       </select>
                     </td>
                     <td className="owner-mono">{row.brokerAccounts}</td>
-                    <td>{row.suspended ? <Pill tone="bad">Suspended</Pill> : <Pill tone={toneOf(row.subscriptionStatus)}>{row.subscriptionStatus}</Pill>}</td>
+                    <td>{row.suspended ? <Pill tone="bad">Banned</Pill> : <Pill tone={toneOf(row.subscriptionStatus)}>{row.subscriptionStatus}</Pill>}</td>
                     <td>
                       {!isSelf && (
                         <button
                           type="button"
                           className={`owner-btn ${row.suspended ? 'owner-btn-primary' : 'owner-btn-bad'}`}
                           disabled={busyId === row.id}
-                          onClick={() =>
-                            void patchUser(row.id, 'suspended', {
-                              suspended: !row.suspended,
-                            })
-                          }
+                          onClick={() => {
+                            if (!row.suspended && !window.confirm('Ban this user? They are signed out everywhere and everything they run is stopped.')) return;
+                            void patchUser(row.id, 'suspended', { suspended: !row.suspended });
+                          }}
                         >
-                          {row.suspended ? 'Unsuspend' : 'Suspend'}
+                          {row.suspended ? 'Unban' : 'Ban'}
                         </button>
                       )}
                     </td>

@@ -62,7 +62,7 @@ export function OwnerOverview() {
           <div className="owner-metric-group">
             <span className="owner-group-label">Customers</span>
             <section className="metrics-grid">
-              <Metric icon={<Users size={15} />} label="Customers" value={data.customers.total} hint={`${data.customers.suspended} suspended`} />
+              <Metric icon={<Users size={15} />} label="Customers" value={data.customers.total} hint={`${data.customers.suspended} banned`} />
               <Metric icon={<UserCheck size={15} />} label="Active" value={data.customers.byStatus.active ?? 0} hint={`${data.customers.byStatus.trialing ?? 0} on trial`} tone="ok" />
               <Metric icon={<UserX size={15} />} label="Expired" value={data.customers.byStatus.past_due ?? 0} hint="renewal needed" tone={(data.customers.byStatus.past_due ?? 0) > 0 ? 'warn' : undefined} />
               <Metric icon={<CalendarClock size={15} />} label="Ending in 7 days" value={data.attention.expiringIn7Days} hint="plans and add-ons" tone={data.attention.expiringIn7Days > 0 ? 'warn' : undefined} />

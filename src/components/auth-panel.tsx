@@ -11,15 +11,18 @@ export function AuthPanel({
   initialMode = 'login',
   plan,
   planName,
+  initialError,
 }: {
   initialMode?: AuthMode;
+  /** Shown at the start, e.g. the blocked message after a ban signed the browser out. */
+  initialError?: string;
   /** Plan chosen on the website: after sign-in the customer goes straight to payment. */
   plan?: string;
   planName?: string;
 } = {}) {
   const router = useRouter();
   const [mode, setMode] = useState<AuthMode>(initialMode);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(initialError ?? '');
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {

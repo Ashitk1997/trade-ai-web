@@ -12,6 +12,8 @@ type CustomerRow = {
   email: string;
   role: string;
   suspended: boolean;
+  banReason?: string | null;
+  bannedAt?: string | null;
   planId: string | null;
   status: string | null;
   currentPeriodEnd: string | null;
@@ -23,7 +25,10 @@ type CustomerRow = {
 type PlanOption = { id: string; name: string; kind: 'plan' | 'addon'; active: boolean };
 
 type Detail = {
-  customer: { id: string; email: string; role: string; suspended: boolean; createdAt: string };
+  customer: {
+    id: string; email: string; role: string; suspended: boolean; createdAt: string;
+    banReason?: string | null; bannedAt?: string | null; banShowMessage?: boolean | null;
+  };
   subscription: {
     planId: string;
     status: string;
@@ -116,8 +121,8 @@ export function OwnerCustomers() {
           </select>
           <select value={query.suspended} onChange={(e) => setQuery({ ...query, suspended: e.target.value })}>
             <option value="">All</option>
-            <option value="true">Suspended</option>
-            <option value="false">Not suspended</option>
+            <option value="true">Banned</option>
+            <option value="false">Not banned</option>
           </select>
           <RefreshButton loading={loading} onClick={() => { setPage(1); void load(1); }} />
         </div>
@@ -149,7 +154,7 @@ export function OwnerCustomers() {
                   </span>
                 </td>
                 <td>{row.planId ? <span className="owner-plan-tag">{row.planId}</span> : <span className="owner-muted">—</span>}</td>
-                <td>{row.suspended ? <Pill tone="bad">Suspended</Pill> : row.status ? <Pill tone={rowTone(row.status)}>{statusLabel(row.status)}</Pill> : <span className="owner-muted">—</span>}</td>
+                <td>{row.suspended ? <span title={row.banReason ?? undefined}><Pill tone="bad">Banned</Pill></span> : row.status ? <Pill tone={rowTone(row.status)}>{statusLabel(row.status)}</Pill> : <span className="owner-muted">—</span>}</td>
                 <td className="owner-mono">{day(row.currentPeriodEnd)}</td>
                 <td>{row.activeAddons.length === 0 ? <span className="owner-muted">—</span> : row.activeAddons.map((a) => <span key={a.planId} className="owner-feature-cell">{a.planId.replace(/_/g, ' ')}</span>)}</td>
                 <td className="owner-mono">{row.brokerAccounts}</td>
@@ -235,6 +240,8 @@ function CustomerDetail({ customerId, plans, onClose, onChanged }: { customerId:
   const [addonId, setAddonId] = useState('');
   const [addonDays, setAddonDays] = useState('30');
   const [message, setMessage] = useState('');
+  const [banReason, setBanReason] = useState('');
+  const [banShowMessage, setBanShowMessage] = useState(true);
 
   const load = useCallback(async () => {
     setError('');
@@ -288,7 +295,7 @@ function CustomerDetail({ customerId, plans, onClose, onChanged }: { customerId:
                 {s && <Chip tone="ok">{s.plan.name}</Chip>}
                 {s && <Chip tone={toneOf(s.status)}>{statusLabel(s.status)}</Chip>}
                 {d.customer.role !== 'user' && <Chip tone="warn">{d.customer.role}</Chip>}
-                {d.customer.suspended && <Chip tone="bad">Suspended</Chip>}
+                {d.customer.suspended && <Chip tone="bad">Banned</Chip>}
               </div>
             )}
           </div>
@@ -422,19 +429,43 @@ function CustomerDetail({ customerId, plans, onClose, onChanged }: { customerId:
               </Card>
 
               <Card icon={<ShieldAlert size={15} />} title="Account" className="ocd-card-danger">
-                <div className="ocd-danger">
-                  <p>{d.customer.suspended
-                    ? 'This customer is suspended and cannot sign in.'
-                    : 'Suspending blocks sign-in. Open positions are not closed.'}</p>
-                  <button type="button" className={`ocd-btn ${d.customer.suspended ? 'ocd-btn-primary' : 'ocd-btn-bad'}`} disabled={busy !== '' || d.customer.role === 'super_admin'}
-                    onClick={() => {
-                      const next = !d.customer.suspended;
-                      if (next && !window.confirm('Suspend this customer? They cannot sign in. Open positions are not closed.')) return;
-                      void act('suspend', () => ownerFetch(`/api/admin/users/${customerId}/suspended`, { method: 'PATCH', body: { suspended: next } }), next ? 'Customer suspended.' : 'Customer unsuspended.');
-                    }}>
-                    {spin('suspend')}{d.customer.suspended ? 'Unsuspend' : 'Suspend'}
-                  </button>
-                </div>
+                {d.customer.suspended ? (
+                  <div className="ocd-danger">
+                    <p>
+                      Banned on {day(d.customer.bannedAt)}. Cannot sign in and is signed out everywhere.
+                      {d.customer.banReason ? <><br />Reason: {d.customer.banReason}</> : null}
+                      <br />Blocked message: {d.customer.banShowMessage === false ? 'not shown' : 'shown'}
+                    </p>
+                    <button type="button" className="ocd-btn ocd-btn-primary" disabled={busy !== ''}
+                      onClick={() => void act('suspend', () => ownerFetch(`/api/admin/users/${customerId}/suspended`, { method: 'PATCH', body: { suspended: false } }), 'Customer unbanned. Nothing was switched back on.')}>
+                      {spin('suspend')}Unban
+                    </button>
+                  </div>
+                ) : (
+                  <div className="ocd-ban">
+                    <p className="ocd-hint">
+                      Ban: no sign-in, signed out of web and app within a minute, and every auto trade, alert, Telegram copy and push
+                      stopped. Open trades are left to their SL and target. The plan stays as it is.
+                    </p>
+                    <label className="ocd-field">
+                      <span>Reason (only you see it)</span>
+                      <input value={banReason} onChange={(e) => setBanReason(e.target.value)} placeholder="e.g. payment fraud" maxLength={300} />
+                    </label>
+                    <label className="ocd-check">
+                      <input type="checkbox" checked={banShowMessage} onChange={(e) => setBanShowMessage(e.target.checked)} />
+                      Show &quot;Your account is blocked. Contact support.&quot; to the user
+                    </label>
+                    <button type="button" className="ocd-btn ocd-btn-bad" disabled={busy !== '' || d.customer.role === 'super_admin'}
+                      onClick={() => {
+                        if (!window.confirm('Ban this customer? They are signed out everywhere and everything they run is stopped.')) return;
+                        void act('suspend', () => ownerFetch(`/api/admin/users/${customerId}/suspended`, {
+                          method: 'PATCH', body: { suspended: true, reason: banReason.trim() || undefined, showMessage: banShowMessage },
+                        }), 'Customer banned.');
+                      }}>
+                      {spin('suspend')}Ban customer
+                    </button>
+                  </div>
+                )}
               </Card>
             </div>
 

@@ -5200,6 +5200,10 @@ a { color: inherit; text-decoration: none; }
 .ocd-card-danger .ocd-card-head h3 svg { color: var(--red); }
 .ocd-danger { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .ocd-danger p { margin: 0; color: var(--muted); font-size: 12px; flex: 1 1 200px; }
+.ocd-ban { display: grid; gap: 10px; }
+.ocd-ban .ocd-btn { justify-self: start; }
+.ocd-check { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 12px; cursor: pointer; }
+.ocd .ocd-check input { width: 16px; height: 16px; padding: 0; accent-color: var(--mint); }
 
 .ocd-rows { display: grid; margin: 0; }
 .ocd-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
