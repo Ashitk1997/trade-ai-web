@@ -6529,7 +6529,59 @@ a.ia-btn { text-decoration: none; }
 .ip-card { border-radius: 14px; padding: 18px; }
 .ip-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .ip-card-head h2 { display: inline-flex; align-items: center; gap: 7px; margin: 0; font-size: 14px; }
-.ip-note { margin: -4px 0 12px; font-size: 12px; }
+.ip-note { display: flex; align-items: center; gap: 6px; margin: 0 0 12px; font-size: 12px; }
+.ip-breakup { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: 12px; }
+.ip-breakup span { display: inline-flex; align-items: center; gap: 5px; }
+.ip-breakup b { font: 600 13px var(--font-data); }
+.ip-tabs { display: flex; gap: 4px; margin: -4px -4px 14px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.ip-tabs button {
+  position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 14px;
+  border: 0; background: transparent; color: var(--muted); font: 600 13px var(--font-ui); white-space: nowrap; cursor: pointer;
+  transition: color .15s;
+}
+.ip-tabs button::after {
+  content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px;
+  background: var(--mint); transform: scaleX(0); transition: transform .2s ease;
+}
+.ip-tabs button:hover { color: var(--text-strong); }
+.ip-tabs button.ip-tab-on { color: var(--text-strong); }
+.ip-tabs button.ip-tab-on::after { transform: scaleX(1); }
+.ip-tab-count {
+  display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 99px;
+  background: var(--surface-hover); color: var(--muted); font: 600 11px var(--font-data);
+}
+.ip-tab-on .ip-tab-count { background: var(--mint-dim); color: var(--mint); }
+.ip-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.ip-history { display: flex; flex-direction: column; gap: 12px; }
+.ip-ranges { display: flex; flex-wrap: wrap; gap: 6px; }
+.ip-ranges button {
+  min-height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 99px; background: transparent;
+  color: var(--muted); font: 600 12px var(--font-ui); cursor: pointer; transition: background .15s, color .15s, border-color .15s;
+}
+.ip-ranges button:hover { color: var(--text-strong); }
+.ip-ranges button.ip-range-on { border-color: color-mix(in srgb, var(--mint) 50%, var(--line)); background: var(--mint-dim); color: var(--mint); }
+.ip-history-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ip-history-filters select, .ip-dates input {
+  min-height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface);
+  color: var(--text); font: 500 12.5px var(--font-ui);
+}
+.ip-dates { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.ip-dates input { color-scheme: dark; }
+.ip-history-spin { color: var(--muted); }
+.ip-history-summary {
+  display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 14px; border: 1px solid var(--line-soft); border-radius: 11px;
+  background: color-mix(in srgb, var(--canvas) 50%, transparent); color: var(--muted); font-size: 12.5px;
+}
+.ip-history-summary b { color: var(--text-strong); font-family: var(--font-data); }
+.ip-table tr.ip-day-row td {
+  padding: 9px 10px; background: color-mix(in srgb, var(--canvas) 60%, transparent); color: var(--text-strong);
+  font: 600 11.5px var(--font-data); letter-spacing: .02em;
+}
+.ip-table tr.ip-day-row td { box-shadow: none !important; }
+.ip-table tr.ip-day-row:hover { background: transparent; }
+.ip-day-row td > span:first-child { margin-right: 14px; }
+.ip-day-total { color: var(--muted); font-weight: 500; }
+.ip-pager { display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 4px; }
 .ip-table-wrap { overflow-x: auto; }
 .ip-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .ip-table th {
@@ -6581,4 +6633,5 @@ a.ia-btn { text-decoration: none; }
   .ip-filter { margin-right: 0; width: 100%; }
   .ip-filter button { flex: 1; }
   .ip-btn { flex: 1 1 100%; justify-content: center; }
+  .ip-tabs button { padding: 0 10px; font-size: 12px; }
 }
