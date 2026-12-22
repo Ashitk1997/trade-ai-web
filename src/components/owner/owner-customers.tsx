@@ -444,8 +444,9 @@ function CustomerDetail({ customerId, plans, onClose, onChanged }: { customerId:
                 ) : (
                   <div className="ocd-ban">
                     <p className="ocd-hint">
-                      Ban: no sign-in, signed out of web and app within a minute, and every auto trade, alert, Telegram copy and push
-                      stopped. Open trades are left to their SL and target. The plan stays as it is.
+                      Ban: no sign-in, signed out of web and app within a minute, every auto trade, alert, Telegram copy and push
+                      stopped, and MT5 accounts, Telegram and the India broker disconnected (the India broker once its last open
+                      trade has closed). Open trades are left to their SL and target. The plan stays as it is.
                     </p>
                     <label className="ocd-field">
                       <span>Reason (only you see it)</span>
