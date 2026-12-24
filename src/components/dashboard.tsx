@@ -7,7 +7,7 @@ import {
   CircleHelp, Command, Gauge, History, LayoutDashboard, LogOut, PanelLeftClose, PanelLeftOpen,
   Radio, Newspaper, Search, Settings2, ShieldCheck, Sparkles, TrendingUp, WalletCards,
   Lock, Users, Layers, ListChecks, Receipt, Server, ScrollText, Store, FileText,
- Plug,
+ Plug, BrainCircuit,
 } from 'lucide-react';
 import { OwnerConsole, type OwnerSection } from './owner/owner-console';
 import { PLAN_FEATURE_LABELS, usePlanAccess, VIEW_FEATURE } from '@/lib/plan-access';
@@ -334,7 +334,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
           {(user.role === 'admin' || user.role === 'super_admin') && (
             // Staff only while it is tested.
             <Link className={`nav-item ${view === 'india-fusion' ? 'active' : ''}`} href="/indian/fusion-agent">
-              <Sparkles size={17} /> Fusion AI Agent
+              <BrainCircuit size={17} /> India Fusion AI
             </Link>
           )}
           <span className="nav-section">FOREX MARKET</span>

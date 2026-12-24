@@ -6831,3 +6831,10 @@ a.ia-btn { text-decoration: none; }
 .ifx-until .ifx-chip { display: inline-flex; flex-direction: column; justify-content: center; height: 38px; line-height: 1.1; }
 .ifx-until .ifx-chip small { color: var(--quiet); font: 500 9px var(--font-ui); }
 .ifx-until .ifx-chip-on small { color: var(--mint); }
+.ifx-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.ifx-stat { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 11px; background: color-mix(in srgb, var(--surface-hover) 40%, transparent); }
+.ifx-stat > span { color: var(--quiet); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+.ifx-stat strong { font: 800 20px var(--font-data); color: var(--text-strong, var(--text)); }
+.ifx-stat small { color: var(--muted); font-size: 11px; }
+.ifx-subtitle { margin: 14px 0 8px; color: var(--muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.ifx-high { color: var(--amber); }

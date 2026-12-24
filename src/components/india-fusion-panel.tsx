@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BellRing, Brain, LoaderCircle, Newspaper, RefreshCw, Sparkles, TriangleAlert } from 'lucide-react';
 import {
-  ALERT_UNTIL_CHOICES, alertUntilLabel, decisionLabel, FUSION_INDICES, fusionApi, fusionDayTime, fusionTime, type FusionDecision, type FusionOverview,
-  type FusionSetting, type FusionSnapshot,
+  ALERT_UNTIL_CHOICES, alertUntilLabel, decisionLabel, EXIT_LABEL, FUSION_INDICES, fusionApi, fusionDayTime, fusionTime, type FusionDecision, type FusionOverview,
+  type FusionSetting, type FusionSnapshot, type FusionTrade, type FusionTradeStats,
 } from '@/lib/india-fusion';
 import { Card } from './india-auto-trade-panel';
 
@@ -176,6 +176,8 @@ export function IndiaFusionPanel() {
         ))}
       </div>
 
+      <PaperTrades paper={data.paper} />
+
       <Card title="Alerts sent" count={data.alerts.length} note="Newest first, last 30.">
         {data.alerts.length === 0 ? (
           <p className="ia-empty">No alert yet. Switch alerts on; the next new BUY CE / BUY PE in market hours is sent.</p>
@@ -291,6 +293,82 @@ function IndexCard({ index, row, timeline }: {
         </details>
       ) : null}
     </section>
+  );
+}
+
+const money = (value?: number) => (value === undefined ? '—' : `${value < 0 ? '−' : value > 0 ? '+' : ''}₹${Math.abs(Math.round(value)).toLocaleString('en-IN')}`);
+const pts = (value?: number) => (value === undefined ? '—' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(Math.round(value * 10) / 10)}`);
+const toneClass = (value?: number) => ((value ?? 0) > 0 ? 'ifx-up' : (value ?? 0) < 0 ? 'ifx-down' : '');
+const highOf = (trade: FusionTrade) => Math.max(trade.premiumHigh ?? 0, trade.premiumExit ?? 0, trade.lastPrice ?? 0);
+
+/** Phase 2: every alert paper-traded on its ATM option (1 lot), with totals. */
+function PaperTrades({ paper }: { paper: FusionOverview['paper'] }) {
+  return (
+    <Card title="Paper trades" count={paper.open.length} note="Every alert on its ATM option at the real price · 1 lot · P&L net of estimated charges. No orders.">
+      <div className="ifx-stats">
+        <StatsTile label="Today" stats={paper.stats.today} />
+        <StatsTile label="Last 30 days" stats={paper.stats.month} />
+        <StatsTile label="All time" stats={paper.stats.all} />
+      </div>
+      {paper.open.length ? (
+        <>
+          <h3 className="ifx-subtitle">Open</h3>
+          <div className="ifx-table-wrap">
+            <table className="ia-table ifx-table">
+              <thead><tr><th>Entry</th><th>Option</th><th>Buy</th><th>Now</th><th>High</th><th>Pts</th><th>P&amp;L</th><th>Index SL · TP1 · TP2</th></tr></thead>
+              <tbody>
+                {paper.open.map((trade) => (
+                  <tr key={trade.id}>
+                    <td>{fusionTime(trade.entryAt)}</td>
+                    <td><span className={`ifx-badge ${trade.optionType === 'CE' ? 'ifx-ce' : 'ifx-pe'}`}>{trade.underlying} {trade.strike} {trade.optionType}</span></td>
+                    <td>{rs(trade.premiumEntry)}</td>
+                    <td>{rs(trade.lastPrice)}</td>
+                    <td className="ifx-high">{rs(highOf(trade))}</td>
+                    <td className={toneClass(trade.livePoints)}>{pts(trade.livePoints)}</td>
+                    <td className={toneClass(trade.livePnl)}>{money(trade.livePnl)}</td>
+                    <td>{num(trade.spotStop)} · {num(trade.spotTarget1)}{trade.target1Done ? ' ✓' : ''} · {num(trade.spotTarget2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : null}
+      <h3 className="ifx-subtitle">Closed</h3>
+      {paper.recent.length === 0 ? (
+        <p className="ia-empty">No closed paper trade yet. Each new alert opens one.</p>
+      ) : (
+        <div className="ifx-table-wrap">
+          <table className="ia-table ifx-table">
+            <thead><tr><th>Entry</th><th>Option</th><th>Buy → Sell</th><th>High</th><th>Pts</th><th>Net P&amp;L</th><th>Exit</th></tr></thead>
+            <tbody>
+              {paper.recent.map((trade) => (
+                <tr key={trade.id}>
+                  <td>{fusionDayTime(trade.entryAt)}</td>
+                  <td><span className={`ifx-badge ${trade.optionType === 'CE' ? 'ifx-ce' : 'ifx-pe'}`}>{trade.underlying} {trade.strike} {trade.optionType}</span></td>
+                  <td>{rs(trade.premiumEntry)} → {rs(trade.premiumExit)}</td>
+                  <td className="ifx-high">{rs(highOf(trade))}</td>
+                  <td className={toneClass(trade.points)}>{pts(trade.points)}</td>
+                  <td className={toneClass(trade.netPnl)}>{money(trade.netPnl)}</td>
+                  <td>{EXIT_LABEL[trade.exitReason ?? ''] ?? '—'}{trade.target1Done && trade.exitReason !== 'TARGET' ? ' (after TP1)' : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function StatsTile({ label, stats }: { label: string; stats: FusionTradeStats }) {
+  return (
+    <div className="ifx-stat">
+      <span>{label}</span>
+      <strong className={toneClass(stats.netPnl)}>{money(stats.netPnl)}</strong>
+      <small>{stats.trades} trades · {stats.winRate}% won · {pts(stats.points)} pts</small>
+      <small>{stats.targets} TP2 · {stats.stops} SL</small>
+    </div>
   );
 }
 
