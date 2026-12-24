@@ -475,7 +475,7 @@ function RecentAlerts({ signals }: { signals: AlertSignal[] }) {
       {signals.length === 0 ? <p className="ia-empty">No alert sent yet.</p> : (
         <div className="open-positions-table-wrap">
           <table className="open-positions-table ia-table">
-            <thead><tr><th>Time</th><th>Strategy</th><th>Option</th><th>Entry · SL · Target</th><th>Status</th><th>Points</th></tr></thead>
+            <thead><tr><th>Time</th><th>Strategy</th><th>Option</th><th>Entry · SL · Target</th><th>Status</th><th>Points</th><th>Premium</th><th>High · 1 lot</th></tr></thead>
             <tbody>
               {signals.map((s) => {
                 const status = signalStatus(s);
@@ -493,6 +493,22 @@ function RecentAlerts({ signals }: { signals: AlertSignal[] }) {
                     <td>{num(s.spotEntry)} · {num(s.spotStop)} · {s.spotTarget1 === undefined ? '' : `${num(s.spotTarget1)} / `}{num(s.spotTarget)}</td>
                     <td><span className={`ia-reason ia-reason-${status.tone === 'live' ? 'good' : status.tone}`}>{status.label}</span></td>
                     <td style={s.points === undefined ? undefined : pointsTone(s.points)}>{s.points === undefined ? '—' : pointsText(s.points)}</td>
+                    <td>
+                      {s.premiumEntry === undefined ? <span className="ia-muted">—</span> : (
+                        <>
+                          ₹{s.premiumEntry}{s.premiumExit === undefined ? '' : ` → ₹${s.premiumExit}`}
+                          {s.optionPoints === undefined ? null : <small className="ip-sub" style={pointsTone(s.optionPoints)}>{pointsText(s.optionPoints)}</small>}
+                        </>
+                      )}
+                    </td>
+                    <td>
+                      {s.premiumHigh === undefined ? <span className="ia-muted">—</span> : (
+                        <>
+                          <span className="ip-high">₹{s.premiumHigh} <b>{pointsText(s.highPoints ?? 0)}</b></span>
+                          {s.highPnl === undefined ? null : <small className="ip-sub" style={pointsTone(s.highPnl)}>₹{s.highPnl.toLocaleString('en-IN')}{s.lotSize ? ` · ${s.lotSize} qty` : ''}</small>}
+                        </>
+                      )}
+                    </td>
                   </tr>
                 );
               })}
@@ -500,7 +516,7 @@ function RecentAlerts({ signals }: { signals: AlertSignal[] }) {
           </table>
         </div>
       )}
-      {signals.length ? <p className="ia-muted ia-rows-note">Last 50 alerts. Points are index points; with TP1, half counts at TP1.</p> : null}
+      {signals.length ? <p className="ia-muted ia-rows-note">Last 50 alerts. Points are index points; with TP1, half counts at TP1. High = best option price after the entry, for 1 lot.</p> : null}
     </section>
   );
 }

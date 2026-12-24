@@ -6651,6 +6651,11 @@ a.ia-btn { text-decoration: none; }
 .ipx-tile b { color: var(--text-strong); font: 700 18px var(--font-data); }
 .ipx-tile-up b { color: var(--mint); }
 .ipx-tile-down b { color: var(--red); }
+.ipx-tile-high { border-color: color-mix(in srgb, var(--amber) 35%, var(--line-soft)); }
+.ipx-tile-high b { color: var(--amber); }
+.ip-high { font-family: var(--font-data); font-size: 12px; color: var(--muted); }
+.ip-high b { color: var(--amber); }
+.ip-toolbar-end { justify-content: flex-end; }
 .ipx-tile small { overflow: hidden; color: var(--quiet); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .ipx-split { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr); gap: 10px; }
 .ipx-split > :only-child { grid-column: 1 / -1; }

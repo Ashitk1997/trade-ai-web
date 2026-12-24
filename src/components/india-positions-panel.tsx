@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock, LoaderCircle, Receipt, TrendingDown, TrendingUp, Wallet, X, Zap } from 'lucide-react';
 import {
   indiaApi as api, istTime, rupees, tone,
-  type HistoryResult, type IndiaClosedPosition, type IndiaPosition, type IndiaPositionHistory, type IndiaPositions, type PositionFilter,
+  type HighFields, type HistoryResult, type IndiaClosedPosition, type IndiaPosition, type IndiaPositionHistory, type IndiaPositions, type PositionFilter,
 } from '@/lib/india-auto-trade';
 import { ConfirmActionDialog } from './confirm-action-dialog';
 import { ClosedInsights, ReportActions } from './india-closed-insights';
@@ -72,6 +72,7 @@ export function IndiaPositionsPanel() {
   const [filter, setFilter] = useState<PositionFilter>('ALL');
   const [tab, setTab] = useState<Tab>('OPEN');
   const [confirm, setConfirm] = useState<Which | null>(null);
+  const [cancelAll, setCancelAll] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   const load = useCallback(async () => {
@@ -127,6 +128,36 @@ export function IndiaPositionsPanel() {
       setActionError(error instanceof Error ? error.message : 'Could not close the position.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function cancelOne(id: string) {
+    setBusy(true);
+    setActionError('');
+    try {
+      const result = await api<{ cancelled: number; closing: number }>(`trades/${id}/cancel`, 'POST');
+      setNotice(result.closing ? 'The buy order was already sent: the option is sold as soon as it fills.' : 'Setup cancelled. The strategy keeps looking for the next one.');
+      await load();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not cancel the setup.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelWaiting() {
+    setBusy(true);
+    setActionError('');
+    try {
+      const result = await api<{ cancelled: number; closing: number }>('positions/cancel-waiting', 'POST', { mode: filter });
+      setNotice(`${result.cancelled} ${result.cancelled === 1 ? 'setup' : 'setups'} cancelled${
+        result.closing ? `; ${result.closing} with a buy order already sent will be sold as soon as it fills` : ''}.`);
+      await load();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not cancel the setups.');
+    } finally {
+      setBusy(false);
+      setCancelAll(false);
     }
   }
 
@@ -227,12 +258,20 @@ export function IndiaPositionsPanel() {
           ) : null}
         </div>
 
+        {tab === 'WAITING' && waiting.length ? (
+          <div className="ip-toolbar ip-toolbar-end">
+            <button type="button" className="ip-btn ip-btn-loss" disabled={busy} onClick={() => setCancelAll(true)}>
+              <X size={15} /> Cancel all waiting <span className="ip-btn-count">{waiting.length}</span>
+            </button>
+          </div>
+        ) : null}
+
         {tab === 'OPEN' ? (
           <OpenTable rows={open} filter={filter} busy={busy} onClose={(id) => void closeOne(id)} />
         ) : tab === 'CLOSED' ? (
           <ClosedHistory filter={filter} closedToday={data.summary.closed} />
         ) : (
-          <WaitingTable rows={waiting} filter={filter} />
+          <WaitingTable rows={waiting} filter={filter} busy={busy} onCancel={(id) => void cancelOne(id)} />
         )}
       </section>
 
@@ -246,6 +285,15 @@ export function IndiaPositionsPanel() {
         confirmLabel={confirm === 'PROFIT' ? 'Close profitable' : 'Close losing'}
         onCancel={() => setConfirm(null)}
         onConfirm={() => { if (confirm) void closeAll(confirm); }}
+      />
+      <ConfirmActionDialog
+        open={cancelAll}
+        busy={busy}
+        title="Cancel all waiting setups?"
+        subtitle={`${waiting.length} ${waiting.length === 1 ? 'setup' : 'setups'} not bought yet${filter === 'ALL' ? '' : ` (${filter.toLowerCase()})`} will be cancelled. Your strategies keep running and look for the next setup. A live buy order already sent is sold as soon as it fills.`}
+        confirmLabel="Cancel setups"
+        onCancel={() => setCancelAll(false)}
+        onConfirm={() => void cancelWaiting()}
       />
     </div>
   );
@@ -271,6 +319,17 @@ function PnlCell({ pnl, charges, netPnl, live }: { pnl?: number; charges?: numbe
   );
 }
 
+/** Best option price since the entry, its points, and the rupees had the whole quantity been held to it. */
+function HighCell({ row }: { row: HighFields & { entryPrice?: number } }) {
+  if (row.premiumHigh === undefined) return <td className="ia-muted">—</td>;
+  return (
+    <td>
+      <span className="ip-high">₹{num(row.premiumHigh)} <b>{signedPts(row.highPoints)}</b></span>
+      <small className="ip-sub">{row.highPnl === undefined ? '' : <b style={tone(row.highPnl)}>{rupees(row.highPnl)}</b>}</small>
+    </td>
+  );
+}
+
 function OpenTable({ rows, filter, busy, onClose }: { rows: IndiaPosition[]; filter: PositionFilter; busy: boolean; onClose: (id: string) => void }) {
   if (!rows.length) return <Empty text="No open India position" filter={filter} />;
   return (
@@ -284,6 +343,7 @@ function OpenTable({ rows, filter, busy, onClose }: { rows: IndiaPosition[]; fil
             <th>Capital</th>
             <th>Points</th>
             <th>P&amp;L</th>
+            <th>High</th>
             <th>Index SL · TP</th>
             <th aria-label="Close" />
           </tr>
@@ -308,6 +368,7 @@ function OpenTable({ rows, filter, busy, onClose }: { rows: IndiaPosition[]; fil
                 <td><b>{money(row.capital)}</b>{row.target1Done ? <small className="ip-sub">half sold at TP1</small> : null}</td>
                 <td style={tone(row.points ?? 0)}>{signedPts(row.points)}</td>
                 <PnlCell pnl={row.pnl} charges={row.charges} netPnl={row.netPnl} live />
+                <HighCell row={row} />
                 <td>
                   <span className="ip-levels">
                     SL {num(row.target1Done ? row.spotEntry : row.spotStop)}{row.target1Done ? ' (cost)' : ''} · TP {num(row.spotTarget)}
@@ -463,6 +524,7 @@ function ClosedHistory({ filter, closedToday }: { filter: PositionFilter; closed
                 <th>Capital</th>
                 <th>Points</th>
                 <th>P&amp;L</th>
+                <th>High</th>
                 <th>Exit</th>
               </tr>
             </thead>
@@ -472,7 +534,7 @@ function ClosedHistory({ filter, closedToday }: { filter: PositionFilter; closed
                 <tbody key={group.day}>
                   {many ? (
                     <tr className="ip-day-row">
-                      <td colSpan={7}>
+                      <td colSpan={8}>
                         <span>{dayTitle(group.day)}</span>
                         {total ? (
                           <span className="ip-day-total">
@@ -536,6 +598,7 @@ function ClosedRow({ row }: { row: IndiaClosedPosition }) {
       <td><b>{money(row.capital)}</b></td>
       <td style={tone(row.points ?? 0)}>{signedPts(row.points)}</td>
       <PnlCell pnl={row.pnl} charges={row.charges} netPnl={row.netPnl} />
+      <HighCell row={row} />
       <td>
         <span className={`ip-exit ip-exit-${exitTone(row.exitReason)}`}><CheckCircle2 size={11} /> {EXIT_LABEL[row.exitReason ?? ''] ?? row.exitReason ?? '—'}</span>
         <small className="ip-sub">{istTime(row.entryAt)} → {istTime(row.exitAt)}</small>
@@ -544,11 +607,13 @@ function ClosedRow({ row }: { row: IndiaClosedPosition }) {
   );
 }
 
-function WaitingTable({ rows, filter }: { rows: IndiaPositions['waiting']; filter: PositionFilter }) {
+function WaitingTable({ rows, filter, busy, onCancel }: {
+  rows: IndiaPositions['waiting']; filter: PositionFilter; busy: boolean; onCancel: (id: string) => void;
+}) {
   if (!rows.length) return <Empty text="No setup waiting for entry" filter={filter} />;
   return (
     <>
-      <p className="ia-muted ip-note"><Clock size={12} /> Not bought yet, so the close buttons leave these alone. Stop a strategy on the Auto trade page to cancel its setup.</p>
+      <p className="ia-muted ip-note"><Clock size={12} /> Not bought yet. Cancel one, or all with the button above; the strategy keeps running and looks for the next setup.</p>
       <div className="ip-table-wrap">
         <table className="ip-table">
           <thead>
@@ -560,6 +625,7 @@ function WaitingTable({ rows, filter }: { rows: IndiaPositions['waiting']; filte
               <th>Est. premium</th>
               <th>Capital</th>
               <th>Since</th>
+              <th aria-label="Cancel" />
             </tr>
           </thead>
           <tbody>
@@ -581,6 +647,11 @@ function WaitingTable({ rows, filter }: { rows: IndiaPositions['waiting']; filte
                 <td>{row.premium === undefined ? '—' : `~₹${num(row.premium)}`}</td>
                 <td><b>{row.capital === undefined ? '—' : `~${money(row.capital)}`}</b></td>
                 <td>{istTime(row.createdAt)}</td>
+                <td>
+                  <button type="button" className="ia-btn ia-btn-sm" disabled={busy} onClick={() => onCancel(row.id)} aria-label={`Cancel ${row.underlying} setup`}>
+                    <X size={12} /> Cancel
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>

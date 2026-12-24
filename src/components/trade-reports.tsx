@@ -33,6 +33,11 @@ type TradeRow = {
   pips: number;
   usd: number;
   inr: number;
+  /** Best price while open, and what it would have made there. Not on older trades. */
+  highPrice?: number;
+  highPips?: number;
+  highUsd?: number;
+  highInr?: number;
   closedAt?: string;
 };
 type Report = {
@@ -41,7 +46,10 @@ type Report = {
   pipRule: string;
   trades: TradeRow[];
   byStrategy?: StrategyBucket[];
-  totals: { trades: number; wins: number; losses: number; pips: number; usd: number; inr: number };
+  totals: {
+    trades: number; wins: number; losses: number; pips: number; usd: number; inr: number;
+    high?: { trades: number; pips: number; usd: number; inr: number; missedUsd: number };
+  };
   message?: string;
 };
 
@@ -150,12 +158,18 @@ export function TradeReports() {
             <article className="metric-panel"><div className="metric-top"><span>PIPS</span></div><strong>{money(report?.totals.pips ?? 0)}</strong><small>XAU 0.1 · JPY 0.01 · FX 0.0001 / pip</small></article>
             <article className="metric-panel"><div className="metric-top"><span>USD</span></div><strong>{money(report?.totals.usd ?? 0)}</strong><small>Total profit and loss</small></article>
             <article className="metric-panel"><div className="metric-top"><span>INR</span></div><strong>{money(report?.totals.inr ?? 0)}</strong><small>At {report?.usdInr ?? usdInr} per dollar</small></article>
+            {report?.totals.high ? (
+              <>
+                <article className="metric-panel"><div className="metric-top"><span>HIGH P&amp;L</span></div><strong className="pos">{money(report.totals.high.usd)} USD</strong><small>{money(report.totals.high.pips)} pips · ₹{money(report.totals.high.inr)} · held to the best price</small></article>
+                <article className="metric-panel"><div className="metric-top"><span>MISSED PROFIT</span></div><strong>{money(report.totals.high.missedUsd)} USD</strong><small>High P&amp;L − P&amp;L · {report.totals.high.trades} trades</small></article>
+              </>
+            ) : null}
           </div>
           <div className="open-positions-table-wrap">
             <table className="open-positions-table">
               <thead>
                 <tr>
-                  <th>Time</th><th>Strategy</th><th>Side</th><th>Entry</th><th>SL</th><th>TP1</th><th>TP2</th><th>Exit</th><th>Result</th><th>Pips</th><th>USD</th><th>INR</th>
+                  <th>Time</th><th>Strategy</th><th>Side</th><th>Entry</th><th>SL</th><th>TP1</th><th>TP2</th><th>Exit</th><th>Result</th><th>Pips</th><th>USD</th><th>INR</th><th>High</th><th>High USD</th>
                 </tr>
               </thead>
               <tbody>
@@ -173,10 +187,12 @@ export function TradeReports() {
                     <td className={row.pips >= 0 ? 'pos' : 'neg'}>{money(row.pips)}</td>
                     <td className={row.usd >= 0 ? 'pos' : 'neg'}>{money(row.usd)}</td>
                     <td className={row.inr >= 0 ? 'pos' : 'neg'}>{money(row.inr)}</td>
+                    <td>{row.highPrice === undefined ? '—' : `${row.highPrice} · ${money(row.highPips ?? 0)} pips`}</td>
+                    <td className="pos">{row.highUsd === undefined ? '—' : money(row.highUsd)}</td>
                   </tr>
                 ))}
                 {(report?.trades.length ?? 0) === 0 && (
-                  <tr><td colSpan={12}>No closed auto-trades in this period yet. Counts appear after MT5 positions close (SL, TP, or manual).</td></tr>
+                  <tr><td colSpan={14}>No closed auto-trades in this period yet. Counts appear after MT5 positions close (SL, TP, or manual).</td></tr>
                 )}
               </tbody>
             </table>

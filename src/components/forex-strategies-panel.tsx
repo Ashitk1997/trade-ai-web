@@ -747,7 +747,7 @@ function RecentAlerts({ signals }: { signals: ForexAlertSignal[] }) {
       {signals.length === 0 ? <p className="ia-empty">No alert sent yet.</p> : (
         <div className="open-positions-table-wrap">
           <table className="open-positions-table ia-table">
-            <thead><tr><th>Time</th><th>Strategy</th><th>Symbol</th><th>Entry · SL · TP1 / TP2</th><th>Status</th><th>Pips</th></tr></thead>
+            <thead><tr><th>Time</th><th>Strategy</th><th>Symbol</th><th>Entry · SL · TP1 / TP2</th><th>Status</th><th>Pips</th><th>High</th></tr></thead>
             <tbody>
               {signals.map((s) => {
                 const status = forexSignalStatus(s);
@@ -767,6 +767,11 @@ function RecentAlerts({ signals }: { signals: ForexAlertSignal[] }) {
                       {s.mt5Error ? <small className="ia-error" title={s.mt5Error}> MT5 failed</small> : null}
                     </td>
                     <td style={s.pips === undefined ? undefined : pipsTone(s.pips)}>{s.pips === undefined ? '—' : pipsText(s.pips)}</td>
+                    <td>
+                      {s.priceHigh === undefined ? <span className="ia-muted">—</span> : (
+                        <span className="ip-high">{price(s.priceHigh)} <b>{pipsText(s.highPips ?? 0)}</b></span>
+                      )}
+                    </td>
                   </tr>
                 );
               })}

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Award, FileSpreadsheet, FileText, LoaderCircle, Send, ShieldAlert, Target, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { Award, FileSpreadsheet, Rocket, FileText, LoaderCircle, Send, ShieldAlert, Target, TrendingDown, TrendingUp, X } from 'lucide-react';
 import {
   indiaApi as api, rupees, tone,
   type HistoryInsights, type IndiaPositionHistory, type ReportChats, type ReportFile,
@@ -109,6 +109,10 @@ export function ClosedInsights({ history }: { history: IndiaPositionHistory }) {
     { icon: <ShieldAlert size={13} />, label: 'Max drawdown', value: k.maxDrawdown ? whole(-k.maxDrawdown) : '—', tone: k.maxDrawdown ? -1 : 0 },
     { icon: <Award size={13} />, label: 'Best trade', value: k.best ? whole(k.best.netPnl) : '—', sub: k.best ? `${k.best.contract} · ${shortDay(k.best.tradingDay)}` : '', tone: 1 },
     { icon: <X size={13} />, label: 'Worst trade', value: k.worst ? whole(k.worst.netPnl) : '—', sub: k.worst ? `${k.worst.contract} · ${shortDay(k.worst.tradingDay)}` : '', tone: -1 },
+    ...(k.high?.trades ? [
+      { icon: <Rocket size={13} />, label: 'High P&L', value: whole(k.high.pnl), sub: `${k.high.points > 0 ? '+' : ''}${Math.round(k.high.points * 100) / 100} pts · held to the best price`, tone: 2 },
+      { icon: <Rocket size={13} />, label: 'Missed profit', value: rupees(Math.round(k.high.missed)).replace(/^[+]/, ''), sub: `High P&L − P&L · ${k.high.trades} ${k.high.trades === 1 ? 'trade' : 'trades'}`, tone: 2 },
+    ] : []),
   ] : [];
   const bestGroup = Math.max(1, ...(k?.byStrategy ?? []).map((g) => Math.abs(g.netPnl)));
 
@@ -132,7 +136,7 @@ export function ClosedInsights({ history }: { history: IndiaPositionHistory }) {
         <>
           <div className="ipx-tiles">
             {tiles.map((tile) => (
-              <div key={tile.label} className={`ipx-tile ${tile.tone > 0 ? 'ipx-tile-up' : tile.tone < 0 ? 'ipx-tile-down' : ''}`}>
+              <div key={tile.label} className={`ipx-tile ${tile.tone === 2 ? 'ipx-tile-high' : tile.tone > 0 ? 'ipx-tile-up' : tile.tone < 0 ? 'ipx-tile-down' : ''}`}>
                 <span className="ipx-label">{tile.icon} {tile.label}</span>
                 <b>{tile.value}</b>
                 {tile.sub ? <small>{tile.sub}</small> : null}
