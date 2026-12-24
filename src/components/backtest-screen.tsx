@@ -459,7 +459,7 @@ export function BacktestScreen() {
     else if (strategyId === 'GOLD_SCALP_H1' || strategyId === 'XAUUSD_MRPC_SWING') setTimeframe('16385');
     else if (strategyId === 'XAUUSD_MRPC_SWING_H4') setTimeframe('16388');
     else if (strategyId === 'GOLD_SCALP_M5' || strategyId === 'XAUUSD_MRPC_SCALP') setTimeframe('5');
-    else if (strategyId === 'XAUUSD_SESSION_BREAKOUT' || strategyId === 'BREAKOUT_RETEST_FIB' || strategyId === 'PDH_PDL_FVG_FIB' || strategyId === 'PDH_PDL_BREAKOUT_FVG') setTimeframe('15');
+    else if (strategyId === 'XAUUSD_SESSION_BREAKOUT' || strategyId === 'BREAKOUT_RETEST_FIB' || strategyId === 'PDH_PDL_FVG_FIB' || strategyId === 'PDH_PDL_BREAKOUT_FVG' || strategyId === 'PDH_PDL_MID_SWEEP') setTimeframe('15');
     else setTimeframe('5');
     if (strategyId === 'PDH_PDL_FVG_FIB') setBacktestExitMode('TP3');
     if (strategyId === 'PDH_PDL_BREAKOUT_FVG') setBacktestExitMode('TP2');

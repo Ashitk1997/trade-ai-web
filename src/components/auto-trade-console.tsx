@@ -81,6 +81,7 @@ type StrategyId =
   | 'BREAKOUT_RETEST_FIB'
   | 'PDH_PDL_FVG_FIB'
   | 'PDH_PDL_BREAKOUT_FVG'
+  | 'PDH_PDL_MID_SWEEP'
   | 'GOLD_SCALP'
   | 'GOLD_SCALP_H1'
   | 'GOLD_SCALP_M5'
@@ -349,7 +350,7 @@ function defaultTimeframeForStrategy(id: string): string {
   if (id === 'XAUUSD_MRPC_SWING_H4') return '16388';
   if (id === 'SMC_GOLD_PRO' || id === 'SMC_GOLD_CHALLENGE') return '15';
   if (id === 'MSM_SCALP') return '1';
-  if (id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'PDH_PDL_BREAKOUT_FVG' || id === 'XAUUSD_SESSION_BREAKOUT') return '15';
+  if (id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'PDH_PDL_BREAKOUT_FVG' || id === 'PDH_PDL_MID_SWEEP' || id === 'XAUUSD_SESSION_BREAKOUT') return '15';
   return '5';
 }
 
