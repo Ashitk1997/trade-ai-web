@@ -6838,3 +6838,6 @@ a.ia-btn { text-decoration: none; }
 .ifx-stat small { color: var(--muted); font-size: 11px; }
 .ifx-subtitle { margin: 14px 0 8px; color: var(--muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
 .ifx-high { color: var(--amber); }
+.ifx-chat .ins-chat-select { flex: 1; min-width: 0; display: flex; gap: 8px; }
+.ifx-chat select { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--field-border, var(--line)); border-radius: 9px; background: var(--field-bg, var(--surface-raised)); color: var(--text); font: 500 12px var(--font-ui); }
+.ifx-chat select:focus { outline: none; border-color: var(--mint); }

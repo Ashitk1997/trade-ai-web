@@ -6,7 +6,10 @@ import {
   ALERT_UNTIL_CHOICES, alertUntilLabel, decisionLabel, EXIT_LABEL, FUSION_INDICES, fusionApi, fusionDayTime, fusionTime, type FusionDecision, type FusionOverview,
   type FusionSetting, type FusionSnapshot, type FusionTrade, type FusionTradeStats,
 } from '@/lib/india-fusion';
+import Link from 'next/link';
+import { parseGroupList, tgFetchJson } from '@/lib/telegram-group-signals-fetch';
 import { Card } from './india-auto-trade-panel';
+import { TelegramChatSelect, type TelegramChat } from './telegram-chat-select';
 
 const REFRESH_MS = 30_000;
 const num = (value?: number) => (value === undefined ? '—' : value.toLocaleString('en-IN', { maximumFractionDigits: 2 }));
@@ -22,6 +25,14 @@ export function IndiaFusionPanel() {
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState<'' | 'save' | 'refresh'>('');
+  const [groups, setGroups] = useState<TelegramChat[] | null>(null);
+
+  // The user's Telegram groups, synced under Telegram auto trade. Without a connected Telegram the list is empty.
+  useEffect(() => {
+    void tgFetchJson('groups')
+      .then(({ ok, payload }) => setGroups(ok ? parseGroupList(payload).map(({ chatId, title }) => ({ chatId, title })) : []))
+      .catch(() => setGroups([]));
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -160,13 +171,18 @@ export function IndiaFusionPanel() {
             <span><Brain size={13} /> AI explanation</span>
           </label>
           <form className="ifx-chat" onSubmit={(event) => { event.preventDefault(); void save({}); }}>
-            <input
-              value={draft.telegramChatId} placeholder="Telegram chat ID (empty: India alerts chat)"
-              onChange={(event) => setDraft({ ...draft, telegramChatId: event.target.value })}
+            <TelegramChatSelect
+              value={draft.telegramChatId} onChange={(chat) => setDraft({ ...draft, telegramChatId: chat })} groups={groups ?? []}
+              emptyLabel="India alerts group (default)" label="Telegram group for India Fusion alerts"
             />
-            <button type="submit" className="ia-btn ia-btn-primary" disabled={busy !== ''}>Save</button>
+            <button type="submit" className="ia-btn ia-btn-primary" disabled={busy !== ''}>Save group</button>
           </form>
         </div>
+        {groups && groups.length === 0 ? (
+          <p className="ia-muted">
+            No groups found. Connect Telegram and tap Sync groups under <Link href="/forex/telegram-auto-trade">Telegram auto trade</Link>, or pick “Enter a chat ID…”.
+          </p>
+        ) : null}
         {draft.lastError ? <p className="ia-error"><TriangleAlert size={13} /> {draft.lastError}</p> : null}
       </Card>
 
