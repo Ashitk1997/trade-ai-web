@@ -34,6 +34,7 @@ import { EconomicNewsPanel } from './economic-news-panel';
 import { FusionAgentPanel } from './fusion-agent-panel';
 import { ForexStrategiesPanel } from './forex-strategies-panel';
 import { IndiaAutoTradePanel } from './india-auto-trade-panel';
+import { IndiaFusionPanel } from './india-fusion-panel';
 import { IndiaPositionsPanel } from './india-positions-panel';
 import { IndiaStrategiesPanel } from './india-strategies-panel';
 import { NotificationsPanel } from './notifications-panel';
@@ -66,6 +67,7 @@ type DashboardView =
   | 'india-strategies'
   | 'india-auto-trade'
   | 'india-positions'
+  | 'india-fusion'
   | 'news';
 type ApiStatus = 'checking' | 'online' | 'offline';
 
@@ -140,6 +142,14 @@ const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: s
     subtitle: 'Every open India trade with its profit or loss now. Close the profitable or the losing ones in one click.',
     footer: 'INDIA POSITIONS',
     phase: 'LIVE',
+  },
+  'india-fusion': {
+    crumb: 'India Fusion AI',
+    eyebrow: 'NIFTY · BANKNIFTY · SENSEX',
+    title: 'India Fusion AI',
+    subtitle: 'Candles, option chain and news scored into one BUY CE / BUY PE / WAIT call, with Telegram alerts.',
+    footer: 'INDIA FUSION AI',
+    phase: 'TEST',
   },
   news: {
     crumb: 'Economic news',
@@ -321,6 +331,12 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
               <ListChecks size={17} /> Positions
             </Link>
           )}
+          {(user.role === 'admin' || user.role === 'super_admin') && (
+            // Staff only while it is tested.
+            <Link className={`nav-item ${view === 'india-fusion' ? 'active' : ''}`} href="/indian/fusion-agent">
+              <Sparkles size={17} /> Fusion AI Agent
+            </Link>
+          )}
           <span className="nav-section">FOREX MARKET</span>
           <Link className={`nav-item ${view === 'accounts' ? 'active' : ''}`} href="/brokers/accounts"><WalletCards size={17} /> Broker accounts</Link>
           <Link className={navClass('fusion-agent')} href={navHref('fusion-agent', '/forex/fusion-agent')}><Sparkles size={17} /> Fusion AI Agent{lockMark('fusion-agent')}</Link>
@@ -406,7 +422,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
               <Link className="connect-button active-connect" href="/forex/chart"><CandlestickChart size={16} /> Full chart</Link>
             ) : view === 'auto-trade' ? (
               <Link className="connect-button active-connect" href="/forex/chart"><CandlestickChart size={16} /> Chart</Link>
-            ) : view === 'owner' || view === 'india-auto-trade' ? null : view === 'india-positions' ? (
+            ) : view === 'owner' || view === 'india-auto-trade' || view === 'india-fusion' ? null : view === 'india-positions' ? (
               <Link className="connect-button active-connect" href="/indian/auto-trade"><CandlestickChart size={16} /> Auto trade</Link>
             ) : (
               <Link className="connect-button active-connect" href="/brokers/accounts"><ArrowDownToLine size={16} /> Connect account</Link>
@@ -544,6 +560,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
           )}
           {view === 'india-auto-trade' && <IndiaAutoTradePanel />}
           {view === 'india-positions' && <IndiaPositionsPanel />}
+          {view === 'india-fusion' && (user.role === 'admin' || user.role === 'super_admin') && <IndiaFusionPanel />}
           {view === 'india-strategies' && <IndiaStrategiesPanel />}
 
           {view === 'fusion-agent' && (
