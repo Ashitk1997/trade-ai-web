@@ -10,6 +10,7 @@ export type PlanFeature =
   | 'candlestick'
   | 'india_candlestick'
   | 'india_auto_trade'
+  | 'india_fusion'
   | 'fusion_agent'
   | 'multi_trade'
   | 'backtest'
@@ -22,6 +23,7 @@ export const PLAN_FEATURE_LABELS: Record<PlanFeature, string> = {
   candlestick: 'Candlestick strategies',
   india_candlestick: 'India Index Strategies alerts',
   india_auto_trade: 'India auto trade',
+  india_fusion: 'India Fusion AI agent',
   fusion_agent: 'Fusion AI agent',
   multi_trade: 'Multi-account trade',
   backtest: 'Backtest',
@@ -52,6 +54,8 @@ export type PlanAccess = {
   indiaOpen: boolean;
   /** India auto trade is sold separately, so it is locked without a paid plan also when plans are not enforced. */
   indiaLocked: boolean;
+  /** India Fusion AI is in a paid plan or add-on (sold with India, never free). */
+  indiaFusion: boolean;
   /** True when the page or feature is usable (always true until loaded or when not enforced). */
   allows: (feature: PlanFeature | undefined) => boolean;
 };
@@ -103,6 +107,7 @@ export function usePlanAccess(role?: string): PlanAccess {
     trialDaysLeft: data?.trial?.active ? data.trial.marketDaysRemaining : undefined,
     indiaOpen: Boolean(data?.indiaOpen),
     indiaLocked: Boolean(data?.paidFeatures && !data.paidFeatures.includes('india_auto_trade')),
+    indiaFusion: Boolean(data?.paidFeatures?.includes('india_fusion')),
     allows: (feature) => !feature || !enforced || features.includes(feature),
   };
 }

@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Trash2, X } from 'lucide-react';
-import { exitText, indiaApi, istTime, rupees, tone, trailText, type Overview, type TrailSettings } from '@/lib/india-auto-trade';
+import { exitText, indiaApi, istTime, rupees, tone, trailText, type Overview, type ReportFile, type TrailSettings } from '@/lib/india-auto-trade';
 import { IndiaBacktestForm } from './india-backtest-form';
+import { ReportDownloads } from './report-downloads';
 
 type Summary = {
   setups: number; trades: number; noData: number; wins: number; winRate: number;
@@ -160,7 +161,12 @@ export function IndiaBacktestSection({ data }: { data: Overview }) {
         })}
       </div>
 
-      {detail?.summary ? <RunReport key={detail._id} run={detail} title={name(detail)} itemName={itemName} /> : null}
+      {detail?.summary ? (
+        <>
+          <ReportDownloads key={`dl-${detail._id}`} load={(format) => indiaApi<ReportFile>(`backtests/${detail._id}/export?format=${format}`)} />
+          <RunReport key={detail._id} run={detail} title={name(detail)} itemName={itemName} />
+        </>
+      ) : null}
     </section>
   );
 }

@@ -188,6 +188,9 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
   const isOwnerView = view === 'owner' && isSuper;
   const meta = view === 'owner' ? { ...viewMeta.owner, ...OWNER_TITLES[ownerSection] } : viewMeta[view];
   const access = usePlanAccess(user.role);
+  const staff = user.role === 'admin' || user.role === 'super_admin';
+  /** India Fusion AI is sold with India: locked until a paid plan or add-on has it (staff never). */
+  const fusionLocked = !staff && access.loaded && !access.indiaFusion;
   const lockedFeature = VIEW_FEATURE[view] && !access.allows(VIEW_FEATURE[view]) ? VIEW_FEATURE[view] : undefined;
   /** Trading nav item: shows a lock and opens Billing when the plan does not include the page. */
   const navClass = (v: DashboardView) => `nav-item ${view === v ? 'active' : ''}${access.allows(VIEW_FEATURE[v]) ? '' : ' nav-locked'}`;
@@ -331,10 +334,11 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
               <ListChecks size={17} /> Positions
             </Link>
           )}
-          {(user.role === 'admin' || user.role === 'super_admin') && (
-            // Staff only while it is tested.
-            <Link className={`nav-item ${view === 'india-fusion' ? 'active' : ''}`} href="/indian/fusion-agent">
+          {(access.indiaOpen || user.role === 'admin' || user.role === 'super_admin') && (
+            // Sold with the India plan and add-on; staff always have it.
+            <Link className={`nav-item ${view === 'india-fusion' ? 'active' : ''}${fusionLocked ? ' nav-locked' : ''}`} href="/indian/fusion-agent">
               <BrainCircuit size={17} /> India Fusion AI
+              {fusionLocked && <Lock size={13} className="nav-lock" aria-label="Not in your plan" />}
             </Link>
           )}
           <span className="nav-section">FOREX MARKET</span>
@@ -560,7 +564,16 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
           )}
           {view === 'india-auto-trade' && <IndiaAutoTradePanel />}
           {view === 'india-positions' && <IndiaPositionsPanel />}
-          {view === 'india-fusion' && (user.role === 'admin' || user.role === 'super_admin') && <IndiaFusionPanel />}
+          {view === 'india-fusion' && (fusionLocked ? (
+            <div className="ia-upsell">
+              <BrainCircuit size={18} />
+              <div>
+                <strong>Your plan does not include India Fusion AI</strong>
+                <span>It scores NIFTY, BANKNIFTY and SENSEX from candles, the option chain and news, and sends BUY CE / BUY PE alerts. It comes with the India plan and add-on.</span>
+              </div>
+              <Link className="ia-btn ia-btn-primary" href="/billing?feature=india_fusion">See plans</Link>
+            </div>
+          ) : <IndiaFusionPanel />)}
           {view === 'india-strategies' && <IndiaStrategiesPanel />}
 
           {view === 'fusion-agent' && (

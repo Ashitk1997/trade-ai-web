@@ -1,23 +1,30 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { BellRing, Brain, LoaderCircle, Newspaper, RefreshCw, Sparkles, TriangleAlert } from 'lucide-react';
-import {
-  ALERT_UNTIL_CHOICES, alertUntilLabel, decisionLabel, EXIT_LABEL, FUSION_INDICES, fusionApi, fusionDayTime, fusionTime, type FusionDecision, type FusionOverview,
-  type FusionSetting, type FusionSnapshot, type FusionTrade, type FusionTradeStats,
-} from '@/lib/india-fusion';
+import { useCallback, useEffect, useId, useState } from 'react';
 import Link from 'next/link';
+import {
+  BellRing, Brain, BrainCircuit, ChevronDown, Clock, Database, LoaderCircle, Newspaper, Radio, RefreshCw, Send, Target,
+  TriangleAlert, Wallet,
+} from 'lucide-react';
+import {
+  ALERT_UNTIL_CHOICES, alertUntilLabel, decisionLabel, EXIT_LABEL, FUSION_INDICES, fusionApi, fusionDayTime, fusionTime,
+  type FusionDecision, type FusionOverview, type FusionSetting, type FusionSnapshot, type FusionTrade, type FusionTradeStats,
+} from '@/lib/india-fusion';
 import { parseGroupList, tgFetchJson } from '@/lib/telegram-group-signals-fetch';
-import { Card } from './india-auto-trade-panel';
+import { IndiaFusionBacktest } from './india-fusion-backtest';
 import { TelegramChatSelect, type TelegramChat } from './telegram-chat-select';
 
 const REFRESH_MS = 30_000;
 const num = (value?: number) => (value === undefined ? '—' : value.toLocaleString('en-IN', { maximumFractionDigits: 2 }));
 const rs = (value?: number) => (value === undefined ? '—' : `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 1 })}`);
 const signed = (value?: number) => (value === undefined ? '—' : `${value > 0 ? '+' : ''}${value}`);
-const decisionClass = (decision: FusionDecision) => (decision === 'BUY_CE' ? 'ifx-ce' : decision === 'BUY_PE' ? 'ifx-pe' : 'ifx-wait');
+const money = (value?: number) => (value === undefined ? '—' : `${value < 0 ? '−' : value > 0 ? '+' : ''}₹${Math.abs(Math.round(value)).toLocaleString('en-IN')}`);
+const pts = (value?: number) => (value === undefined ? '—' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(Math.round(value * 10) / 10)}`);
+const tone = (value?: number) => ((value ?? 0) > 0 ? 'ifz-up' : (value ?? 0) < 0 ? 'ifz-down' : '');
+const callClass = (decision: FusionDecision) => (decision === 'BUY_CE' ? 'ifz-ce' : decision === 'BUY_PE' ? 'ifz-pe' : 'ifz-wait');
+const highOf = (trade: FusionTrade) => Math.max(trade.premiumHigh ?? 0, trade.premiumExit ?? 0, trade.lastPrice ?? 0);
 
-/** India Fusion AI: NIFTY, BANKNIFTY and SENSEX scored from candles, the option chain and news, with Telegram alerts. */
+/** India Fusion AI: NIFTY, BANKNIFTY and SENSEX scored from candles, the option chain and news; alerts and paper trades. */
 export function IndiaFusionPanel() {
   const [data, setData] = useState<FusionOverview | null>(null);
   const [draft, setDraft] = useState<FusionSetting | null>(null);
@@ -90,7 +97,9 @@ export function IndiaFusionPanel() {
   if (!data || !draft) {
     return (
       <div className="ia-page">
-        {loadError ? <p className="ia-error">{loadError}</p> : <p className="ia-muted"><LoaderCircle className="spin" size={14} /> Loading India Fusion AI…</p>}
+        {loadError ? <p className="ia-error">{loadError}</p> : (
+          <div className="ifz-loading"><BrainCircuit size={28} /><span><LoaderCircle className="spin" size={14} /> Loading India Fusion AI…</span></div>
+        )}
       </div>
     );
   }
@@ -98,211 +107,217 @@ export function IndiaFusionPanel() {
   const today = new Date(Date.now() + 19_800_000).toISOString().slice(0, 10);
   const alertsToday = data.alerts.filter((row) => row.tradingDay === today).length;
   const byIndex = new Map(data.latest.map((row) => [row.underlying, row]));
+  const all = data.paper.stats.all;
 
   return (
-    <div className="ia-page">
-      <section className="ia-bar">
-        <div className="ia-bar-title">
-          <h1><Sparkles size={18} /> India Fusion AI</h1>
-          <div className="ia-bar-pills">
-            <span className="ia-pill ia-pill-paper">Alerts only · no orders</span>
-            <span className={`ia-pill ${data.marketOpen ? 'ia-pill-live' : ''}`}>
-              <span className={`ia-dot ${data.marketOpen ? 'ia-dot-live' : 'ia-dot-off'}`} /> {data.marketOpen ? 'Market open · scans every 5 min' : 'Market closed'}
-            </span>
-            <span className={`ia-pill ${data.dataAvailable ? 'ia-pill-ok' : 'ia-pill-bad'}`}>{data.dataAvailable ? 'Market data on' : 'Market data off'}</span>
-            <span className={`ia-pill ${data.aiAvailable ? 'ia-pill-ok' : ''}`}><Brain size={12} /> {data.aiAvailable ? 'AI explanation on' : 'AI explanation off (no LLM key)'}</span>
-            <span className="ia-pill">Staff only · test phase</span>
+    <div className="ia-page ifz-page">
+      <section className={`ifz-hero ${all.netPnl < 0 ? 'ifz-hero-down' : ''}`}>
+        <div className="ifz-hero-glow" aria-hidden />
+        <div className="ifz-hero-main">
+          <span className={`ifz-kicker ${data.marketOpen ? 'ifz-kicker-live' : ''}`}>
+            <i /> {data.marketOpen ? 'LIVE · SCANS EVERY 5 MIN' : 'MARKET CLOSED'}
+          </span>
+          <h1><BrainCircuit size={26} /> India Fusion AI</h1>
+          <p>Index candles, the option chain and market news fused into one <b>BUY CE</b> / <b>BUY PE</b> / <b>WAIT</b> call — every alert paper-traded on its ATM option.</p>
+          <div className="ifz-chips">
+            <span className={`ifz-chip ${draft.enabled ? 'ifz-chip-on' : ''}`}><BellRing size={12} /> Alerts {draft.enabled ? 'on' : 'off'}</span>
+            <span className="ifz-chip"><Clock size={12} /> Until {alertUntilLabel(draft.alertUntil)}</span>
+            <span className="ifz-chip"><Send size={12} /> {alertsToday} sent today</span>
+            <span className={`ifz-chip ${data.dataAvailable ? 'ifz-chip-on' : 'ifz-chip-bad'}`}><Database size={12} /> Market data {data.dataAvailable ? 'on' : 'off'}</span>
+            <span className={`ifz-chip ${data.aiAvailable ? 'ifz-chip-on' : ''}`}><Brain size={12} /> AI {data.aiAvailable ? 'on' : 'off'}</span>
+            <span className="ifz-chip ifz-chip-warn">Staff · paper test</span>
           </div>
         </div>
-        <dl className="ia-bar-stats">
-          <div><dt>Alerts</dt><dd>{draft.enabled ? 'On' : 'Off'}</dd></div>
-          <div><dt>Sent today</dt><dd>{alertsToday}</dd></div>
-        </dl>
+        <div className="ifz-hero-side">
+          <WinRing rate={all.winRate} trades={all.trades} />
+          <div className="ifz-hero-pnl">
+            <span>Paper P&amp;L · all time</span>
+            <strong className={tone(all.netPnl)}>{money(all.netPnl)}</strong>
+            <small>30 days <b className={tone(data.paper.stats.month.netPnl)}>{money(data.paper.stats.month.netPnl)}</b> · today <b className={tone(data.paper.stats.today.netPnl)}>{money(data.paper.stats.today.netPnl)}</b></small>
+            <button type="button" className="ifz-btn-primary" disabled={busy !== ''} onClick={() => void refresh()}>
+              {busy === 'refresh' ? <LoaderCircle className="spin" size={15} /> : <RefreshCw size={15} />} Score now
+            </button>
+          </div>
+        </div>
       </section>
 
       {actionError ? <p className="ia-error">{actionError}</p> : null}
-      {notice ? <p className="ia-muted">{notice}</p> : null}
+      {notice ? <p className="ifz-notice">{notice}</p> : null}
 
-      <Card
-        title="Telegram alerts"
-        note={`A new BUY CE / BUY PE decision is sent from 9:30 AM to ${alertUntilLabel(draft.alertUntil)}, at most every 15 minutes per index.`}
-        actions={
-          <button type="button" className="ia-btn" disabled={busy !== ''} onClick={() => void refresh()}>
-            {busy === 'refresh' ? <LoaderCircle className="spin" size={14} /> : <RefreshCw size={14} />} Score now
-          </button>
-        }
-      >
-        <div className="ifx-settings">
-          <label className="ifx-toggle">
-            <button
-              type="button" role="switch" aria-checked={draft.enabled} className="ia-switch" disabled={busy !== ''}
-              onClick={() => void save({ enabled: !draft.enabled })}
-            ><span /></button>
-            <span><BellRing size={13} /> Send alerts</span>
-          </label>
-          <div className="ifx-indices">
-            {FUSION_INDICES.map((index) => {
-              const on = draft.underlyings.includes(index);
-              return (
-                <button
-                  key={index} type="button" className={`ia-chip ifx-chip${on ? ' ifx-chip-on' : ''}`} disabled={busy !== ''}
-                  onClick={() => void save({ underlyings: on ? draft.underlyings.filter((row) => row !== index) : [...draft.underlyings, index] })}
-                >{index}</button>
-              );
-            })}
-          </div>
-          <div className="ifx-until" role="radiogroup" aria-label="Send alerts until">
-            <span>Alerts until</span>
-            {ALERT_UNTIL_CHOICES.map((choice) => (
-              <button
-                key={choice.value} type="button" role="radio" aria-checked={draft.alertUntil === choice.value} title={choice.hint}
-                className={`ia-chip ifx-chip${draft.alertUntil === choice.value ? ' ifx-chip-on' : ''}`} disabled={busy !== ''}
-                onClick={() => void save({ alertUntil: choice.value })}
-              >
-                {choice.label}<small>{choice.hint}</small>
-              </button>
-            ))}
-          </div>
-          <label className="ifx-toggle">
-            <button
-              type="button" role="switch" aria-checked={draft.aiExplain} className="ia-switch" disabled={busy !== '' || !data.aiAvailable}
-              onClick={() => void save({ aiExplain: !draft.aiExplain })}
-            ><span /></button>
-            <span><Brain size={13} /> AI explanation</span>
-          </label>
-          <form className="ifx-chat" onSubmit={(event) => { event.preventDefault(); void save({}); }}>
-            <TelegramChatSelect
-              value={draft.telegramChatId} onChange={(chat) => setDraft({ ...draft, telegramChatId: chat })} groups={groups ?? []}
-              emptyLabel="India alerts group (default)" label="Telegram group for India Fusion alerts"
-            />
-            <button type="submit" className="ia-btn ia-btn-primary" disabled={busy !== ''}>Save group</button>
-          </form>
-        </div>
-        {groups && groups.length === 0 ? (
-          <p className="ia-muted">
-            No groups found. Connect Telegram and tap Sync groups under <Link href="/forex/telegram-auto-trade">Telegram auto trade</Link>, or pick “Enter a chat ID…”.
-          </p>
-        ) : null}
-        {draft.lastError ? <p className="ia-error"><TriangleAlert size={13} /> {draft.lastError}</p> : null}
-      </Card>
-
-      <div className="ifx-grid">
+      <div className="ifz-index-grid">
         {FUSION_INDICES.map((index) => (
-          <IndexCard key={index} index={index} row={byIndex.get(index)} timeline={data.timeline[index] ?? []} />
+          <IndexCard key={index} index={index} row={byIndex.get(index)} timeline={data.timeline[index] ?? []}
+            alerted={draft.underlyings.includes(index)} />
         ))}
       </div>
 
       <PaperTrades paper={data.paper} />
 
-      <Card title="Alerts sent" count={data.alerts.length} note="Newest first, last 30.">
-        {data.alerts.length === 0 ? (
-          <p className="ia-empty">No alert yet. Switch alerts on; the next new BUY CE / BUY PE in market hours is sent.</p>
-        ) : (
-          <div className="ifx-table-wrap">
-            <table className="ia-table ifx-table">
-              <thead>
-                <tr><th>Time</th><th>Index</th><th>Call</th><th>Score</th><th>Spot</th><th>Option</th><th>SL · TP1 · TP2</th><th>Premium</th></tr>
-              </thead>
-              <tbody>
-                {data.alerts.map((row) => (
-                  <tr key={row.id}>
-                    <td>{fusionDayTime(row.at)}</td>
-                    <td>{row.underlying}</td>
-                    <td><span className={`ifx-badge ${decisionClass(row.decision)}`}>{decisionLabel(row.decision)}</span></td>
-                    <td>{signed(row.score)}</td>
-                    <td>{num(row.spot)}</td>
-                    <td>{row.plan?.strike ? `${row.plan.strike} ${row.plan.optionType}` : '—'}</td>
-                    <td>{row.plan ? `${num(row.plan.stop)} · ${num(row.plan.target1)} · ${num(row.plan.target2)}` : '—'}</td>
-                    <td>{rs(row.plan?.premiumEntry)}</td>
-                  </tr>
+      <IndiaFusionBacktest alertUntil={draft.alertUntil} />
+
+      <div className="ifz-split">
+        <section className="ifz-panel">
+          <header className="ifz-panel-head"><h2><BellRing size={16} /> Alert settings</h2></header>
+          <div className="ifz-settings">
+            <div className="ifz-setting">
+              <div><b>Send alerts</b><small>Telegram, new BUY CE / BUY PE only</small></div>
+              <button type="button" role="switch" aria-checked={draft.enabled} className="ia-switch" disabled={busy !== ''}
+                onClick={() => void save({ enabled: !draft.enabled })}><span /></button>
+            </div>
+            <div className="ifz-setting ifz-setting-col">
+              <div><b>Indices</b><small>BANKNIFTY lost in the backtest, so it is off by default</small></div>
+              <div className="ifz-seg">
+                {FUSION_INDICES.map((index) => {
+                  const on = draft.underlyings.includes(index);
+                  return (
+                    <button key={index} type="button" aria-pressed={on} className={on ? 'on' : ''} disabled={busy !== ''}
+                      onClick={() => void save({ underlyings: on ? draft.underlyings.filter((row) => row !== index) : [...draft.underlyings, index] })}>
+                      {index}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="ifz-setting ifz-setting-col">
+              <div><b>Alerts until</b><small>Open paper trades still run to 3:15 PM</small></div>
+              <div className="ifz-seg" role="radiogroup" aria-label="Send alerts until">
+                {ALERT_UNTIL_CHOICES.map((choice) => (
+                  <button key={choice.value} type="button" role="radio" aria-checked={draft.alertUntil === choice.value}
+                    className={draft.alertUntil === choice.value ? 'on' : ''} disabled={busy !== ''} onClick={() => void save({ alertUntil: choice.value })}>
+                    {choice.label}<small>{choice.hint}</small>
+                  </button>
                 ))}
-              </tbody>
-            </table>
+              </div>
+            </div>
+            <div className="ifz-setting">
+              <div><b>AI explanation</b><small>{data.aiAvailable ? 'Two lines from the LLM on each alert' : 'Needs an LLM key on the server'}</small></div>
+              <button type="button" role="switch" aria-checked={draft.aiExplain} className="ia-switch" disabled={busy !== '' || !data.aiAvailable}
+                onClick={() => void save({ aiExplain: !draft.aiExplain })}><span /></button>
+            </div>
+            <form className="ifz-setting ifz-setting-col" onSubmit={(event) => { event.preventDefault(); void save({}); }}>
+              <div><b>Telegram group</b><small>Where alerts, TP/SL replies and the daily report go</small></div>
+              <div className="ifx-chat">
+                <TelegramChatSelect
+                  value={draft.telegramChatId} onChange={(chat) => setDraft({ ...draft, telegramChatId: chat })} groups={groups ?? []}
+                  emptyLabel="India alerts group (default)" label="Telegram group for India Fusion alerts"
+                />
+                <button type="submit" className="ia-btn ia-btn-primary" disabled={busy !== ''}>Save group</button>
+              </div>
+              {groups && groups.length === 0 ? (
+                <small className="ifz-hint">
+                  No groups found. Connect Telegram and tap Sync groups under <Link href="/forex/telegram-auto-trade">Telegram auto trade</Link>, or pick “Enter a chat ID…”.
+                </small>
+              ) : null}
+            </form>
+            {draft.lastError ? <p className="ia-error"><TriangleAlert size={13} /> {draft.lastError}</p> : null}
           </div>
-        )}
-      </Card>
+        </section>
+
+        <section className="ifz-panel">
+          <header className="ifz-panel-head"><h2><Radio size={16} /> Alerts sent</h2><span className="ia-count">{data.alerts.length}</span></header>
+          {data.alerts.length === 0 ? (
+            <p className="ia-empty">No alert yet. Switch alerts on; the next new BUY CE / BUY PE in alert hours is sent.</p>
+          ) : (
+            <ol className="ifz-timeline">
+              {data.alerts.map((row) => (
+                <li key={row.id} className={callClass(row.decision)}>
+                  <i />
+                  <div className="ifz-timeline-top">
+                    <b>{row.underlying}</b>
+                    <span className={`ifz-badge ${callClass(row.decision)}`}>{decisionLabel(row.decision)}</span>
+                    <span className="ifz-timeline-score">{signed(row.score)}</span>
+                    <time>{fusionDayTime(row.at)}</time>
+                  </div>
+                  <div className="ifz-timeline-sub">
+                    Spot {num(row.spot)}
+                    {row.plan?.strike ? <> · {row.plan.strike} {row.plan.optionType} <b className="ifz-gold">{rs(row.plan.premiumEntry)}</b></> : null}
+                    {row.plan ? <> · SL {num(row.plan.stop)} · TP2 {num(row.plan.target2)}</> : null}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      </div>
 
       <p className="ia-disclaimer">
         Scores: technical 60% (5m, 15m, 1h candles), option chain 25% (PCR, open interest), news 15% (Indian market headlines).
-        A part that is not available is left out. Premiums are estimates from the option price now. Alerts only — not investment advice.
+        A part that is not available is left out. Premiums are estimates from the option price now. Alerts and paper trades only — not investment advice.
       </p>
     </div>
   );
 }
 
-function IndexCard({ index, row, timeline }: {
-  index: string; row?: FusionSnapshot; timeline: Array<{ at: number; score: number; decision: FusionDecision }>;
+function IndexCard({ index, row, timeline, alerted }: {
+  index: string; row?: FusionSnapshot; timeline: Array<{ at: number; score: number; decision: FusionDecision }>; alerted: boolean;
 }) {
   if (!row) {
     return (
-      <section className="section-panel ifx-card">
-        <header className="ifx-card-head"><h2>{index}</h2></header>
-        <p className="ia-empty">No scan yet. Press Score now.</p>
+      <section className="ifz-index ifz-wait">
+        <header className="ifz-index-head"><div><h2>{index}</h2><span>No scan yet</span></div></header>
+        <p className="ia-empty">Press Score now.</p>
       </section>
     );
   }
   const plan = row.plan;
+  const reasons = [...(row.reasons?.technical ?? []), ...(row.reasons?.options ?? []), ...(row.reasons?.news ?? [])];
   return (
-    <section className={`section-panel ifx-card ${decisionClass(row.decision)}-card`}>
-      <header className="ifx-card-head">
+    <section className={`ifz-index ${callClass(row.decision)}`}>
+      <div className="ifz-index-glow" aria-hidden />
+      <header className="ifz-index-head">
         <div>
-          <h2>{index}</h2>
-          <span className="ia-muted">Spot {num(row.spot)} · {fusionTime(row.at)}{row.source === 'MANUAL' ? ' · manual' : ''}</span>
+          <h2>{index}{alerted ? null : <em title="Not alerted (switched off in settings)">muted</em>}</h2>
+          <span>Spot <b>{num(row.spot)}</b> · {fusionTime(row.at)}{row.source === 'MANUAL' ? ' · manual' : ''}</span>
         </div>
-        <div className="ifx-call">
-          <span className={`ifx-badge ifx-badge-lg ${decisionClass(row.decision)}`}>{decisionLabel(row.decision)}</span>
-          <span className="ia-muted">confidence {row.confidence}%</span>
-        </div>
+        {row.expiryDay ? <span className="ifz-expiry">EXPIRY TODAY</span> : null}
       </header>
 
-      <ScoreGauge score={row.score} />
-      <div className="ifx-parts">
-        <PartBar label="Technical" value={row.technical} />
-        <PartBar label="Options" value={row.options} />
-        <PartBar label="News" value={row.news} />
-      </div>
-      <Sparkline points={timeline} />
+      <ArcGauge score={row.score} decision={row.decision} confidence={row.confidence} />
 
-      <dl className="ifx-facts">
+      <div className="ifz-parts">
+        <PartBar label="Technical" weight="60%" value={row.technical} />
+        <PartBar label="Options" weight="25%" value={row.options} />
+        <PartBar label="News" weight="15%" value={row.news} />
+      </div>
+
+      <AreaLine points={timeline} />
+
+      <dl className="ifz-facts">
         <div><dt>PCR</dt><dd>{row.pcr ?? '—'}</dd></div>
-        <div><dt>Support</dt><dd>{num(row.support)}</dd></div>
-        <div><dt>Resistance</dt><dd>{num(row.resistance)}</dd></div>
-        <div><dt>Expiry</dt><dd>{row.expiry ?? '—'}{row.expiryDay ? <em className="ifx-expiry">today</em> : null}</dd></div>
+        <div><dt>Support</dt><dd className="ifz-up">{num(row.support)}</dd></div>
+        <div><dt>Resistance</dt><dd className="ifz-down">{num(row.resistance)}</dd></div>
+        <div><dt>Expiry</dt><dd>{row.expiry?.slice(5) ?? '—'}</dd></div>
       </dl>
 
       {plan ? (
-        <div className="ifx-plan">
-          <div className="ifx-plan-title">
-            {plan.strike ? <strong>{index} {plan.strike} {plan.optionType}</strong> : <strong>Index levels</strong>}
-            {plan.premiumEntry ? <span>@ {rs(plan.premiumEntry)}</span> : null}
+        <div className="ifz-ticket">
+          <div className="ifz-ticket-head">
+            <span><Target size={13} /> {plan.strike ? `${index} ${plan.strike} ${plan.optionType}` : 'Index levels'}</span>
+            {plan.premiumEntry ? <b className="ifz-gold">@ {rs(plan.premiumEntry)}</b> : null}
           </div>
-          <div className="ifx-plan-grid">
-            <span>SL</span><span>TP1</span><span>TP2</span>
-            <b className="ifx-down">{num(plan.stop)}</b><b>{num(plan.target1)}</b><b className="ifx-up">{num(plan.target2)}</b>
-            {plan.premiumEntry ? (
-              <>
-                <i className="ifx-down">{rs(plan.premiumStop)}</i><i>{rs(plan.premiumTarget1)}</i><i className="ifx-up">{rs(plan.premiumTarget2)}</i>
-              </>
-            ) : null}
+          <div className="ifz-ticket-levels">
+            <Level label="SL" index={plan.stop} premium={plan.premiumEntry ? plan.premiumStop : undefined} kind="sl" />
+            <Level label="TP1" index={plan.target1} premium={plan.premiumEntry ? plan.premiumTarget1 : undefined} kind="tp1" />
+            <Level label="TP2" index={plan.target2} premium={plan.premiumEntry ? plan.premiumTarget2 : undefined} kind="tp2" />
           </div>
         </div>
       ) : null}
 
-      <ul className="ifx-reasons">
-        {[...(row.reasons?.technical ?? []), ...(row.reasons?.options ?? []), ...(row.reasons?.news ?? [])].map((reason) => (
-          <li key={reason}>{reason}</li>
-        ))}
-        {(row.reasons?.notes ?? []).map((note) => <li key={note} className="ifx-note"><TriangleAlert size={12} /> {note}</li>)}
-      </ul>
-      {row.explanation ? <p className="ifx-ai"><Brain size={13} /> {row.explanation}</p> : null}
+      {row.explanation ? <p className="ifz-ai"><Brain size={14} /> {row.explanation}</p> : null}
+      {(row.reasons?.notes ?? []).map((note) => <p key={note} className="ifz-note"><TriangleAlert size={12} /> {note}</p>)}
+
+      <details className="ifz-more">
+        <summary><ChevronDown size={14} /> Why this call · {reasons.length} signals</summary>
+        <ul className="ifz-reasons">{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+      </details>
       {row.headlines?.length ? (
-        <details className="ifx-news">
-          <summary><Newspaper size={13} /> {row.headlines.length} headlines</summary>
-          <ul>
+        <details className="ifz-more">
+          <summary><Newspaper size={14} /> {row.headlines.length} market headlines</summary>
+          <ul className="ifz-news">
             {row.headlines.map((item) => (
-              <li key={item.title} className={item.tone > 0 ? 'ifx-up' : item.tone < 0 ? 'ifx-down' : ''}>
+              <li key={item.title} className={item.tone > 0 ? 'ifz-up' : item.tone < 0 ? 'ifz-down' : ''}>
                 {item.url ? <a href={item.url} target="_blank" rel="noreferrer">{item.title}</a> : item.title}
-                <span className="ia-muted"> · {item.source}</span>
+                <span> · {item.source}</span>
               </li>
             ))}
           </ul>
@@ -312,124 +327,202 @@ function IndexCard({ index, row, timeline }: {
   );
 }
 
-const money = (value?: number) => (value === undefined ? '—' : `${value < 0 ? '−' : value > 0 ? '+' : ''}₹${Math.abs(Math.round(value)).toLocaleString('en-IN')}`);
-const pts = (value?: number) => (value === undefined ? '—' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(Math.round(value * 10) / 10)}`);
-const toneClass = (value?: number) => ((value ?? 0) > 0 ? 'ifx-up' : (value ?? 0) < 0 ? 'ifx-down' : '');
-const highOf = (trade: FusionTrade) => Math.max(trade.premiumHigh ?? 0, trade.premiumExit ?? 0, trade.lastPrice ?? 0);
+function Level({ label, index, premium, kind }: { label: string; index: number; premium?: number; kind: 'sl' | 'tp1' | 'tp2' }) {
+  return (
+    <div className={`ifz-level ifz-level-${kind}`}>
+      <span>{label}</span>
+      <b>{num(index)}</b>
+      {premium === undefined ? null : <small>{rs(premium)}</small>}
+    </div>
+  );
+}
+
+/** Score on a half circle from −100 (PE, left) to +100 (CE, right), with the call under it. */
+function ArcGauge({ score, decision, confidence }: { score: number; decision: FusionDecision; confidence: number }) {
+  const id = useId().replace(/:/g, '');
+  const angle = Math.PI * (1 - (score + 100) / 200);
+  const r = 80;
+  const cx = 100;
+  const cy = 96;
+  const nx = cx + Math.cos(angle) * (r - 14);
+  const ny = cy - Math.sin(angle) * (r - 14);
+  return (
+    <div className="ifz-arc">
+      <svg viewBox="0 0 200 112" role="img" aria-label={`Score ${score}, ${decisionLabel(decision)}`}>
+        <defs>
+          <linearGradient id={`g${id}`} x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0%" stopColor="var(--red)" />
+            <stop offset="32%" stopColor="color-mix(in srgb, var(--red) 40%, var(--line))" />
+            <stop offset="50%" stopColor="var(--line)" />
+            <stop offset="68%" stopColor="color-mix(in srgb, var(--mint) 40%, var(--line))" />
+            <stop offset="100%" stopColor="var(--mint)" />
+          </linearGradient>
+        </defs>
+        <path d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`} className="ifz-arc-track" stroke={`url(#g${id})`} />
+        <line x1={cx} y1={cy} x2={nx} y2={ny} className="ifz-arc-needle" />
+        <circle cx={cx} cy={cy} r="6" className="ifz-arc-hub" />
+        <text x={cx - r} y={cy + 14} className="ifz-arc-end">PE</text>
+        <text x={cx + r} y={cy + 14} className="ifz-arc-end">CE</text>
+      </svg>
+      <div className="ifz-call">
+        <strong className={`ifz-call-score ${tone(score)}`}>{signed(score)}<small>/100</small></strong>
+        <span className={`ifz-badge ifz-badge-lg ${callClass(decision)}`}>{decisionLabel(decision)}</span>
+        <div className="ifz-conf"><i style={{ width: `${confidence}%` }} /></div>
+        <small>confidence {confidence}%</small>
+      </div>
+    </div>
+  );
+}
+
+function PartBar({ label, weight, value }: { label: string; weight: string; value?: number }) {
+  const width = value === undefined ? 0 : Math.abs(value) / 2;
+  const negative = value !== undefined && value < 0;
+  return (
+    <div className="ifz-part">
+      <span>{label} <small>{weight}</small></span>
+      <div className="ifz-part-track">
+        <i className={negative ? 'neg' : 'pos'} style={{ width: `${width}%`, [negative ? 'right' : 'left']: '50%' }} />
+      </div>
+      <b className={value === undefined ? 'ifz-muted' : tone(value)}>{value === undefined ? 'n/a' : signed(value)}</b>
+    </div>
+  );
+}
+
+/** Today's scores as a filled line; above the middle is CE, below is PE. */
+function AreaLine({ points }: { points: Array<{ at: number; score: number }> }) {
+  const id = useId().replace(/:/g, '');
+  if (points.length < 2) return <div className="ifz-area ifz-area-empty">Today&apos;s score line appears after two scans.</div>;
+  const w = 300;
+  const h = 64;
+  const x = (i: number) => (i / (points.length - 1)) * w;
+  const y = (score: number) => h / 2 - (score / 100) * (h / 2 - 4);
+  const line = points.map((point, i) => `${x(i).toFixed(1)},${y(point.score).toFixed(1)}`).join(' ');
+  const area = `0,${h / 2} ${line} ${w},${h / 2}`;
+  const last = points[points.length - 1];
+  return (
+    <div className="ifz-area-wrap">
+      <svg className="ifz-area" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label="Today's score line">
+        <defs>
+          <linearGradient id={`a${id}`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor="var(--mint)" stopOpacity=".35" />
+            <stop offset="50%" stopColor="var(--mint)" stopOpacity="0" />
+            <stop offset="50%" stopColor="var(--red)" stopOpacity="0" />
+            <stop offset="100%" stopColor="var(--red)" stopOpacity=".35" />
+          </linearGradient>
+        </defs>
+        <polygon points={area} fill={`url(#a${id})`} />
+        <line x1="0" x2={w} y1={h / 2} y2={h / 2} className="ifz-area-zero" />
+        <polyline points={line} className={last.score >= 0 ? 'ifz-area-pos' : 'ifz-area-neg'} />
+      </svg>
+      <div className="ifz-area-axis"><span>{fusionTime(points[0].at)}</span><span>today</span><span>{fusionTime(last.at)}</span></div>
+    </div>
+  );
+}
+
+function WinRing({ rate, trades }: { rate: number; trades: number }) {
+  const r = 42;
+  const length = 2 * Math.PI * r;
+  return (
+    <svg className="ifz-ring" viewBox="0 0 104 104" role="img" aria-label={`Win rate ${rate}%`}>
+      <circle cx="52" cy="52" r={r} className="ifz-ring-track" />
+      <circle cx="52" cy="52" r={r} className="ifz-ring-fill" strokeDasharray={`${(rate / 100) * length} ${length}`} transform="rotate(-90 52 52)" />
+      <text x="52" y="52" className="ifz-ring-value">{trades ? `${rate}%` : '—'}</text>
+      <text x="52" y="68" className="ifz-ring-label">WIN RATE</text>
+    </svg>
+  );
+}
 
 /** Phase 2: every alert paper-traded on its ATM option (1 lot), with totals. */
 function PaperTrades({ paper }: { paper: FusionOverview['paper'] }) {
   return (
-    <Card title="Paper trades" count={paper.open.length} note="Every alert on its ATM option at the real price · 1 lot · P&L net of estimated charges. No orders.">
-      <div className="ifx-stats">
+    <section className="ifz-panel">
+      <header className="ifz-panel-head">
+        <h2><Wallet size={16} /> Paper trades</h2>
+        <span className="ifz-panel-note">ATM option at the real price · 1 lot · P&amp;L net of estimated charges · no orders</span>
+      </header>
+      <div className="ifz-stats">
         <StatsTile label="Today" stats={paper.stats.today} />
         <StatsTile label="Last 30 days" stats={paper.stats.month} />
         <StatsTile label="All time" stats={paper.stats.all} />
       </div>
+
       {paper.open.length ? (
         <>
-          <h3 className="ifx-subtitle">Open</h3>
-          <div className="ifx-table-wrap">
-            <table className="ia-table ifx-table">
-              <thead><tr><th>Entry</th><th>Option</th><th>Buy</th><th>Now</th><th>High</th><th>Pts</th><th>P&amp;L</th><th>Index SL · TP1 · TP2</th></tr></thead>
-              <tbody>
-                {paper.open.map((trade) => (
-                  <tr key={trade.id}>
-                    <td>{fusionTime(trade.entryAt)}</td>
-                    <td><span className={`ifx-badge ${trade.optionType === 'CE' ? 'ifx-ce' : 'ifx-pe'}`}>{trade.underlying} {trade.strike} {trade.optionType}</span></td>
-                    <td>{rs(trade.premiumEntry)}</td>
-                    <td>{rs(trade.lastPrice)}</td>
-                    <td className="ifx-high">{rs(highOf(trade))}</td>
-                    <td className={toneClass(trade.livePoints)}>{pts(trade.livePoints)}</td>
-                    <td className={toneClass(trade.livePnl)}>{money(trade.livePnl)}</td>
-                    <td>{num(trade.spotStop)} · {num(trade.spotTarget1)}{trade.target1Done ? ' ✓' : ''} · {num(trade.spotTarget2)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <h3 className="ifz-sub"><span className="ifz-live-dot" /> Open now · {paper.open.length}</h3>
+          <div className="ifz-open-grid">{paper.open.map((trade) => <OpenTrade key={trade.id} trade={trade} />)}</div>
         </>
       ) : null}
-      <h3 className="ifx-subtitle">Closed</h3>
+
+      <h3 className="ifz-sub">Closed</h3>
       {paper.recent.length === 0 ? (
         <p className="ia-empty">No closed paper trade yet. Each new alert opens one.</p>
       ) : (
         <div className="ifx-table-wrap">
-          <table className="ia-table ifx-table">
+          <table className="ia-table ifz-table">
             <thead><tr><th>Entry</th><th>Option</th><th>Buy → Sell</th><th>High</th><th>Pts</th><th>Net P&amp;L</th><th>Exit</th></tr></thead>
             <tbody>
               {paper.recent.map((trade) => (
-                <tr key={trade.id}>
+                <tr key={trade.id} className={(trade.netPnl ?? 0) > 0 ? 'ifz-row-win' : (trade.netPnl ?? 0) < 0 ? 'ifz-row-loss' : ''}>
                   <td>{fusionDayTime(trade.entryAt)}</td>
-                  <td><span className={`ifx-badge ${trade.optionType === 'CE' ? 'ifx-ce' : 'ifx-pe'}`}>{trade.underlying} {trade.strike} {trade.optionType}</span></td>
+                  <td><span className={`ifz-badge ${trade.optionType === 'CE' ? 'ifz-ce' : 'ifz-pe'}`}>{trade.underlying} {trade.strike} {trade.optionType}</span></td>
                   <td>{rs(trade.premiumEntry)} → {rs(trade.premiumExit)}</td>
-                  <td className="ifx-high">{rs(highOf(trade))}</td>
-                  <td className={toneClass(trade.points)}>{pts(trade.points)}</td>
-                  <td className={toneClass(trade.netPnl)}>{money(trade.netPnl)}</td>
-                  <td>{EXIT_LABEL[trade.exitReason ?? ''] ?? '—'}{trade.target1Done && trade.exitReason !== 'TARGET' ? ' (after TP1)' : ''}</td>
+                  <td className="ifz-gold">{rs(highOf(trade))}</td>
+                  <td className={tone(trade.points)}>{pts(trade.points)}</td>
+                  <td className={tone(trade.netPnl)}><b>{money(trade.netPnl)}</b></td>
+                  <td><span className={`ifz-exit ifz-exit-${(trade.exitReason ?? '').toLowerCase()}`}>{EXIT_LABEL[trade.exitReason ?? ''] ?? '—'}</span>{trade.target1Done && trade.exitReason !== 'TARGET' ? <small className="ifz-muted"> after TP1</small> : null}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-    </Card>
+    </section>
+  );
+}
+
+/** An open paper trade: the index between stop loss and TP2, with the entry, TP1 and where it is now. */
+function OpenTrade({ trade }: { trade: FusionTrade }) {
+  const place = (value: number) => Math.min(100, Math.max(0, ((value - trade.spotStop) / (trade.spotTarget2 - trade.spotStop || 1)) * 100));
+  const now = trade.lastSpot ?? trade.spotEntry;
+  return (
+    <div className={`ifz-open ${trade.optionType === 'CE' ? 'ifz-ce' : 'ifz-pe'}`}>
+      <div className="ifz-open-top">
+        <span className={`ifz-badge ${trade.optionType === 'CE' ? 'ifz-ce' : 'ifz-pe'}`}>{trade.underlying} {trade.strike} {trade.optionType}</span>
+        <strong className={tone(trade.livePnl)}>{money(trade.livePnl)}</strong>
+      </div>
+      <div className="ifz-open-prices">
+        <span>Buy <b>{rs(trade.premiumEntry)}</b></span>
+        <span>Now <b>{rs(trade.lastPrice)}</b></span>
+        <span>High <b className="ifz-gold">{rs(highOf(trade))}</b></span>
+        <span className={tone(trade.livePoints)}>{pts(trade.livePoints)} pts</span>
+      </div>
+      <div className="ifz-track">
+        <i className="ifz-track-fill" style={{ width: `${place(now)}%` }} />
+        <span className="ifz-track-mark ifz-track-entry" style={{ left: `${place(trade.spotEntry)}%` }} />
+        <span className={`ifz-track-mark ifz-track-tp1${trade.target1Done ? ' done' : ''}`} style={{ left: `${place(trade.spotTarget1)}%` }} />
+        <span className="ifz-track-now" style={{ left: `${place(now)}%` }} />
+      </div>
+      <div className="ifz-track-labels">
+        <span className="ifz-down">SL {num(trade.spotStop)}</span>
+        <span>TP1 {num(trade.spotTarget1)}{trade.target1Done ? ' ✓' : ''}</span>
+        <span className="ifz-up">TP2 {num(trade.spotTarget2)}</span>
+      </div>
+      <small className="ifz-muted">Since {fusionTime(trade.entryAt)} · index {num(now)}</small>
+    </div>
   );
 }
 
 function StatsTile({ label, stats }: { label: string; stats: FusionTradeStats }) {
+  const lost = stats.trades - stats.wins;
   return (
-    <div className="ifx-stat">
+    <div className={`ifz-stat ${stats.netPnl > 0 ? 'ifz-stat-up' : stats.netPnl < 0 ? 'ifz-stat-down' : ''}`}>
       <span>{label}</span>
-      <strong className={toneClass(stats.netPnl)}>{money(stats.netPnl)}</strong>
+      <strong className={tone(stats.netPnl)}>{money(stats.netPnl)}</strong>
+      <div className="ifz-stat-bar" title={`${stats.wins} won · ${lost} lost`}>
+        <i style={{ width: `${stats.trades ? stats.winRate : 0}%` }} />
+      </div>
       <small>{stats.trades} trades · {stats.winRate}% won · {pts(stats.points)} pts</small>
       <small>{stats.targets} TP2 · {stats.stops} SL</small>
     </div>
-  );
-}
-
-/** Score from -100 to +100 on a red-to-green track. */
-function ScoreGauge({ score }: { score: number }) {
-  const left = `${(score + 100) / 2}%`;
-  return (
-    <div className="ifx-gauge" aria-label={`Score ${score}`}>
-      <div className="ifx-gauge-track">
-        <span className="ifx-gauge-band ifx-gauge-sell" />
-        <span className="ifx-gauge-band ifx-gauge-buy" />
-        <i style={{ left }} />
-      </div>
-      <div className="ifx-gauge-labels"><span>−100 PE</span><strong>{signed(score)}</strong><span>CE +100</span></div>
-    </div>
-  );
-}
-
-function PartBar({ label, value }: { label: string; value?: number }) {
-  const width = value === undefined ? 0 : Math.abs(value) / 2;
-  return (
-    <div className="ifx-part">
-      <span>{label}</span>
-      <div className="ifx-part-track">
-        <i className={value !== undefined && value < 0 ? 'ifx-part-neg' : 'ifx-part-pos'}
-          style={{ width: `${width}%`, [value !== undefined && value < 0 ? 'right' : 'left']: '50%' }} />
-      </div>
-      <b>{signed(value)}</b>
-    </div>
-  );
-}
-
-/** Today's scores; the middle line is 0. */
-function Sparkline({ points }: { points: Array<{ at: number; score: number }> }) {
-  if (points.length < 2) return <div className="ifx-spark ifx-spark-empty">Today&apos;s score line appears after two scans.</div>;
-  const w = 300;
-  const h = 56;
-  const x = (i: number) => (i / (points.length - 1)) * w;
-  const y = (score: number) => h / 2 - (score / 100) * (h / 2 - 3);
-  const line = points.map((point, i) => `${x(i).toFixed(1)},${y(point.score).toFixed(1)}`).join(' ');
-  const lastPoint = points[points.length - 1];
-  return (
-    <svg className="ifx-spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label="Today's score line">
-      <line x1="0" x2={w} y1={h / 2} y2={h / 2} className="ifx-spark-zero" />
-      <polyline points={line} className={lastPoint.score >= 0 ? 'ifx-spark-pos' : 'ifx-spark-neg'} />
-    </svg>
   );
 }
