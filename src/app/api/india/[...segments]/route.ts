@@ -11,7 +11,8 @@ async function forward(request: NextRequest, context: RouteContext) {
     `/india/${segments.map(encodeURIComponent).join('/')}${request.nextUrl.search}`,
     request.method as 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
     body,
-    20_000,
+    // A long PDF report, or one sent to Telegram, takes longer to make.
+    segments[1] === 'history' && (segments[2] === 'export' || segments[2] === 'telegram') ? 90_000 : 20_000,
   );
 }
 

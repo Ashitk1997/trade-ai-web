@@ -8,6 +8,7 @@ import {
   type HistoryResult, type IndiaClosedPosition, type IndiaPosition, type IndiaPositionHistory, type IndiaPositions, type PositionFilter,
 } from '@/lib/india-auto-trade';
 import { ConfirmActionDialog } from './confirm-action-dialog';
+import { ClosedInsights, ReportActions } from './india-closed-insights';
 
 /** The engine prices open trades every second; with nothing open, a slower refresh is enough. */
 const LIVE_MS = 1_000;
@@ -371,10 +372,11 @@ function ClosedHistory({ filter, closedToday }: { filter: PositionFilter; closed
   const [error, setError] = useState('');
   const days = rangeDays(range, custom);
 
-  const query = new URLSearchParams({ from: days.from, to: days.to, mode: filter, result, page: String(page) });
-  if (underlying) query.set('underlying', underlying);
-  if (strategyId) query.set('strategyId', strategyId);
-  const key = query.toString();
+  const filters = new URLSearchParams({ from: days.from, to: days.to, mode: filter, result });
+  if (underlying) filters.set('underlying', underlying);
+  if (strategyId) filters.set('strategyId', strategyId);
+  const reportQuery = filters.toString();
+  const key = `${reportQuery}&page=${page}`;
 
   // Again when a trade closes today (closedToday changes), so Today stays current.
   useEffect(() => {
@@ -440,18 +442,11 @@ function ClosedHistory({ filter, closedToday }: { filter: PositionFilter; closed
           <option value="LOSS">Loss only</option>
         </select>
         {loading ? <LoaderCircle size={15} className="spin ip-history-spin" /> : null}
+        <ReportActions query={reportQuery} disabled={!history || history.total === 0} />
       </div>
 
       {error ? <p className="form-error">{error}</p> : null}
-      {history ? (
-        <div className="ip-history-summary">
-          <span><b>{history.summary.trades}</b> trades</span>
-          <span>Win rate <b>{history.summary.winRate}%</b></span>
-          <span>Gross <b style={tone(history.summary.pnl)}>{rupees(history.summary.pnl)}</b></span>
-          <span>Brokerage <b className="ip-down">−{rupees(history.summary.charges)}</b></span>
-          <span>Net <b style={tone(history.summary.netPnl)}>{rupees(history.summary.netPnl)}</b></span>
-        </div>
-      ) : null}
+      {history ? <ClosedInsights history={history} /> : null}
 
       {!history ? (
         error ? null : <p className="ia-muted"><LoaderCircle size={14} className="spin" /> Loading closed positions…</p>
@@ -481,7 +476,9 @@ function ClosedHistory({ filter, closedToday }: { filter: PositionFilter; closed
                         <span>{dayTitle(group.day)}</span>
                         {total ? (
                           <span className="ip-day-total">
-                            {total.trades} {total.trades === 1 ? 'trade' : 'trades'} · Net <b style={tone(total.netPnl)}>{rupees(total.netPnl)}</b>
+                            {total.trades} {total.trades === 1 ? 'trade' : 'trades'}
+                            {' '}· <span className="ip-up">{total.wins}W</span> <span className="ip-down">{total.trades - total.wins}L</span>
+                            {' '}· Net <b className={`ip-day-net ${total.netPnl >= 0 ? 'ip-day-net-up' : 'ip-day-net-down'}`}>{rupees(total.netPnl)}</b>
                           </span>
                         ) : null}
                       </td>
@@ -510,6 +507,14 @@ function ClosedHistory({ filter, closedToday }: { filter: PositionFilter; closed
   );
 }
 
+/** Colour of the exit badge: target green, stop red, the rest neutral. */
+function exitTone(reason?: string): 'win' | 'loss' | 'cost' | 'plain' {
+  if (reason === 'TARGET' || reason === 'TRAILING_STOP') return 'win';
+  if (reason === 'STOP_LOSS' || reason === 'BROKER_STOP' || reason === 'DAILY_LOSS_LIMIT') return 'loss';
+  if (reason === 'BREAKEVEN') return 'cost';
+  return 'plain';
+}
+
 function ClosedRow({ row }: { row: IndiaClosedPosition }) {
   const pnl = pnlOf(row);
   return (
@@ -532,7 +537,7 @@ function ClosedRow({ row }: { row: IndiaClosedPosition }) {
       <td style={tone(row.points ?? 0)}>{signedPts(row.points)}</td>
       <PnlCell pnl={row.pnl} charges={row.charges} netPnl={row.netPnl} />
       <td>
-        <span className="ip-levels"><CheckCircle2 size={11} /> {EXIT_LABEL[row.exitReason ?? ''] ?? row.exitReason ?? '—'}</span>
+        <span className={`ip-exit ip-exit-${exitTone(row.exitReason)}`}><CheckCircle2 size={11} /> {EXIT_LABEL[row.exitReason ?? ''] ?? row.exitReason ?? '—'}</span>
         <small className="ip-sub">{istTime(row.entryAt)} → {istTime(row.exitAt)}</small>
       </td>
     </tr>
