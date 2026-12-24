@@ -14,7 +14,9 @@ export function StrategyPicker({ strategies, timeframes, initial, onChange }: {
   initial?: string;
   onChange?: (ids: string[]) => void;
 }) {
-  const [on, setOn] = useState<string[]>(() => [initial && strategies.some((s) => s.id === initial) ? initial : strategies[0]?.id ?? '']);
+  const [on, setOn] = useState<string[]>(() => [
+    initial && strategies.some((s) => s.id === initial && !s.locked) ? initial : strategies.find((s) => !s.locked)?.id ?? '',
+  ]);
   const toggle = (id: string, checked: boolean) => {
     const next = checked ? [...on, id] : on.filter((one) => one !== id);
     setOn(next);
@@ -27,20 +29,37 @@ export function StrategyPicker({ strategies, timeframes, initial, onChange }: {
         const checked = on.includes(strategy.id);
         const allowed = strategy.timeframes?.length ? strategy.timeframes : timeframes;
         return (
-          <div key={strategy.id} className={`ia-pick ia-pick-strat ${checked ? 'ia-pick-on' : ''}`}>
+          <div key={strategy.id} className={`ia-pick ia-pick-strat ${checked ? 'ia-pick-on' : ''} ${strategy.locked ? 'ia-pick-locked' : ''}`}>
             <label className="ia-pick-name" title={strategy.summary}>
-              <input type="checkbox" name={`strat_${strategy.id}`} checked={checked} onChange={(event) => toggle(strategy.id, event.target.checked)} />
+              <input
+                type="checkbox" name={`strat_${strategy.id}`} checked={checked && !strategy.locked} disabled={strategy.locked}
+                onChange={(event) => toggle(strategy.id, event.target.checked)}
+              />
               <span>
                 {strategy.name}{strategy.side === 'BUY' ? ' (CE)' : strategy.side === 'SELL' ? ' (PE)' : ''}
-                {checked && strategy.summary ? <small>{strategy.summary}</small> : null}
+                {strategy.locked ? (
+                  <small>
+                    Not in your plan. <a href={`/billing?feature=${strategy.feature ?? ''}`}>See plans</a>
+                  </small>
+                ) : checked && strategy.summary ? <small>{strategy.summary}</small> : null}
               </span>
             </label>
-            <select
-              name={`tf_${strategy.id}`} defaultValue={defaultTimeframe(strategy, timeframes)} disabled={!checked}
-              aria-label={`${strategy.name} timeframe`}
-            >
-              {allowed.map((t) => <option key={t} value={t}>{t} min</option>)}
-            </select>
+            <span className="ia-pick-selects">
+              <select
+                name={`tf_${strategy.id}`} defaultValue={defaultTimeframe(strategy, timeframes)} disabled={!checked || strategy.locked}
+                aria-label={`${strategy.name} timeframe`}
+              >
+                {allowed.map((t) => <option key={t} value={t}>{t} min</option>)}
+              </select>
+              {strategy.entryUntil?.length ? (
+                <select
+                  name={`until_${strategy.id}`} defaultValue={strategy.entryUntil[0]} disabled={!checked || strategy.locked}
+                  aria-label={`${strategy.name} entries until`} title="No new trade from this time"
+                >
+                  {strategy.entryUntil.map((t) => <option key={t} value={t}>Entries till {t}</option>)}
+                </select>
+              ) : null}
+            </span>
           </div>
         );
       })}

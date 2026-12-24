@@ -83,7 +83,10 @@ export function IndiaAutoTradePanel() {
     setBusy(true);
     try {
       const results = [];
-      for (const job of jobs) results.push(await addForEach(rows, job.send, jobs.length > 1 ? job.label : ''));
+      for (const job of jobs) {
+        const mine = job.only ? rows.filter(job.only) : rows;
+        if (mine.length) results.push(await addForEach(mine, job.send, jobs.length > 1 ? job.label : ''));
+      }
       await load();
       const result = joinResults(...results, { notice: raisedNote(rows), error: '' });
       setNotice(result.notice);
@@ -236,6 +239,7 @@ export function IndiaAutoTradePanel() {
                         <span>
                           <span className={`ia-ix ia-ix-${row.underlying}`}>{row.underlying}</span>
                           {row.timeframe}m · {row.lots} {row.lots === 1 ? 'lot' : 'lots'}
+                          {row.entryUntil ? ` · entries till ${row.entryUntil}` : ''}
                           {row.trailDistanceR !== undefined ? <span className="ia-tag-mint ia-mini">Trail</span> : null}
                           {row.mode === 'LIVE' ? <span className="ia-tag-live ia-mini">LIVE</span> : null}
                         </span>
@@ -441,7 +445,8 @@ function TradeRow({ trade: t, name, busy, onClose }: { trade: Trade; name: strin
   );
 }
 
-type AddJob = { label: string; send: (row: Combo) => Promise<unknown> };
+/** `only`: the rows this job is for (all when missing). */
+type AddJob = { label: string; send: (row: Combo) => Promise<unknown>; only?: (row: Combo) => boolean };
 type AddMany = (rows: Combo[], jobs: AddJob[], problem: string) => Promise<void>;
 
 type SectionProps = {
@@ -637,8 +642,10 @@ function AddStrategy({ data, busy, addMany }: SectionProps & { addMany: AddMany 
       }),
     };
     const jobs: AddJob[] = [{ label: 'Auto trade', send: (row) => api('deployments', 'POST', { ...rowBody(row), ...trail }) }];
-    // Alerts go to the default Telegram group; the trailing stop is only for trading.
-    if (alerts) jobs.push({ label: 'Alerts', send: (row) => alertsApi('settings', 'POST', rowBody(row)) });
+    // Alerts go to the default Telegram group; the trailing stop is only for trading. India Fusion AI has its own alerts.
+    if (alerts) {
+      jobs.push({ label: 'Alerts', send: (row) => alertsApi('settings', 'POST', rowBody(row)), only: (row) => !row.tradeOnly });
+    }
     await addMany(combos(strategies, indices), jobs, picksProblem(strategies, indices));
   }
 

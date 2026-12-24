@@ -2,16 +2,30 @@
 export type PickableStrategy = {
   id: string; name: string; side: string; summary?: string;
   timeframes?: number[]; evenLots?: boolean; defaultSlBuffer?: number; expiryDayOnly?: string[];
+  /** Auto trade only: entry end times to choose from (the first is the default). */
+  entryUntil?: string[];
+  /** Its stop does not come from a pattern, so the SL buffer is not used. */
+  noSlBuffer?: boolean;
+  /** The opposite call closes the open trade and buys the other side. */
+  reverses?: boolean;
+  /** Auto trade only, not in India alerts. */
+  tradeOnly?: boolean;
+  /** Needs a plan feature this user does not have. */
+  locked?: boolean;
+  feature?: string;
 };
 /** One index chosen when adding, with its lots and SL buffer (undefined: each strategy's own). */
 export type IndexPick = { underlying: string; lots: number; slBufferPoints?: number };
-/** One strategy chosen when adding, with its timeframe. */
-export type StrategyPick = { strategy: PickableStrategy; timeframe: number };
+/** One strategy chosen when adding, with its timeframe (and entry end time, when it has one). */
+export type StrategyPick = { strategy: PickableStrategy; timeframe: number; entryUntil?: string };
 /** One row to add: a strategy on an index. */
 export type Combo = {
   label: string; strategyId: string; underlying: string; timeframe: number; lots: number; slBufferPoints: number;
   /** Lots were raised to an even number, because this strategy sells half at TP1. */
   lotsRaised: boolean;
+  entryUntil?: string;
+  /** Auto trade only, not in India alerts. */
+  tradeOnly?: boolean;
 };
 
 /** 15 minutes when the strategy allows it, else its first timeframe. */
@@ -20,11 +34,14 @@ export const defaultTimeframe = (strategy: PickableStrategy, all: number[]) => {
   return allowed.includes(15) ? 15 : allowed[0];
 };
 
-/** The ticked strategies of a StrategyPicker (strat_ID, tf_ID), in list order. */
+/** The ticked strategies of a StrategyPicker (strat_ID, tf_ID, until_ID), in list order. */
 export function readStrategyPicks(form: FormData, strategies: PickableStrategy[]): StrategyPick[] {
   return strategies
-    .filter((strategy) => form.get(`strat_${strategy.id}`) === 'on')
-    .map((strategy) => ({ strategy, timeframe: Number(form.get(`tf_${strategy.id}`)) }));
+    .filter((strategy) => !strategy.locked && form.get(`strat_${strategy.id}`) === 'on')
+    .map((strategy) => {
+      const until = form.get(`until_${strategy.id}`);
+      return { strategy, timeframe: Number(form.get(`tf_${strategy.id}`)), ...(strategy.entryUntil?.length ? { entryUntil: String(until ?? strategy.entryUntil[0]) } : {}) };
+    });
 }
 
 /** The ticked indices of an IndexPicker (pick_X, lots_X, sl_X), in its order. An empty SL buffer means the default. */
@@ -39,14 +56,16 @@ export function readIndexPicks(form: FormData, underlyings: string[]): IndexPick
 
 /** Every strategy on every index. Odd lots become the next even number for a strategy that sells half at TP1. */
 export function combos(strategies: StrategyPick[], indices: IndexPick[]): Combo[] {
-  return strategies.flatMap(({ strategy, timeframe }) => indices.map((pick) => {
+  return strategies.flatMap(({ strategy, timeframe, entryUntil }) => indices.map((pick) => {
     const lotsRaised = Boolean(strategy.evenLots) && pick.lots % 2 !== 0;
     return {
       label: strategies.length > 1 ? `${strategy.name} · ${pick.underlying}` : pick.underlying,
       strategyId: strategy.id, underlying: pick.underlying, timeframe,
       lots: lotsRaised ? pick.lots + 1 : pick.lots,
-      slBufferPoints: pick.slBufferPoints ?? strategy.defaultSlBuffer ?? 0,
+      slBufferPoints: strategy.noSlBuffer ? 0 : pick.slBufferPoints ?? strategy.defaultSlBuffer ?? 0,
       lotsRaised,
+      ...(entryUntil ? { entryUntil } : {}),
+      ...(strategy.tradeOnly ? { tradeOnly: true } : {}),
     };
   }));
 }
@@ -98,4 +117,5 @@ export function joinResults(...results: Array<{ notice: string; error: string }>
 /** The fields both APIs take for a row. */
 export const rowBody = (row: Combo) => ({
   strategyId: row.strategyId, underlying: row.underlying, timeframe: row.timeframe, lots: row.lots, slBufferPoints: row.slBufferPoints,
+  ...(row.entryUntil ? { entryUntil: row.entryUntil } : {}),
 });

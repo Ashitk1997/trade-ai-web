@@ -210,6 +210,16 @@ export function IndiaFusionPanel() {
               ) : null}
             </form>
             {draft.lastError ? <p className="ia-error"><TriangleAlert size={13} /> {draft.lastError}</p> : null}
+            <div className="ifz-setting ifz-setting-col">
+              <div>
+                <b>Auto trade with your broker</b>
+                <small>
+                  Add <b>India Fusion AI</b> as a strategy under <Link href="/indian/auto-trade">Indian Market → Auto trade</Link>:
+                  pick the indices, lots and entries till 1 PM or 3:15 PM. Paper first; live only when live trading is open.
+                  It uses the candle score only, the same as the backtest below.
+                </small>
+              </div>
+            </div>
           </div>
         </section>
 

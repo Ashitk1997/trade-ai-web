@@ -11,6 +11,8 @@ type Deployment = TrailSettings & {
   slBufferPoints: number; enabled: boolean; lastError?: string; stats: Stats;
   /** LIVE: real orders with the broker. */
   mode?: 'PAPER' | 'LIVE';
+  /** India Fusion AI: no new trade from this IST time. */
+  entryUntil?: string;
 };
 export type Trade = TrailSettings & {
   /** Where the trailing stop is now (index level), once it has moved. */
@@ -48,6 +50,8 @@ export type Overview = {
       timeframes?: number[]; evenLots?: boolean; defaultSlBuffer?: number;
       /** Indices on which it trades only on expiry day. */
       expiryDayOnly?: string[];
+      /** India Fusion AI: entry end times; no SL buffer; reverses on the opposite call; auto trade only; locked without the plan. */
+      entryUntil?: string[]; noSlBuffer?: boolean; reverses?: boolean; tradeOnly?: boolean; locked?: boolean; feature?: string;
     }[];
     underlyings: string[];
     timeframes: number[];
@@ -71,7 +75,7 @@ const EXIT_LABEL: Record<string, string> = {
   TARGET: 'Target', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Breakeven', TRAILING_STOP: 'Trailing SL', SQUARE_OFF: '3:15 square-off', MANUAL: 'Closed by you',
   LATE_SQUARE_OFF: 'Late square-off', EXPIRED_NO_PRICE: 'Expired, no price',
   DAILY_LOSS_LIMIT: 'Daily loss limit', BROKER_STOP: 'Broker stop', ORDER_REJECTED: 'Order refused', NOT_FILLED: 'Not filled',
-  LIVE_BLOCKED: 'Live blocked', NO_POSITION: 'Closed in broker app',
+  LIVE_BLOCKED: 'Live blocked', NO_POSITION: 'Closed in broker app', REVERSED: 'Reversed (opposite call)',
 };
 /** `half`: half was sold at the first target before this exit. */
 export const exitText = (reason?: string, half = false) => {
