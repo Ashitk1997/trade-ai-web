@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Trash2, X } from 'lucide-react';
 import { exitText, indiaApi, istTime, rupees, tone, trailText, type Overview, type ReportFile, type TrailSettings } from '@/lib/india-auto-trade';
+import { changedOptions, type StrategyOptions } from '@/lib/ichimoku-options';
 import { IndiaBacktestForm } from './india-backtest-form';
 import { ReportDownloads } from './report-downloads';
 
@@ -17,16 +18,18 @@ type Summary = {
 /** POINTS: no option prices were available, so results are index points instead of rupees. */
 type Unit = 'RUPEES' | 'POINTS';
 type Trade = {
-  spotStop: number; spotTarget: number; previousHigh?: number; previousLow?: number;
+  spotStop: number; spotTarget?: number; previousHigh?: number; previousLow?: number;
   /** About the option's price when the index is at that level. */
   stopPremium?: number; target1Premium?: number; targetPremium?: number;
   entryAt: number; exitAt: number; spotAtEntry: number; spotAtExit: number; exitReason: string; optionType: string;
   strike: number; points: number; quantity?: number; entryPrice?: number; exitPrice?: number; charges?: number; net?: number;
   spotTarget1?: number; target1At?: number; target1Price?: number; estimate?: number;
+  /** Sold in thirds, in order. */
+  parts?: Array<{ at: number; spot: number; reason: string; price?: number }>;
 };
 type Month = { month: string; trades: number; net: number; estimate?: number };
 /** One strategy on one index. */
-type Item = TrailSettings & {
+type Item = TrailSettings & StrategyOptions & {
   strategyId: string; underlying: string; timeframe: number; slBufferPoints: number;
   lotSize?: number; summary?: Summary; months?: Month[];
 };
@@ -90,7 +93,7 @@ export function IndiaBacktestSection({ data }: { data: Overview }) {
   }
 
   const itemName = (item: Item) =>
-    `${data.options.strategies.find((s) => s.id === item.strategyId)?.name ?? item.strategyId} · ${item.underlying} ${item.timeframe}m${item.trailDistanceR === undefined ? '' : ' · trail'}`;
+    `${data.options.strategies.find((s) => s.id === item.strategyId)?.name ?? item.strategyId} · ${item.underlying} ${item.timeframe}m${item.trailDistanceR === undefined ? '' : ' · trail'}${changedOptions(item) ? ` · ${changedOptions(item)}` : ''}`;
   const name = (row: Backtest) => {
     if (row.items.length === 1) return itemName(row.items[0]);
     const count = new Set(row.items.map((item) => item.strategyId)).size;
@@ -389,7 +392,9 @@ function Report({ title, run, item, summary, trades }: {
                   <td><Level index={t.spotStop} premium={t.stopPremium} /></td>
                   <td>
                     {t.spotTarget1 === undefined ? null : <Level label="TP1 " index={t.spotTarget1} premium={t.target1Premium} />}
-                    <Level label={t.spotTarget1 === undefined ? '' : 'TP2 '} index={t.spotTarget} premium={t.targetPremium} />
+                    {t.spotTarget === undefined
+                      ? t.parts?.map((part, i) => <div key={i} className="ia-muted">{i + 1}/3 {exitText(part.reason)} {part.price === undefined ? part.spot : `₹${part.price}`}</div>)
+                      : <Level label={t.spotTarget1 === undefined ? '' : 'TP2 '} index={t.spotTarget} premium={t.targetPremium} />}
                   </td>
                   <td>{exitText(t.exitReason, t.target1At !== undefined)}</td>
                   <td>{t.spotAtEntry} → {t.spotAtExit}</td>

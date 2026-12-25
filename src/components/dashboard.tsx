@@ -36,6 +36,7 @@ import { ForexStrategiesPanel } from './forex-strategies-panel';
 import { IndiaAutoTradePanel } from './india-auto-trade-panel';
 import { IndiaFusionPanel } from './india-fusion-panel';
 import { IndiaPositionsPanel } from './india-positions-panel';
+import { IndiaStocksPanel } from './india-stocks-panel';
 import { IndiaStrategiesPanel } from './india-strategies-panel';
 import { NotificationsPanel } from './notifications-panel';
 import { StrategyPerformancePanel } from './strategy-performance-panel';
@@ -65,6 +66,7 @@ type DashboardView =
   | 'telegram-auto-trade'
   | 'fusion-agent'
   | 'india-strategies'
+  | 'india-stocks'
   | 'india-auto-trade'
   | 'india-positions'
   | 'india-fusion'
@@ -125,6 +127,14 @@ const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: s
     title: 'India Index Strategies',
     subtitle: 'Every India index strategy, with Telegram alerts for setup, entry, TP1 and exit.',
     footer: 'INDIA STRATEGIES',
+    phase: 'ALERTS',
+  },
+  'india-stocks': {
+    crumb: 'Nifty 500 watch',
+    eyebrow: 'NSE STOCKS · ICHIMOKU CLOUD',
+    title: 'Nifty 500 watch',
+    subtitle: 'All 500 stocks against their Ichimoku cloud, with Telegram alerts. Nothing is bought or sold.',
+    footer: 'NIFTY 500 WATCH',
     phase: 'ALERTS',
   },
   'india-auto-trade': {
@@ -321,6 +331,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
           <Link className={`nav-item ${view === 'news' ? 'active' : ''}`} href="/news"><Newspaper size={17} /> Economic news</Link>
           <span className="nav-section">INDIAN MARKET</span>
           <Link className={navClass('india-strategies')} href={navHref('india-strategies', '/indian/strategies')}><CandlestickChart size={17} /> Index Strategies{lockMark('india-strategies')}</Link>
+          <Link className={navClass('india-stocks')} href={navHref('india-stocks', '/indian/stocks')}><ListChecks size={17} /> Nifty 500 watch{lockMark('india-stocks')}</Link>
           {(access.indiaOpen || user.role === 'admin' || user.role === 'super_admin') && (
             // Opens also when locked: after a plan ends the open trades must stay visible. The page shows the plan notice.
             <Link className={`nav-item ${view === 'india-auto-trade' ? 'active' : ''}${access.indiaLocked ? ' nav-locked' : ''}`} href="/indian/auto-trade">
@@ -575,6 +586,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
             </div>
           ) : <IndiaFusionPanel />)}
           {view === 'india-strategies' && <IndiaStrategiesPanel />}
+          {view === 'india-stocks' && <IndiaStocksPanel />}
 
           {view === 'fusion-agent' && (
             <>

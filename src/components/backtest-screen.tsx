@@ -14,6 +14,8 @@ import {
   autoTradeSessionToProfitProtectUi,
 } from '@/lib/backtest-profit-protection';
 import { type ProfitProtectPresetId } from '@/lib/profit-protect-presets';
+import { ICHIMOKU_DEFAULT, ICHIMOKU_ID, toParams, type IchimokuInput } from '@/lib/ichimoku-options';
+import { IchimokuFields } from '@/components/ichimoku-fields';
 import { ProfitProtectionConfigPanel } from '@/components/profit-protection-config-panel';
 import {
   EMPTY_PROFIT_PROTECT_FORM,
@@ -24,6 +26,7 @@ import {
   formatMaxFavorable,
   formatTradePipsFromPoints,
   formatTradePoints,
+  formatTradePrice,
 } from '@/lib/backtest-trade-display';
 import type { StrategyId } from '@/hooks/use-strategy-chart';
 import {
@@ -361,6 +364,7 @@ export function BacktestScreen() {
   const [timeframe, setTimeframe] = useState<BacktestTfChoice>('5');
   const [lots, setLots] = useState<string>('0.01');
   const [stopLoss, setStopLoss] = useState('');
+  const [ichimoku, setIchimoku] = useState<IchimokuInput>(ICHIMOKU_DEFAULT);
   const [protectPresetId, setProtectPresetId] = useState<ProfitProtectPresetId>('off');
   const [protectCustomForm, setProtectCustomForm] = useState<ProfitProtectForm>({ ...EMPTY_PROFIT_PROTECT_FORM });
   const [reportStopLoss, setReportStopLoss] = useState<number | null>(null);
@@ -459,7 +463,7 @@ export function BacktestScreen() {
     else if (strategyId === 'GOLD_SCALP_H1' || strategyId === 'XAUUSD_MRPC_SWING') setTimeframe('16385');
     else if (strategyId === 'XAUUSD_MRPC_SWING_H4') setTimeframe('16388');
     else if (strategyId === 'GOLD_SCALP_M5' || strategyId === 'XAUUSD_MRPC_SCALP') setTimeframe('5');
-    else if (strategyId === 'XAUUSD_SESSION_BREAKOUT' || strategyId === 'BREAKOUT_RETEST_FIB' || strategyId === 'PDH_PDL_FVG_FIB' || strategyId === 'PDH_PDL_BREAKOUT_FVG' || strategyId === 'PDH_PDL_MID_SWEEP') setTimeframe('15');
+    else if (strategyId === 'XAUUSD_SESSION_BREAKOUT' || strategyId === 'BREAKOUT_RETEST_FIB' || strategyId === 'PDH_PDL_FVG_FIB' || strategyId === 'PDH_PDL_BREAKOUT_FVG' || strategyId === 'PDH_PDL_MID_SWEEP' || strategyId === 'ICHIMOKU_CLOUD') setTimeframe('15');
     else setTimeframe('5');
     if (strategyId === 'PDH_PDL_FVG_FIB') setBacktestExitMode('TP3');
     if (strategyId === 'PDH_PDL_BREAKOUT_FVG') setBacktestExitMode('TP2');
@@ -516,6 +520,7 @@ export function BacktestScreen() {
       }
 
       const params = definition ? effectiveNumericParamsForStrategy(strategyId as StrategyId, definition.defaults) : {};
+      if (strategyId === ICHIMOKU_ID) Object.assign(params, toParams(ichimoku));
       if (strategyId === 'XAUUSD_SESSION_BREAKOUT' && (params.stopLossPoints ?? 10) > 30) {
         // Older saves used 100 for “100 pips”; max SL cap is in price points (default 10).
         params.stopLossPoints = 10;
@@ -786,6 +791,8 @@ export function BacktestScreen() {
             Exit / TP report
             {profitProtectionOn ? (
               <input value="Profit protection + TP / SL (estimated)" readOnly />
+            ) : strategyId === 'ICHIMOKU_CLOUD' ? (
+              <input value="33% conversion · 33% base · rest at cloud" readOnly />
             ) : (
               <select
                 value={backtestExitMode}
@@ -799,6 +806,7 @@ export function BacktestScreen() {
               </select>
             )}
           </label>
+          {strategyId === ICHIMOKU_ID ? <IchimokuFields value={ichimoku} onChange={setIchimoku} /> : null}
           <label>Days
             <select value={tradingDays} onChange={(event) => setTradingDays(event.target.value as 'ALL' | 'MON_WED')}>
               <option value="ALL">Mon–Fri (Sat–Sun excluded)</option>
@@ -870,7 +878,7 @@ export function BacktestScreen() {
                 ? strategyId === 'EMA_200_CROSS'
                   ? ' One report: TP touches are logged; P/L is exit to trail SL or EMA 200 (TP3).'
                   : ' One report: TP touches are logged; P/L is the highest TP reached, otherwise SL.'
-                : ` Exit ${report.exitMode}.`
+                : report.presetId === 'ICHIMOKU_CLOUD' ? '' : ` Exit ${report.exitMode}.`
               : ''}
           </p>
           {reportStopLoss !== null ? (
@@ -1080,18 +1088,18 @@ export function BacktestScreen() {
                               <td>{script}</td>
                               <td>{activeReport.strategyName}</td>
                               {report?.challengePlan ? <td>{trade.challengeDay ?? '—'}</td> : null}
-                              <td>{trade.entry.toFixed(2)}</td>
+                              <td>{formatTradePrice(trade.entry)}</td>
                               <td title={trade.exit === 'OPEN' ? 'Trade still running: last price, not an exit' : undefined}>
-                                {trade.exit === 'OPEN' ? `Running · now ${exitPx.toFixed(2)}` : exitPx.toFixed(2)}
+                                {trade.exit === 'OPEN' ? `Running · now ${formatTradePrice(exitPx)}` : formatTradePrice(exitPx)}
                               </td>
                               <td>{contractOzPerLot}</td>
                               <td>{trade.challengeLots ?? activeReport.lots}</td>
-                              <td>{trade.stopLoss.toFixed(2)}</td>
-                              <td>{trade.tp1?.toFixed(2) ?? '—'}</td>
-                              <td>{trade.tp2?.toFixed(2) ?? '—'}</td>
-                              <td>{trade.tp3?.toFixed(2) ?? '—'}</td>
+                              <td>{formatTradePrice(trade.stopLoss)}</td>
+                              <td>{trade.tp1 === undefined ? '—' : formatTradePrice(trade.tp1)}</td>
+                              <td>{trade.tp2 === undefined ? '—' : formatTradePrice(trade.tp2)}</td>
+                              <td>{trade.tp3 === undefined ? '—' : formatTradePrice(trade.tp3)}</td>
                               <td>{trade.tp4?.toFixed(2) ?? '—'}</td>
-                              <td className={ptsClass}>{formatTradePoints(trade.grossPoints)}</td>
+                              <td className={ptsClass}>{formatTradePoints(trade.grossPoints, trade.entry)}</td>
                               <td className={ptsClass}>{formatTradePipsFromPoints(trade.grossPoints, activeReport.symbol)}</td>
                               <td className={usdClass}>{formatUsdPnl(trade.pnlUsd)}</td>
                               <td className={inrClass}>{inrPnl(trade.pnlInr)}</td>

@@ -26,7 +26,7 @@ export function pickerNotes(strategies: PickableStrategy[], chosen: string[]) {
   const picked = strategies.filter((s) => chosen.includes(s.id));
   const expiryNotes: Record<string, string[]> = {};
   for (const s of picked) for (const u of s.expiryDayOnly ?? []) (expiryNotes[u] ??= []).push(s.name);
-  return { expiryNotes, evenNote: picked.filter((s) => s.evenLots).map((s) => s.name) };
+  return { expiryNotes, evenNote: picked.filter((s) => s.evenLots).map((s) => s.name), threeNote: picked.filter((s) => s.threeParts).map((s) => s.name) };
 }
 
 export type TrailInput = { on: boolean; start: string; distance: string; removeTarget: boolean };

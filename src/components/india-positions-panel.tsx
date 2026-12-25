@@ -365,13 +365,13 @@ function OpenTable({ rows, filter, busy, onClose }: { rows: IndiaPosition[]; fil
                 </td>
                 <td>{row.lots} {row.lots === 1 ? 'lot' : 'lots'}<small className="ip-sub">{row.quantity ?? '—'} qty</small></td>
                 <td>₹{num(row.entryPrice)} → <b>₹{num(row.lastPrice)}</b></td>
-                <td><b>{money(row.capital)}</b>{row.target1Done ? <small className="ip-sub">half sold at TP1</small> : null}</td>
+                <td><b>{money(row.capital)}</b>{row.target1Done ? <small className="ip-sub">half sold at TP1</small> : row.partsSold ? <small className="ip-sub">{row.partsSold}/3 sold at ₹{num(row.partsPrice)}</small> : null}</td>
                 <td style={tone(row.points ?? 0)}>{signedPts(row.points)}</td>
                 <PnlCell pnl={row.pnl} charges={row.charges} netPnl={row.netPnl} live />
                 <HighCell row={row} />
                 <td>
                   <span className="ip-levels">
-                    SL {num(row.target1Done ? row.spotEntry : row.spotStop)}{row.target1Done ? ' (cost)' : ''} · TP {num(row.spotTarget)}
+                    SL {num(row.target1Done ? row.spotEntry : row.spotStop)}{row.target1Done ? ' (cost)' : ''} · {row.spotTarget === undefined ? 'own exits' : `TP ${num(row.spotTarget)}`}
                   </span>
                   <small className="ip-sub">Index {num(row.lastSpot)}</small>
                 </td>
@@ -593,7 +593,8 @@ function ClosedRow({ row }: { row: IndiaClosedPosition }) {
       <td>{row.lots} {row.lots === 1 ? 'lot' : 'lots'}<small className="ip-sub">{row.quantity ?? '—'} qty</small></td>
       <td>
         ₹{num(row.entryPrice)} → <b>₹{num(row.exitPrice)}</b>
-        {row.target1Done ? <small className="ip-sub">TP1 ✓ at ₹{num(row.target1Price)}</small> : null}
+        {row.target1Done ? <small className="ip-sub">TP1 ✓ at ₹{num(row.target1Price)}</small>
+          : row.partsSold ? <small className="ip-sub">{row.partsSold}/3 at ₹{num(row.partsPrice)}</small> : null}
       </td>
       <td><b>{money(row.capital)}</b></td>
       <td style={tone(row.points ?? 0)}>{signedPts(row.points)}</td>
@@ -641,8 +642,8 @@ function WaitingTable({ rows, filter, busy, onCancel }: {
                     <span className="ia-muted">{row.strategyName} · {row.timeframe}m</span>
                   </div>
                 </td>
-                <td>{row.entryType === 'LIMIT' ? 'Back to' : row.side === 'BUY' ? 'Above' : 'Below'} <b>{num(row.spotEntry)}</b></td>
-                <td><span className="ip-levels">SL {num(row.spotStop)} · TP {num(row.spotTarget)}</span></td>
+                <td>{row.entryType === 'MARKET' ? 'Now, near' : row.entryType === 'LIMIT' ? 'Back to' : row.side === 'BUY' ? 'Above' : 'Below'} <b>{num(row.spotEntry)}</b></td>
+                <td><span className="ip-levels">SL {num(row.spotStop)} · {row.spotTarget === undefined ? 'own exits' : `TP ${num(row.spotTarget)}`}</span></td>
                 <td>{row.lots} {row.lots === 1 ? 'lot' : 'lots'}</td>
                 <td>{row.premium === undefined ? '—' : `~₹${num(row.premium)}`}</td>
                 <td><b>{row.capital === undefined ? '—' : `~${money(row.capital)}`}</b></td>

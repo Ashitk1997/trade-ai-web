@@ -1,4 +1,5 @@
 /** Client for the API's /india routes, through /api/india. */
+import type { StrategyOptions } from './ichimoku-options';
 
 type Stats = { trades: number; wins: number; pnl: number };
 /** Trailing stop settings of a strategy; off when `trailDistanceR` is missing. */
@@ -6,7 +7,7 @@ export type TrailSettings = { trailStartR?: number; trailDistanceR?: number; tra
 /** For lists: "Off", or when it starts, how far behind, and whether the target was removed. */
 export const trailText = (t: TrailSettings) => (t.trailDistanceR === undefined ? 'Off'
   : `from ${t.trailStartR ?? 0}R profit, ${t.trailDistanceR}R behind${t.trailRemoveTarget ? ', no target' : ''}`);
-type Deployment = TrailSettings & {
+export type Deployment = TrailSettings & StrategyOptions & {
   _id: string; strategyId: string; underlying: string; timeframe: number; lots: number;
   slBufferPoints: number; enabled: boolean; lastError?: string; stats: Stats;
   /** LIVE: real orders with the broker. */
@@ -18,12 +19,14 @@ export type Trade = TrailSettings & {
   /** Where the trailing stop is now (index level), once it has moved. */
   trailStop?: number;
   _id: string; strategyId: string; underlying: string; timeframe: number; side: 'BUY' | 'SELL'; status: string;
-  spotEntry: number; spotStop: number; spotTarget: number; optionSymbol?: string; quantity?: number;
+  spotEntry: number; spotStop: number; /** Missing when the strategy has its own exits. */ spotTarget?: number; optionSymbol?: string; quantity?: number;
   lots: number; strike?: number; /** Option expiry, YYYY-MM-DD. */ expiry?: string;
   entryPrice?: number; lastPrice?: number; /** Index price at the last update of an open trade. */ lastSpot?: number; exitPrice?: number; exitReason?: string; pnl?: number;
   entryAt?: string; exitAt?: string; exitRequested?: boolean;
   /** Only for strategies that sell half at a first target; `quantity` stays the bought total. */
   spotTarget1?: number; target1Done?: boolean; target1Quantity?: number; target1Price?: number;
+  /** Strategies that sell in thirds: the sales so far. Their average is target1Price. */
+  partSales?: Array<{ part: string; quantity: number; price: number }>;
   mode?: 'PAPER' | 'LIVE';
   /** Live: ENTERING = buy order working, EXITING = selling. */
   liveStep?: 'ENTERING' | 'HOLDING' | 'EXITING';
@@ -47,7 +50,7 @@ export type Overview = {
     strategies: {
       id: string; name: string; side: string; /** For customers: what it looks for and how it exits. */ summary?: string;
       /** Limits and suggested values of this strategy; missing = no limit. */
-      timeframes?: number[]; evenLots?: boolean; defaultSlBuffer?: number;
+      timeframes?: number[]; evenLots?: boolean; /** Sells in thirds: lots 3, 6, 9… */ threeParts?: boolean; /** Has the Ichimoku settings (StrategyOptions). */ configurable?: boolean; defaultSlBuffer?: number;
       /** Indices on which it trades only on expiry day. */
       expiryDayOnly?: string[];
       /** India Fusion AI: entry end times; no SL buffer; reverses on the opposite call; auto trade only; locked without the plan. */
@@ -72,7 +75,7 @@ export type Overview = {
 };
 
 const EXIT_LABEL: Record<string, string> = {
-  TARGET: 'Target', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Breakeven', TRAILING_STOP: 'Trailing SL', SQUARE_OFF: '3:15 square-off', MANUAL: 'Closed by you',
+  TARGET: 'Target', CLOUD: 'Back in the cloud', CONVERSION: 'Conversion line', BASE: 'Base line', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Breakeven', TRAILING_STOP: 'Trailing SL', SQUARE_OFF: '3:15 square-off', MANUAL: 'Closed by you',
   LATE_SQUARE_OFF: 'Late square-off', EXPIRED_NO_PRICE: 'Expired, no price',
   DAILY_LOSS_LIMIT: 'Daily loss limit', BROKER_STOP: 'Broker stop', ORDER_REJECTED: 'Order refused', NOT_FILLED: 'Not filled',
   LIVE_BLOCKED: 'Live blocked', NO_POSITION: 'Closed in broker app', REVERSED: 'Reversed (opposite call)',
@@ -123,9 +126,12 @@ export type IndiaPosition = HighFields & {
   spotEntry: number;
   spotStop: number;
   spotTarget1?: number;
-  spotTarget: number;
+  spotTarget?: number;
   lastSpot?: number;
   target1Done: boolean;
+  /** Thirds sold so far, and their average price. */
+  partsSold?: number;
+  partsPrice?: number;
   entryAt?: string;
   closing: boolean;
   liveError?: string;
@@ -139,10 +145,10 @@ export type IndiaWaiting = {
   underlying: string;
   timeframe: number;
   side: 'BUY' | 'SELL';
-  entryType: 'STOP' | 'LIMIT';
+  entryType: 'STOP' | 'LIMIT' | 'MARKET';
   spotEntry: number;
   spotStop: number;
-  spotTarget: number;
+  spotTarget?: number;
   lots: number;
   /** Estimated option price at the entry, and the capital it would need; missing without an estimate. */
   premium?: number;
@@ -163,6 +169,9 @@ export type IndiaClosedPosition = HighFields & {
   entryPrice?: number;
   exitPrice?: number;
   target1Done: boolean;
+  /** Thirds sold so far, and their average price. */
+  partsSold?: number;
+  partsPrice?: number;
   target1Price?: number;
   points?: number;
   pnl?: number;

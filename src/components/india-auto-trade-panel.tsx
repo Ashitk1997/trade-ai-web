@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
-import { LoaderCircle, Octagon, Plug, Plus, ShieldAlert, Sparkles, Trash2, Zap } from 'lucide-react';
+import { LoaderCircle, Octagon, Plug, Plus, Settings, ShieldAlert, Sparkles, Trash2, Zap } from 'lucide-react';
 import {
   exitText, indiaApi as api, istTime, loginReturn, openPnl, rupees, tone, trailText, type Overview, type Trade,
 } from '@/lib/india-auto-trade';
@@ -13,6 +13,8 @@ import {
   addForEach, combos, joinResults, picksProblem, raisedNote, readIndexPicks, readStrategyPicks, rowBody, type Combo,
 } from '@/lib/india-index-picks';
 import { alertsApi } from '@/lib/india-strategies';
+import { changedOptions } from '@/lib/ichimoku-options';
+import { IndiaStrategyConfig } from './india-strategy-config';
 import { IndiaStrategyFields } from './india-strategy-fields';
 
 const REFRESH_MS = 3_000;
@@ -26,6 +28,8 @@ export function IndiaAutoTradePanel() {
   const [confirmStop, setConfirmStop] = useState(false);
   /** Strategy waiting for the user to confirm real orders. */
   const [confirmLive, setConfirmLive] = useState<{ id: string; name: string; lots: number } | null>(null);
+  /** Strategy whose settings are open. */
+  const [configId, setConfigId] = useState('');
   const [tab, setTab] = useState<Tab>('live');
 
   const load = useCallback(async () => {
@@ -243,11 +247,13 @@ export function IndiaAutoTradePanel() {
                           {row.trailDistanceR !== undefined ? <span className="ia-tag-mint ia-mini">Trail</span> : null}
                           {row.mode === 'LIVE' ? <span className="ia-tag-live ia-mini">LIVE</span> : null}
                         </span>
+                        {changedOptions(row) ? <span>{changedOptions(row)}</span> : null}
                       </div>
                       <div className="ia-srow-nums">
                         <div className="ia-srow-num"><span>P&amp;L</span><strong style={tone(row.stats.pnl)}>{rupees(row.stats.pnl)}</strong></div>
                         <div className="ia-srow-num"><span>Trades · win</span><strong>{row.stats.trades}{row.stats.trades ? ` · ${rate}%` : ''}</strong></div>
                       </div>
+                      <div className="ia-srow-actions">
                       {showLive ? (
                         <button
                           type="button" className={`ia-btn ia-btn-sm ${row.mode === 'LIVE' ? '' : 'ia-btn-live'}`}
@@ -260,6 +266,13 @@ export function IndiaAutoTradePanel() {
                           {row.mode === 'LIVE' ? 'Switch to paper' : <><Zap size={12} /> Go live</>}
                         </button>
                       ) : null}
+                      <button
+                        type="button" className="ia-icon-btn" disabled={busy} title="Configuration"
+                        aria-label={`Configuration of ${name}`} aria-expanded={configId === row._id}
+                        onClick={() => setConfigId(configId === row._id ? '' : row._id)}
+                      >
+                        <Settings size={13} />
+                      </button>
                       {!row.enabled ? (
                         <button
                           type="button" className="ia-icon-btn" disabled={busy}
@@ -269,6 +282,14 @@ export function IndiaAutoTradePanel() {
                           <Trash2 size={13} />
                         </button>
                       ) : <span className="ia-status-on">Running</span>}
+                      </div>
+                      {configId === row._id ? (
+                        <IndiaStrategyConfig
+                          row={row} strategy={data.options.strategies.find((s) => s.id === row.strategyId)} busy={busy}
+                          liveMaxLots={row.mode === 'LIVE' ? data.live?.maxLots : undefined}
+                          onSave={(body) => act(`deployments/${row._id}`, 'PATCH', body)} onClose={() => setConfigId('')}
+                        />
+                      ) : null}
                       {row.enabled && row.lastError ? <p className="ia-error ia-srow-error">{row.lastError}</p> : null}
                     </article>
                   );
@@ -299,7 +320,7 @@ export function IndiaAutoTradePanel() {
                       <td><OptionName trade={t} />{t.mode === 'LIVE' ? <span className="ia-tag-live ia-mini">LIVE</span> : null}</td>
                       <td>{strategyName(t.strategyId)} <span className="ia-muted">{t.timeframe}m</span></td>
                       <td>{lotsText(t)}</td>
-                      <td>{t.entryPrice ?? '—'} → {t.target1Done ? `${t.target1Price} / ` : ''}{t.exitPrice ?? '—'}</td>
+                      <td>{t.entryPrice ?? '—'} → {t.target1Done || t.partSales?.length ? `${Math.round((t.target1Price ?? 0) * 100) / 100} / ` : ''}{t.exitPrice ?? '—'}</td>
                       <td><span className={`ia-reason ia-reason-${reasonTone(t.exitReason)}`}>{exitText(t.exitReason, t.target1Done)}</span></td>
                       <td><strong style={tone(t.pnl ?? 0)}>{t.pnl === undefined ? '—' : rupees(t.pnl)}</strong></td>
                     </tr>
@@ -385,8 +406,8 @@ export function Card({ title, count, note, actions, children }: {
 
 const Empty = ({ children }: { children: ReactNode }) => <p className="ia-empty">{children}</p>;
 
-/** Where `value` lies from the stop (0) to the target (1); works for buy and sell setups. */
-const place = (t: Trade, value: number) => Math.min(1, Math.max(0, (value - t.spotStop) / (t.spotTarget - t.spotStop || 1)));
+/** Where `value` lies from the stop (0) to the target (1; without a target, 3 times the risk); works for buy and sell setups. */
+const place = (t: Trade, value: number) => Math.min(1, Math.max(0, (value - t.spotStop) / ((t.spotTarget ?? 4 * t.spotEntry - 3 * t.spotStop) - t.spotStop || 1)));
 
 /** One trade in a compact row: what is held, the money, and the index between stop and target. */
 function TradeRow({ trade: t, name, busy, onClose }: { trade: Trade; name: string; busy: boolean; onClose: () => void }) {
@@ -418,7 +439,7 @@ function TradeRow({ trade: t, name, busy, onClose }: { trade: Trade; name: strin
       </div>
       <div className="ia-trow-bottom">
         <span className="ia-trow-strat">{name} · {t.timeframe}m</span>
-        <div className="ia-mini-levels" aria-label={`Index: stop loss ${sl}, entry ${t.spotEntry}, target ${t.spotTarget}`}>
+        <div className="ia-mini-levels" aria-label={`Index: stop loss ${sl}, entry ${t.spotEntry}, target ${t.spotTarget ?? 'none'}`}>
           <span className="ia-mini-sl">SL {sl}{t.trailStop !== undefined ? ' (trail)' : t.target1Done ? ' (cost)' : ''}</span>
           <div className="ia-levels-track" style={{ '--entry': `${entry * 100}%` } as CSSProperties}>
             {stop > 0 ? <span className="ia-levels-locked" style={{ width: `${stop * 100}%` }} /> : null}
@@ -432,11 +453,12 @@ function TradeRow({ trade: t, name, busy, onClose }: { trade: Trade; name: strin
             {t.spotTarget1 === undefined ? null : <span className="ia-levels-tp1" style={{ left: `${place(t, t.spotTarget1) * 100}%` }} title={`TP1 ${t.spotTarget1}`} />}
             {now === undefined ? null : <span className="ia-levels-now" style={{ left: `${now * 100}%` }} title={`Index ${t.lastSpot}`} />}
           </div>
-          <span className="ia-mini-tp">{t.trailRemoveTarget ? 'No target' : `TP ${t.spotTarget}`}</span>
+          <span className="ia-mini-tp">{t.spotTarget === undefined ? 'Own exits' : t.trailRemoveTarget ? 'No target' : `TP ${t.spotTarget}`}</span>
         </div>
         <span className="ia-trow-meta">
           Entry {t.spotEntry}{now !== undefined ? ` · Index ${t.lastSpot}` : ''}
           {t.spotTarget1 === undefined ? '' : t.target1Done ? ` · TP1 hit, ${t.target1Quantity} sold at ${t.target1Price}` : ` · TP1 ${t.spotTarget1}`}
+          {t.partSales?.length ? ` · ${t.partSales.length}/3 sold at ${Math.round((t.target1Price ?? 0) * 100) / 100}` : ''}
           {t.trailDistanceR !== undefined ? ` · Trail ${trailText(t)}` : ''}
         </span>
         {live && t.liveError ? <p className="ia-error ia-trow-error">{t.liveError}</p> : null}

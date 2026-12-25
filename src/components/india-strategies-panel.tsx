@@ -490,7 +490,7 @@ function RecentAlerts({ signals }: { signals: AlertSignal[] }) {
                         <span className={`ia-opt ${type === 'CE' ? 'ia-opt-ce' : 'ia-opt-pe'}`}>{s.strike ? `${s.strike} ` : 'ATM '}{type}</span>
                       </span>
                     </td>
-                    <td>{num(s.spotEntry)} · {num(s.spotStop)} · {s.spotTarget1 === undefined ? '' : `${num(s.spotTarget1)} / `}{num(s.spotTarget)}</td>
+                    <td>{num(s.spotEntry)} · {num(s.spotStop)} · {s.spotTarget1 === undefined ? '' : `${num(s.spotTarget1)} / `}{s.spotTarget === undefined ? 'own exits' : num(s.spotTarget)}</td>
                     <td><span className={`ia-reason ia-reason-${status.tone === 'live' ? 'good' : status.tone}`}>{status.label}</span></td>
                     <td style={s.points === undefined ? undefined : pointsTone(s.points)}>{s.points === undefined ? '—' : pointsText(s.points)}</td>
                     <td>

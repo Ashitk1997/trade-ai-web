@@ -35,6 +35,7 @@ export const VIEW_FEATURE: Partial<Record<string, PlanFeature>> = {
   'auto-trade': 'auto_trade',
   'telegram-auto-trade': 'telegram_signals',
   'india-strategies': 'india_candlestick',
+  'india-stocks': 'india_candlestick',
   'fusion-agent': 'fusion_agent',
   trade: 'multi_trade',
   backtest: 'backtest',

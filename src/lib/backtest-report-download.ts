@@ -1,4 +1,4 @@
-import { formatBacktestTradeStatus, formatMaxFavorable, formatTradePipsFromPoints, formatTradePoints } from './backtest-trade-display';
+import { formatBacktestTradeStatus, formatMaxFavorable, formatTradePipsFromPoints, formatTradePoints, formatTradePrice } from './backtest-trade-display';
 
 const LOT_SIZE = '100';
 
@@ -201,16 +201,16 @@ function sheetRows(report: BacktestDownload, section: BacktestDownload['sections
         { text: formatGoldClock(trade) },
         { text: `${report.symbol} ${trade.side} · ${trade.timeframe}` },
         { text: report.strategyName },
-        { text: trade.entry.toFixed(2) },
-        { text: open ? `Running · now ${exitPx.toFixed(2)}` : exitPx.toFixed(2) },
+        { text: formatTradePrice(trade.entry) },
+        { text: open ? `Running · now ${formatTradePrice(exitPx)}` : formatTradePrice(exitPx) },
         { text: LOT_SIZE },
         { text: String(report.lots) },
-        { text: trade.stopLoss.toFixed(2) },
-        { text: trade.tp1.toFixed(2) },
-        { text: trade.tp2.toFixed(2) },
-        { text: trade.tp3.toFixed(2) },
+        { text: formatTradePrice(trade.stopLoss) },
+        { text: formatTradePrice(trade.tp1) },
+        { text: formatTradePrice(trade.tp2) },
+        { text: formatTradePrice(trade.tp3) },
         { text: trade.tp4?.toFixed(2) ?? '—' },
-        { text: formatTradePoints(trade.grossPoints), sign: signOf(trade.grossPoints) },
+        { text: formatTradePoints(trade.grossPoints, trade.entry), sign: signOf(trade.grossPoints) },
         { text: formatTradePipsFromPoints(trade.grossPoints, report.symbol), sign: signOf(trade.grossPoints) },
         { text: formatUsdPnl(trade.pnlUsd), sign: signOf(trade.pnlUsd) },
         { text: inrText(trade.pnlInr), sign: report.suppressInr ? 0 : signOf(trade.pnlInr) },

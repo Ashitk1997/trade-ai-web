@@ -72,13 +72,15 @@ export function StrategyPicker({ strategies, timeframes, initial, onChange }: {
  * Pick one or more indices, each with its own lots (trading and alerts) and SL buffer. An empty SL buffer means each
  * strategy's own. Inputs: pick_X, lots_X, sl_X; read them with readIndexPicks.
  */
-export function IndexPicker({ underlyings, withLots, expiryNotes = {}, evenNote }: {
+export function IndexPicker({ underlyings, withLots, expiryNotes = {}, evenNote, threeNote }: {
   underlyings: string[];
   withLots: boolean;
   /** Per index: which chosen strategies trade there only on expiry day. */
   expiryNotes?: Record<string, string[]>;
   /** Names of chosen strategies that need even lots. */
   evenNote?: string[];
+  /** Names of chosen strategies that need lots in threes. */
+  threeNote?: string[];
 }) {
   const [on, setOn] = useState<string[]>(underlyings.slice(0, 1));
   const toggle = (underlying: string, checked: boolean) =>
@@ -120,6 +122,7 @@ export function IndexPicker({ underlyings, withLots, expiryNotes = {}, evenNote 
       <small className="ia-muted">
         Empty SL buffer: each strategy&apos;s own.
         {withLots && evenNote?.length ? ` ${evenNote.join(', ')} sells half at TP1: odd lots go up by one.` : ''}
+        {withLots && threeNote?.length ? ` ${threeNote.join(', ')} sells in thirds: lots go up to 3, 6, 9…` : ''}
       </small>
     </fieldset>
   );

@@ -32,6 +32,8 @@ import {
   subscribeStrategySetup,
 } from '@/lib/strategy-config-store';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
+import { fromParams, ICHIMOKU_ID, ICHIMOKU_PARAM_KEYS, toParams } from '@/lib/ichimoku-options';
+import { IchimokuFields } from './ichimoku-fields';
 import { strategyParamHelp } from '@/lib/strategy-param-help';
 import { normalizeSavedTimeframe, TRADING_TIMEFRAME_OPTIONS, timeframeLabel } from '@/lib/trading-timeframes';
 import {
@@ -82,6 +84,7 @@ type StrategyId =
   | 'PDH_PDL_FVG_FIB'
   | 'PDH_PDL_BREAKOUT_FVG'
   | 'PDH_PDL_MID_SWEEP'
+  | 'ICHIMOKU_CLOUD'
   | 'GOLD_SCALP'
   | 'GOLD_SCALP_H1'
   | 'GOLD_SCALP_M5'
@@ -350,7 +353,7 @@ function defaultTimeframeForStrategy(id: string): string {
   if (id === 'XAUUSD_MRPC_SWING_H4') return '16388';
   if (id === 'SMC_GOLD_PRO' || id === 'SMC_GOLD_CHALLENGE') return '15';
   if (id === 'MSM_SCALP') return '1';
-  if (id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'PDH_PDL_BREAKOUT_FVG' || id === 'PDH_PDL_MID_SWEEP' || id === 'XAUUSD_SESSION_BREAKOUT') return '15';
+  if (id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'PDH_PDL_BREAKOUT_FVG' || id === 'PDH_PDL_MID_SWEEP' || id === 'XAUUSD_SESSION_BREAKOUT' || id === ICHIMOKU_ID) return '15';
   return '5';
 }
 
@@ -627,7 +630,8 @@ export function AutoTradeConsole() {
   useEffect(() => {
     if (!selected) return;
     const refreshFromStore = () => {
-      if (session?.enabled && session.strategyId === strategyId) return;
+      // Ichimoku settings live on the session (also when stopped), not in the chart's setup.
+      if (session?.strategyId === strategyId && (session.enabled || strategyId === ICHIMOKU_ID)) return;
       applyBacktestAlignedParams(strategyId, selected.defaults, {
         setParams,
         setStopLossPoints,
@@ -649,13 +653,22 @@ export function AutoTradeConsole() {
     };
   }, [strategyId, selected, session?.enabled, session?.strategyId]);
 
+  // Back to Ichimoku after looking at another strategy: its saved settings again.
+  useEffect(() => {
+    if (strategyId !== ICHIMOKU_ID || session?.strategyId !== ICHIMOKU_ID) return;
+    setParams(Object.fromEntries(Object.entries(session.strategyParams ?? {}).map(([key, value]) => [key, String(value)])));
+    if (session.timeframe) setTimeframe(normalizeSavedTimeframe(session.timeframe));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on a change of strategy or account, not on every refresh
+  }, [strategyId, session?.strategyId, session?.accountId]);
+
   useEffect(() => {
     if (session?.strategyId === strategyId) return;
     setEngineRunMode('trade');
   }, [strategyId, session?.strategyId]);
 
   const strategyParamKeys = Object.keys(params).filter(
-    (key) => !['stopLossPoints', 'takeProfitPoints', 'takeProfit2Points', 'takeProfit3Points', 'trailBufferPoints'].includes(key),
+    (key) => !['stopLossPoints', 'takeProfitPoints', 'takeProfit2Points', 'takeProfit3Points', 'trailBufferPoints'].includes(key)
+      && !(strategyId === ICHIMOKU_ID && ICHIMOKU_PARAM_KEYS.includes(key)),
   );
 
   const showPointRisk = deployUsesPointRisk(strategyId);
@@ -1545,6 +1558,26 @@ export function AutoTradeConsole() {
               </p>
             )}
 
+            {strategyId === ICHIMOKU_ID && (
+            <div className="lab-section">
+              <h3 className="lab-section-title"><Target size={14} /> Ichimoku settings</h3>
+              <p className="lab-strategy-desc">
+                Real orders go to the selected MT5 account: on a real account that is real money, so try a demo account first.
+                The SL is placed at the broker. There is no fixed TP: 33% closes at the conversion line, 33% at the base line and the
+                rest when price closes back in the cloud. Use 0.03 lots or more, so that it can be split in three
+                (0.02: half at the base line; 0.01: all at the cloud). Settings are used from the next trade.
+              </p>
+              <div className="broker-form-grid strategy-form-grid">
+                <IchimokuFields
+                  value={fromParams(params)}
+                  onChange={(value) => setParams((current) => ({
+                    ...current, ...Object.fromEntries(Object.entries(toParams(value)).map(([key, number]) => [key, String(number)])),
+                  }))}
+                />
+              </div>
+            </div>
+            )}
+
             {strategyParamKeys.length > 0 && (
             <div className="lab-section">
               <h3 className="lab-section-title"><Target size={14} /> Strategy parameters</h3>
@@ -1678,7 +1711,7 @@ export function AutoTradeConsole() {
             <ul className="auto-trade-rules">
               <li>Cooldown between entries: MRPC growth = immediate re-entry after close; MRPC otherwise ~15s; other scalps ~30s; default 3 min.</li>
               <li>Max 20 auto trades per day per account.</li>
-              <li>Every entry sends broker <b>SL</b> and <b>TP</b> from point distance.</li>
+              <li>Every entry sends broker <b>SL</b> and <b>TP</b> from point distance (Ichimoku Cloud: SL only, it exits in three parts).</li>
               <li>Closes early if floating profit ≥ $ target or strategy flips signal.</li>
             </ul>
             <p className="lab-hint">

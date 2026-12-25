@@ -6,8 +6,14 @@ export function pricePointsToPips(points: number, symbol = 'XAUUSD'): number {
   return Math.round(priceDifferenceToPips(symbol, points));
 }
 
-export function formatTradePoints(points: number): string {
-  return `${points > 0 ? '+' : ''}${points.toFixed(2)}`;
+/** Prices such as EURUSD 1.08512 need five decimals; gold, JPY pairs and crypto two. */
+export function formatTradePrice(price: number): string {
+  return price.toFixed(Math.abs(price) < 20 ? 5 : 2);
+}
+
+/** `price` (e.g. the entry) picks the decimals. */
+export function formatTradePoints(points: number, price = 100): string {
+  return `${points > 0 ? '+' : ''}${points.toFixed(Math.abs(price) < 20 ? 5 : 2)}`;
 }
 
 export function formatTradePipsFromPoints(points: number, symbol = 'XAUUSD'): string {
@@ -21,6 +27,7 @@ export function formatBacktestTradeStatus(
 ): string {
   if (exit === 'OPEN') return 'OPEN';
   if (exit === 'PROFIT_PROTECT') return 'PROFIT PROTECT';
+  if (exit === 'LINE_EXIT') return 'LINE EXIT';
   if (exit === 'STOP_LOSS' && trade?.stopGap) return 'SL HIT · GAP';
   if (trade?.tp3Hit || exit === 'TARGET_3') return 'ALL TARGET HIT';
   if (trade?.tp2Hit) return 'TP1 HIT · TP2 HIT';
@@ -79,12 +86,14 @@ export function targetHitCellLabel(input: {
 }
 /** "Max profit" cell: best price reached before the exit and the TPs touched (shows a stopped trade's run-up). */
 export function formatMaxFavorable(trade: {
+  exit?: string;
   maxFavorablePrice?: number;
   maxFavorablePoints?: number;
   targetsTouched?: number;
 }): string {
   if (trade.maxFavorablePrice === undefined) return '—';
   const pts = trade.maxFavorablePoints ?? 0;
-  const touched = trade.targetsTouched ? ` · TP1${trade.targetsTouched > 1 ? `–TP${trade.targetsTouched}` : ''} touched` : '';
-  return `+${pts.toFixed(2)} @ ${trade.maxFavorablePrice.toFixed(2)}${touched}`;
+  // TP touches are in price order; Ichimoku's three parts are not targets.
+  const touched = trade.exit !== 'LINE_EXIT' && trade.targetsTouched ? ` · TP1${trade.targetsTouched > 1 ? `–TP${trade.targetsTouched}` : ''} touched` : '';
+  return `${formatTradePoints(pts, trade.maxFavorablePrice)} @ ${formatTradePrice(trade.maxFavorablePrice)}${touched}`;
 }
