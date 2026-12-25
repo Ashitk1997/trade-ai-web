@@ -12,7 +12,7 @@ async function forward(request: NextRequest, context: RouteContext) {
     request.method as 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
     body,
     // A long PDF report, or one sent to Telegram, takes longer to make.
-    segments[1] === 'history' && (segments[2] === 'export' || segments[2] === 'telegram') ? 90_000 : 20_000,
+    (segments[1] === 'history' && (segments[2] === 'export' || segments[2] === 'telegram')) || segments.join('/') === 'stocks/export' ? 90_000 : 20_000,
   );
 }
 

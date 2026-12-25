@@ -26,7 +26,11 @@ const FORMATS: Array<{ format: ReportFormat; label: string; icon: typeof FileTex
 ];
 
 /** PDF (summary and every trade), a PNG of the summary, or a CSV of every trade for Excel. */
-export function ReportDownloads({ load }: { load: (format: ReportFormat) => Promise<ReportFile> }) {
+export function ReportDownloads({ load, formats = ['pdf', 'png', 'csv'], label: title = 'Download report', unit = ['trade', 'trades'], disabled = false }: {
+  load: (format: ReportFormat) => Promise<ReportFile>; formats?: ReportFormat[]; label?: string;
+  /** What one row is called: one, many. */
+  unit?: [string, string]; disabled?: boolean;
+}) {
   const [busy, setBusy] = useState<ReportFormat | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -36,7 +40,7 @@ export function ReportDownloads({ load }: { load: (format: ReportFormat) => Prom
     try {
       const file = await load(format);
       saveReportFile(file);
-      setMessage({ ok: true, text: `${format === 'png' ? 'Image' : format.toUpperCase()} downloaded · ${file.trades} ${file.trades === 1 ? 'trade' : 'trades'}.` });
+      setMessage({ ok: true, text: `${format === 'png' ? 'Image' : format.toUpperCase()} downloaded · ${file.trades} ${unit[file.trades === 1 ? 0 : 1]}.` });
     } catch (error) {
       setMessage({ ok: false, text: error instanceof Error ? error.message : 'Could not make the report.' });
     } finally {
@@ -46,9 +50,9 @@ export function ReportDownloads({ load }: { load: (format: ReportFormat) => Prom
 
   return (
     <div className="report-downloads">
-      <span className="report-downloads-label"><Download size={14} /> Download report</span>
-      {FORMATS.map(({ format, label, icon: Icon }) => (
-        <button key={format} type="button" className="ia-btn ia-btn-sm" disabled={busy !== null} onClick={() => void download(format)}>
+      <span className="report-downloads-label"><Download size={14} /> {title}</span>
+      {FORMATS.filter((one) => formats.includes(one.format)).map(({ format, label, icon: Icon }) => (
+        <button key={format} type="button" className="ia-btn ia-btn-sm" disabled={disabled || busy !== null} onClick={() => void download(format)}>
           <Icon size={14} /> {busy === format ? 'Making…' : label}
         </button>
       ))}

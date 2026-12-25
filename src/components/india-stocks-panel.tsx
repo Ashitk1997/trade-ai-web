@@ -3,14 +3,15 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { BellRing, LoaderCircle, Search, Star } from 'lucide-react';
-import { indiaApi } from '@/lib/india-auto-trade';
+import { indiaApi, type ReportFile } from '@/lib/india-auto-trade';
 import {
-  candleTime, countStocks, percentText, pickStocks, rupees, signalResult, sinceEntry, STOCK_FILTERS, stockStatus, timeframeName,
-  type StockAlert, type StockChart, type StockFilter, type StockRow, type StocksOverview,
+  candleTime, countStocks, MONTH_TF, percentText, pickStocks, pickYears, rupees, signalResult, sinceEntry, STOCK_FILTERS, stockExportPath, stockStatus, timeframeName, YEAR_FILTERS, YEAR_SORTS, YEAR_TF,
+  type StockAlert, type StockChart, type StockFilter, type StockRow, type StocksOverview, type YearSort,
 } from '@/lib/india-stocks';
 import { parseGroupList, tgFetchJson } from '@/lib/telegram-group-signals-fetch';
 import { Card } from './india-auto-trade-panel';
 import { IndiaStockChart } from './india-stock-chart';
+import { ReportDownloads } from './report-downloads';
 import { TelegramChatSelect, type TelegramChat } from './telegram-chat-select';
 
 const REFRESH_MS = 30_000;
@@ -83,7 +84,7 @@ export function IndiaStocksPanel() {
           <BellRing size={18} />
           <div>
             <strong>The Nifty 500 watch is not in your plan</strong>
-            <span>It shows all 500 stocks against their Ichimoku cloud on 15m, 30m, 1h and 1D, and sends Telegram alerts.</span>
+            <span>It shows all 500 stocks against their Ichimoku cloud from 15 minutes to one month, the results of the years, and sends Telegram alerts.</span>
           </div>
           <Link className="ia-btn ia-btn-primary" href="/billing?feature=india_candlestick">See plans</Link>
         </div>
@@ -92,10 +93,10 @@ export function IndiaStocksPanel() {
         <span className="ia-pill">Alerts only · no orders</span>
         <span className={`ia-pill ${data.upstoxConfigured ? 'ia-pill-ok' : 'ia-pill-bad'}`}>{data.upstoxConfigured ? 'Market data on' : 'Market data off'}</span>
         <span className="ia-pill"><BellRing size={12} /> {on ? `Alerts on: ${data.alerts.filter((row) => row.enabled).map((row) => timeframeName(row.timeframe)).join(', ')}` : 'No alerts on'}</span>
-        {data.barTime ? <span className="ia-muted">Last closed candle {candleTime(data.barTime, data.timeframe)} · prices {data.pricesAt ? candleTime(data.pricesAt, 1) : 'of the last close'}</span> : null}
+        {data.barTime ? <span className="ia-muted">{data.timeframe === YEAR_TF ? 'Day candles up to' : 'Last closed candle'} {candleTime(data.barTime, data.timeframe)} · prices {data.pricesAt ? candleTime(data.pricesAt, 1) : 'of the last close'}</span> : null}
       </div>
       {loading.loaded < loading.total ? (
-        <p className="secure-note"><LoaderCircle size={14} className="spin" /> Reading price history: {loading.loaded} of {loading.total} stocks. The first time takes about half an hour.</p>
+        <p className="secure-note"><LoaderCircle size={14} className="spin" /> Reading price history: {loading.loaded} of {loading.total} stocks. The first time takes about an hour.</p>
       ) : null}
       {loading.error && data.planAllowed ? <p className="form-error">{loading.error}</p> : null}
       {loadError ? <p className="form-error">{loadError}</p> : null}
@@ -119,7 +120,8 @@ export function IndiaStocksPanel() {
         </nav>
       </div>
 
-      {tab === 'watch' ? <Watch data={data} busy={busy} onStar={(symbol, starred) => void act('stars', { symbol, starred })} /> : null}
+      {tab === 'watch' && data.timeframe === YEAR_TF ? <Years data={data} busy={busy} onStar={(symbol, starred) => void act('stars', { symbol, starred })} /> : null}
+      {tab === 'watch' && data.timeframe !== YEAR_TF ? <Watch data={data} busy={busy} onStar={(symbol, starred) => void act('stars', { symbol, starred })} /> : null}
       {tab === 'signals' ? <Signals data={data} /> : null}
       {tab === 'alerts' ? (
         <Card title="Telegram alerts" note="One message for each candle that closes with news: new BUY, when to book a third, and when to leave.">
@@ -133,7 +135,7 @@ export function IndiaStocksPanel() {
               />
             ))}
           </div>
-          <p className="ia-muted">SELL is information only: shares cannot be sold short and kept overnight. 15m and 30m bring many messages over 500 stocks; starred stocks only keeps it quiet.</p>
+          <p className="ia-muted">SELL is information only: shares cannot be sold short and kept overnight. 15m and 30m bring many messages over 500 stocks; starred stocks only keeps it quiet. 1W comes after the last trading day of the week and 1M after that of the month; when that weekday is a holiday, on the next trading day.</p>
         </Card>
       ) : null}
     </div>
@@ -191,6 +193,10 @@ function Watch({ data, busy, onStar }: { data: StocksOverview; busy: boolean; on
           {industries.map((one) => <option key={one}>{one}</option>)}
         </select>
       </div>
+      <ReportDownloads
+        label="Download this list" formats={['pdf', 'csv']} unit={['stock', 'stocks']} disabled={!rows.length}
+        load={(format) => indiaApi<ReportFile>(stockExportPath({ list: 'watch', timeframe: data.timeframe, filter, search, industry }, format))}
+      />
       {rows.length === 0 ? <p className="ia-empty">No stock matches.</p> : (
         <div className="open-positions-table-wrap">
           <table className="ia-table nst-table">
@@ -211,6 +217,85 @@ function Watch({ data, busy, onStar }: { data: StocksOverview; busy: boolean; on
   );
 }
 
+/** Results by calendar year. The cloud cannot be drawn on years: it needs 81 candles. */
+function Years({ data, busy, onStar }: { data: StocksOverview; busy: boolean; onStar: (symbol: string, starred: boolean) => void }) {
+  const [filter, setFilter] = useState<StockFilter>('all');
+  const [sort, setSort] = useState<YearSort>('up');
+  const [search, setSearch] = useState('');
+  const [industry, setIndustry] = useState('');
+  const [limit, setLimit] = useState(PAGE);
+  const [open, setOpen] = useState('');
+  const stars = useMemo(() => new Set(data.stars), [data.stars]);
+  const industries = useMemo(() => [...new Set(data.stocks.map((row) => row.industry))].sort(), [data.stocks]);
+  const rows = useMemo(() => pickYears(data.stocks, filter, stars, search, industry, sort), [data.stocks, filter, stars, search, industry, sort]);
+  const year = Number(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 4));
+  if (!data.stocks.length) return null;
+  return (
+    <Card title="Results by year" count={rows.length} note="Price change only, without dividends. A dash: not listed the whole year. No signals here: the cloud needs 81 candles, and no stock has 81 years. A stock opens its monthly chart.">
+      <div className="nst-filters">
+        <div className="nst-chips" role="group" aria-label="Show">
+          {YEAR_FILTERS.map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={filter === id} className={`nst-chip ${filter === id ? 'nst-chip-on' : ''}`} onClick={() => { setFilter(id); setLimit(PAGE); }}>
+              {label} <small>{countStocks(data.stocks, id, stars)}</small>
+            </button>
+          ))}
+        </div>
+        <label className="nst-search"><Search size={14} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Symbol or company" aria-label="Search stocks" /></label>
+        <select value={industry} onChange={(event) => setIndustry(event.target.value)} aria-label="Industry">
+          <option value="">All industries</option>
+          {industries.map((one) => <option key={one}>{one}</option>)}
+        </select>
+        <select value={sort} onChange={(event) => setSort(event.target.value as YearSort)} aria-label="Order">
+          {YEAR_SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </div>
+      <ReportDownloads
+        label="Download this list" formats={['pdf', 'csv']} unit={['stock', 'stocks']} disabled={!rows.length}
+        load={(format) => indiaApi<ReportFile>(stockExportPath({ list: 'watch', timeframe: YEAR_TF, filter, search, industry, sort }, format))}
+      />
+      {rows.length === 0 ? <p className="ia-empty">No stock matches.</p> : (
+        <div className="open-positions-table-wrap">
+          <table className="ia-table nst-table">
+            <thead>
+              <tr>
+                <th aria-label="Star" /><th>Stock</th><th>Price</th><th>{year} so far</th>{[1, 2, 3, 4, 5].map((ago) => <th key={ago}>{year - ago}</th>)}
+                <th>52W high</th><th>From high</th><th>52W low</th><th>From low</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.slice(0, limit).map(({ symbol, name, price, year: result }) => (
+                <Fragment key={symbol}>
+                  <tr>
+                    <td><StarButton symbol={symbol} starred={stars.has(symbol)} busy={busy} onStar={onStar} /></td>
+                    <td><button type="button" className="nst-name" aria-expanded={open === symbol} onClick={() => setOpen(open === symbol ? '' : symbol)}><strong>{symbol}</strong><span>{name}</span></button></td>
+                    <td>{rupees(price)}</td>
+                    <Percent value={result?.change} />
+                    {[0, 1, 2, 3, 4].map((i) => <Percent key={i} value={result?.years[i] ?? undefined} />)}
+                    <td>{rupees(result?.high)}</td><Percent value={result?.fromHigh} />
+                    <td>{rupees(result?.low)}</td><Percent value={result?.fromLow} />
+                  </tr>
+                  {open === symbol ? <tr className="nst-detail"><td colSpan={13}><Chart symbol={symbol} timeframe={MONTH_TF} barTime={data.barTime} /></td></tr> : null}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {rows.length > limit ? <button type="button" className="ia-btn nst-more" onClick={() => setLimit(limit + PAGE)}>Show more ({rows.length - limit})</button> : null}
+    </Card>
+  );
+}
+
+const Percent = ({ value }: { value?: number }) => <td style={tone(value)}>{value === undefined ? '—' : percentText(value)}</td>;
+
+function StarButton({ symbol, starred, busy, onStar }: { symbol: string; starred: boolean; busy: boolean; onStar: (symbol: string, starred: boolean) => void }) {
+  return (
+    <button type="button" className="nst-star" aria-pressed={starred} disabled={busy} aria-label={`${starred ? 'Unstar' : 'Star'} ${symbol}`} onClick={() => onStar(symbol, !starred)}>
+      <Star size={15} fill={starred ? 'currentColor' : 'none'} />
+    </button>
+  );
+}
+
 function Line({ row, starred, open, busy, onStar, onOpen }: {
   row: StockRow; starred: boolean; open: boolean; busy: boolean; onStar: (symbol: string, starred: boolean) => void; onOpen: () => void;
 }) {
@@ -220,11 +305,7 @@ function Line({ row, starred, open, busy, onStar, onOpen }: {
   const label = status.tone === 'warn' ? 'neutral' : status.tone;
   return (
     <tr>
-      <td>
-        <button type="button" className="nst-star" aria-pressed={starred} disabled={busy} aria-label={`${starred ? 'Unstar' : 'Star'} ${row.symbol}`} onClick={() => onStar(row.symbol, !starred)}>
-          <Star size={15} fill={starred ? 'currentColor' : 'none'} />
-        </button>
-      </td>
+      <td><StarButton symbol={row.symbol} starred={starred} busy={busy} onStar={onStar} /></td>
       <td><button type="button" className="nst-name" aria-expanded={open} onClick={onOpen}><strong>{row.symbol}</strong><span>{row.name}</span></button></td>
       <td>{rupees(row.price)}</td>
       <td style={tone(row.changePercent)}>{row.changePercent === undefined ? '—' : percentText(row.changePercent)}</td>
@@ -254,7 +335,11 @@ function Chart({ symbol, timeframe, barTime }: { symbol: string; timeframe: numb
 function Signals({ data }: { data: StocksOverview }) {
   return (
     <Card title={`Newest signals on ${timeframeName(data.timeframe)}`} count={data.signals.length} note="Entry is the close of the signal candle. The result counts a third at each exit, before charges.">
-      {data.signals.length === 0 ? <p className="ia-empty">No signal yet.</p> : (
+      <ReportDownloads
+        label="Download signals" formats={['pdf', 'csv']} unit={['signal', 'signals']} disabled={!data.signals.length}
+        load={(format) => indiaApi<ReportFile>(stockExportPath({ list: 'signals', timeframe: data.timeframe }, format))}
+      />
+      {data.signals.length === 0 ? <p className="ia-empty">{data.timeframe === YEAR_TF ? 'The year shows results only. Pick another timeframe for signals.' : 'No signal yet.'}</p> : (
         <div className="open-positions-table-wrap">
           <table className="ia-table nst-table">
             <thead><tr><th>Candle</th><th>Stock</th><th>Side</th><th>Entry</th><th>SL</th><th>Status</th><th>Exit</th><th>Result</th></tr></thead>
