@@ -24,8 +24,8 @@ type Trade = {
   entryAt: number; exitAt: number; spotAtEntry: number; spotAtExit: number; exitReason: string; optionType: string;
   strike: number; points: number; quantity?: number; entryPrice?: number; exitPrice?: number; charges?: number; net?: number;
   spotTarget1?: number; target1At?: number; target1Price?: number; estimate?: number;
-  /** Sold in thirds, in order. */
-  parts?: Array<{ at: number; spot: number; reason: string; price?: number }>;
+  /** Sold in parts, in order. Older backtests have no lots: one third each. */
+  parts?: Array<{ at: number; spot: number; reason: string; lots?: number; price?: number }>;
 };
 type Month = { month: string; trades: number; net: number; estimate?: number };
 /** One strategy on one index. */
@@ -393,7 +393,7 @@ function Report({ title, run, item, summary, trades }: {
                   <td>
                     {t.spotTarget1 === undefined ? null : <Level label="TP1 " index={t.spotTarget1} premium={t.target1Premium} />}
                     {t.spotTarget === undefined
-                      ? t.parts?.map((part, i) => <div key={i} className="ia-muted">{i + 1}/3 {exitText(part.reason)} {part.price === undefined ? part.spot : `₹${part.price}`}</div>)
+                      ? t.parts?.map((part, i) => <div key={i} className="ia-muted">{part.lots === undefined ? `${i + 1}/3` : `${part.lots} lot${part.lots === 1 ? '' : 's'}`} {exitText(part.reason)} {part.price === undefined ? part.spot : `₹${part.price}`}</div>)
                       : <Level label={t.spotTarget1 === undefined ? '' : 'TP2 '} index={t.spotTarget} premium={t.targetPremium} />}
                   </td>
                   <td>{exitText(t.exitReason, t.target1At !== undefined)}</td>

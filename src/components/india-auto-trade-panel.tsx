@@ -458,7 +458,7 @@ function TradeRow({ trade: t, name, busy, onClose }: { trade: Trade; name: strin
         <span className="ia-trow-meta">
           Entry {t.spotEntry}{now !== undefined ? ` · Index ${t.lastSpot}` : ''}
           {t.spotTarget1 === undefined ? '' : t.target1Done ? ` · TP1 hit, ${t.target1Quantity} sold at ${t.target1Price}` : ` · TP1 ${t.spotTarget1}`}
-          {t.partSales?.length ? ` · ${t.partSales.length}/3 sold at ${Math.round((t.target1Price ?? 0) * 100) / 100}` : ''}
+          {t.partSales?.length ? ` · ${t.target1Quantity} sold at ${Math.round((t.target1Price ?? 0) * 100) / 100}` : ''}
           {t.trailDistanceR !== undefined ? ` · Trail ${trailText(t)}` : ''}
         </span>
         {live && t.liveError ? <p className="ia-error ia-trow-error">{t.liveError}</p> : null}

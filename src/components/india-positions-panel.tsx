@@ -23,7 +23,7 @@ type Which = 'PROFIT' | 'LOSS';
 type Tab = 'OPEN' | 'CLOSED' | 'WAITING';
 
 const EXIT_LABEL: Record<string, string> = {
-  TARGET: 'Target', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Cost (SL at entry)', TRAILING_STOP: 'Trailing stop',
+  TARGET: 'Target', CONVERSION: 'Conversion line', BASE: 'Base line', CLOUD: 'Back in the cloud', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Cost (SL at entry)', TRAILING_STOP: 'Trailing stop',
   SQUARE_OFF: '3:15 square-off', LATE_SQUARE_OFF: 'Late square-off', MANUAL: 'Closed by you', DAILY_LOSS_LIMIT: 'Daily loss limit',
   BROKER_STOP: 'Broker stop', SESSION_END: 'Session end', STOPPED: 'Strategy stopped', PLAN_ENDED: 'Plan ended',
 };
@@ -365,7 +365,7 @@ function OpenTable({ rows, filter, busy, onClose }: { rows: IndiaPosition[]; fil
                 </td>
                 <td>{row.lots} {row.lots === 1 ? 'lot' : 'lots'}<small className="ip-sub">{row.quantity ?? '—'} qty</small></td>
                 <td>₹{num(row.entryPrice)} → <b>₹{num(row.lastPrice)}</b></td>
-                <td><b>{money(row.capital)}</b>{row.target1Done ? <small className="ip-sub">half sold at TP1</small> : row.partsSold ? <small className="ip-sub">{row.partsSold}/3 sold at ₹{num(row.partsPrice)}</small> : null}</td>
+                <td><b>{money(row.capital)}</b>{row.target1Done ? <small className="ip-sub">half sold at TP1</small> : row.partsSold ? <small className="ip-sub">{row.lotsSold} of {row.lots} lots sold at ₹{num(row.partsPrice)}</small> : null}</td>
                 <td style={tone(row.points ?? 0)}>{signedPts(row.points)}</td>
                 <PnlCell pnl={row.pnl} charges={row.charges} netPnl={row.netPnl} live />
                 <HighCell row={row} />
@@ -594,7 +594,7 @@ function ClosedRow({ row }: { row: IndiaClosedPosition }) {
       <td>
         ₹{num(row.entryPrice)} → <b>₹{num(row.exitPrice)}</b>
         {row.target1Done ? <small className="ip-sub">TP1 ✓ at ₹{num(row.target1Price)}</small>
-          : row.partsSold ? <small className="ip-sub">{row.partsSold}/3 at ₹{num(row.partsPrice)}</small> : null}
+          : row.partsSold ? <small className="ip-sub">{row.lotsSold} of {row.lots} lots at ₹{num(row.partsPrice)}</small> : null}
       </td>
       <td><b>{money(row.capital)}</b></td>
       <td style={tone(row.points ?? 0)}>{signedPts(row.points)}</td>

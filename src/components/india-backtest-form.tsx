@@ -77,8 +77,8 @@ export function IndiaBacktestForm({ options, firstDay, lastDay, startDay, busy, 
   const strategies = options.strategies.filter((s) => strategyIds.includes(s.id));
   const frameOf = (s: (typeof strategies)[number]) => (s.timeframes && !s.timeframes.includes(timeframe) ? s.timeframes[0] : timeframe);
   const bufferOf = (s: (typeof strategies)[number]) => buffers[s.id] ?? String(s.defaultSlBuffer ?? 5);
-  const step = (strategies.some((s) => s.evenLots) ? 2 : 1) * (strategies.some((s) => s.threeParts) ? 3 : 1);
-  const lots = typedLots || String(Math.max(2, step));
+  const step = strategies.some((s) => s.evenLots) ? 2 : 1;
+  const lots = typedLots || '2';
   const anyFrame = strategies.some((s) => !s.timeframes);
   const missing = !strategies.length ? 'Choose at least one strategy' : !underlyings.length ? 'Choose at least one index' : undefined;
 
