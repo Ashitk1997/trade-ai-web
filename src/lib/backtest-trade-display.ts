@@ -93,7 +93,7 @@ export function formatMaxFavorable(trade: {
 }): string {
   if (trade.maxFavorablePrice === undefined) return '—';
   const pts = trade.maxFavorablePoints ?? 0;
-  // TP touches are in price order; Ichimoku's three parts are not targets.
+  // TP touches are in price order; Ichimoku has no fixed targets.
   const touched = trade.exit !== 'LINE_EXIT' && trade.targetsTouched ? ` · TP1${trade.targetsTouched > 1 ? `–TP${trade.targetsTouched}` : ''} touched` : '';
   return `${formatTradePoints(pts, trade.maxFavorablePrice)} @ ${formatTradePrice(trade.maxFavorablePrice)}${touched}`;
 }

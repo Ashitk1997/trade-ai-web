@@ -792,7 +792,7 @@ export function BacktestScreen() {
             {profitProtectionOn ? (
               <input value="Profit protection + TP / SL (estimated)" readOnly />
             ) : strategyId === 'ICHIMOKU_CLOUD' ? (
-              <input value="33% conversion · 33% base · rest at cloud" readOnly />
+              <input value="Opposite cloud cross or SL" readOnly />
             ) : (
               <select
                 value={backtestExitMode}

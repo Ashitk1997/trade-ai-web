@@ -124,7 +124,7 @@ export function IndiaStocksPanel() {
       {tab === 'watch' && data.timeframe !== YEAR_TF ? <Watch data={data} busy={busy} onStar={(symbol, starred) => void act('stars', { symbol, starred })} /> : null}
       {tab === 'signals' ? <Signals data={data} /> : null}
       {tab === 'alerts' ? (
-        <Card title="Telegram alerts" note="One message for each candle that closes with news: new BUY, when to book a third, and when to leave.">
+        <Card title="Telegram alerts" note="One message for each candle that closes with news: new BUY, and when to leave.">
           {!data.telegramConfigured ? <p className="ia-error">Telegram is not set up on the server yet. Alerts cannot be sent.</p> : null}
           {!data.defaultChatId ? <p className="ia-muted">No default group yet. Pick a group in each row, or set the default under <Link href="/indian/strategies">Index Strategies</Link>.</p> : null}
           <div className="nst-alerts">
@@ -334,7 +334,7 @@ function Chart({ symbol, timeframe, barTime }: { symbol: string; timeframe: numb
 
 function Signals({ data }: { data: StocksOverview }) {
   return (
-    <Card title={`Newest signals on ${timeframeName(data.timeframe)}`} count={data.signals.length} note="Entry is the close of the signal candle. The result counts a third at each exit, before charges.">
+    <Card title={`Newest signals on ${timeframeName(data.timeframe)}`} count={data.signals.length} note="Entry is the close of the signal candle. The exit is the opposite cloud cross or the SL; the result is before charges.">
       <ReportDownloads
         label="Download signals" formats={['pdf', 'csv']} unit={['signal', 'signals']} disabled={!data.signals.length}
         load={(format) => indiaApi<ReportFile>(stockExportPath({ list: 'signals', timeframe: data.timeframe }, format))}

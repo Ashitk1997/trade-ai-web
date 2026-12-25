@@ -10,20 +10,6 @@ export function IchimokuFields({ value, onChange, options = false }: {
   return (
     <>
       <label>
-        Consolidation filter
-        <select value={value.rangeFilter ? 'on' : 'off'} onChange={(event) => set({ rangeFilter: event.target.value === 'on' })}>
-          <option value="on">On</option>
-          <option value="off">Off</option>
-        </select>
-      </label>
-      <label>
-        Strict Chikou rule
-        <select value={value.strictLagging ? 'on' : 'off'} onChange={(event) => set({ strictLagging: event.target.value === 'on' })}>
-          <option value="on">On</option>
-          <option value="off">Off</option>
-        </select>
-      </label>
-      <label>
         Side
         <select value={value.tradeSide} onChange={(event) => set({ tradeSide: event.target.value as IchimokuInput['tradeSide'] })}>
           <option value="BOTH">BUY and SELL</option>

@@ -75,7 +75,7 @@ export type Overview = {
 };
 
 const EXIT_LABEL: Record<string, string> = {
-  TARGET: 'Target', CLOUD: 'Back in the cloud', CONVERSION: 'Conversion line', BASE: 'Base line', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Breakeven', TRAILING_STOP: 'Trailing SL', SQUARE_OFF: '3:15 square-off', MANUAL: 'Closed by you',
+  TARGET: 'Target', CLOUD: 'Cloud exit', CONVERSION: 'Conversion line', BASE: 'Base line', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Breakeven', TRAILING_STOP: 'Trailing SL', SQUARE_OFF: '3:15 square-off', MANUAL: 'Closed by you',
   LATE_SQUARE_OFF: 'Late square-off', EXPIRED_NO_PRICE: 'Expired, no price',
   DAILY_LOSS_LIMIT: 'Daily loss limit', BROKER_STOP: 'Broker stop', ORDER_REJECTED: 'Order refused', NOT_FILLED: 'Not filled',
   LIVE_BLOCKED: 'Live blocked', NO_POSITION: 'Closed in broker app', REVERSED: 'Reversed (opposite call)',

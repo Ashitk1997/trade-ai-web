@@ -1563,9 +1563,9 @@ export function AutoTradeConsole() {
               <h3 className="lab-section-title"><Target size={14} /> Ichimoku settings</h3>
               <p className="lab-strategy-desc">
                 Real orders go to the selected MT5 account: on a real account that is real money, so try a demo account first.
-                The SL is placed at the broker. There is no fixed TP: 33% closes at the conversion line, 33% at the base line and the
-                rest when price closes back in the cloud. Use 0.03 lots or more, so that it can be split in three
-                (0.02: half at the base line; 0.01: all at the cloud). Settings are used from the next trade.
+                The SL is placed at the broker. The target is the opposite cloud cross
+                (leading span A / span B): it closes the whole trade and opens the other side. Any lot size works.
+                Settings are used from the next trade.
               </p>
               <div className="broker-form-grid strategy-form-grid">
                 <IchimokuFields
@@ -1711,7 +1711,7 @@ export function AutoTradeConsole() {
             <ul className="auto-trade-rules">
               <li>Cooldown between entries: MRPC growth = immediate re-entry after close; MRPC otherwise ~15s; other scalps ~30s; default 3 min.</li>
               <li>Max 20 auto trades per day per account.</li>
-              <li>Every entry sends broker <b>SL</b> and <b>TP</b> from point distance (Ichimoku Cloud: SL only, it exits in three parts).</li>
+              <li>Every entry sends broker <b>SL</b> and <b>TP</b> from point distance (Ichimoku Cloud: SL only, its target is the opposite cloud cross).</li>
               <li>Closes early if floating profit ≥ $ target or strategy flips signal.</li>
             </ul>
             <p className="lab-hint">
