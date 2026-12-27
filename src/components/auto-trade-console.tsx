@@ -34,6 +34,8 @@ import {
 import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { fromParams, ICHIMOKU_ID, ICHIMOKU_PARAM_KEYS, toParams } from '@/lib/ichimoku-options';
 import { IchimokuFields } from './ichimoku-fields';
+import { FVG_ID, FVG_PARAM_KEYS, fvgFromParams, fvgToParams } from '@/lib/fvg-options';
+import { FvgFields } from './fvg-fields';
 import { strategyParamHelp } from '@/lib/strategy-param-help';
 import { normalizeSavedTimeframe, TRADING_TIMEFRAME_OPTIONS, timeframeLabel } from '@/lib/trading-timeframes';
 import {
@@ -85,6 +87,7 @@ type StrategyId =
   | 'PDH_PDL_BREAKOUT_FVG'
   | 'PDH_PDL_MID_SWEEP'
   | 'ICHIMOKU_CLOUD'
+  | 'FVG_IFVG'
   | 'GOLD_SCALP'
   | 'GOLD_SCALP_H1'
   | 'GOLD_SCALP_M5'
@@ -353,11 +356,14 @@ function defaultTimeframeForStrategy(id: string): string {
   if (id === 'XAUUSD_MRPC_SWING_H4') return '16388';
   if (id === 'SMC_GOLD_PRO' || id === 'SMC_GOLD_CHALLENGE') return '15';
   if (id === 'MSM_SCALP') return '1';
-  if (id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'PDH_PDL_BREAKOUT_FVG' || id === 'PDH_PDL_MID_SWEEP' || id === 'XAUUSD_SESSION_BREAKOUT' || id === ICHIMOKU_ID) return '15';
+  if (id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'PDH_PDL_BREAKOUT_FVG' || id === 'PDH_PDL_MID_SWEEP' || id === 'XAUUSD_SESSION_BREAKOUT' || id === ICHIMOKU_ID || id === 'FVG_IFVG') return '15';
   return '5';
 }
 
 /** Same numeric merge as Backtest → Chart “My setup” / catalog defaults. */
+/** Their settings live on the session (also when stopped), not in the chart's setup. */
+const keepsSessionSettings = (id: string) => id === ICHIMOKU_ID || id === FVG_ID;
+
 function applyBacktestAlignedParams(
   strategyId: string,
   catalogDefaults: Record<string, number>,
@@ -630,8 +636,7 @@ export function AutoTradeConsole() {
   useEffect(() => {
     if (!selected) return;
     const refreshFromStore = () => {
-      // Ichimoku settings live on the session (also when stopped), not in the chart's setup.
-      if (session?.strategyId === strategyId && (session.enabled || strategyId === ICHIMOKU_ID)) return;
+      if (session?.strategyId === strategyId && (session.enabled || keepsSessionSettings(strategyId))) return;
       applyBacktestAlignedParams(strategyId, selected.defaults, {
         setParams,
         setStopLossPoints,
@@ -653,9 +658,9 @@ export function AutoTradeConsole() {
     };
   }, [strategyId, selected, session?.enabled, session?.strategyId]);
 
-  // Back to Ichimoku after looking at another strategy: its saved settings again.
+  // Back to Ichimoku or FVG after looking at another strategy: its saved settings again.
   useEffect(() => {
-    if (strategyId !== ICHIMOKU_ID || session?.strategyId !== ICHIMOKU_ID) return;
+    if (!keepsSessionSettings(strategyId) || session?.strategyId !== strategyId) return;
     setParams(Object.fromEntries(Object.entries(session.strategyParams ?? {}).map(([key, value]) => [key, String(value)])));
     if (session.timeframe) setTimeframe(normalizeSavedTimeframe(session.timeframe));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on a change of strategy or account, not on every refresh
@@ -668,7 +673,8 @@ export function AutoTradeConsole() {
 
   const strategyParamKeys = Object.keys(params).filter(
     (key) => !['stopLossPoints', 'takeProfitPoints', 'takeProfit2Points', 'takeProfit3Points', 'trailBufferPoints'].includes(key)
-      && !(strategyId === ICHIMOKU_ID && ICHIMOKU_PARAM_KEYS.includes(key)),
+      && !(strategyId === ICHIMOKU_ID && ICHIMOKU_PARAM_KEYS.includes(key))
+      && !(strategyId === FVG_ID && FVG_PARAM_KEYS.includes(key)),
   );
 
   const showPointRisk = deployUsesPointRisk(strategyId);
@@ -1572,6 +1578,24 @@ export function AutoTradeConsole() {
                   value={fromParams(params)}
                   onChange={(value) => setParams((current) => ({
                     ...current, ...Object.fromEntries(Object.entries(toParams(value)).map(([key, number]) => [key, String(number)])),
+                  }))}
+                />
+              </div>
+            </div>
+            )}
+
+            {strategyId === FVG_ID && (
+            <div className="lab-section">
+              <h3 className="lab-section-title"><Target size={14} /> FVG entries</h3>
+              <p className="lab-strategy-desc">
+                Choose which entries the robot takes. Breakaway is off by default because it lost in our tests.
+                SL is the strategy&apos;s own, at most 10 points; the whole trade closes at TP2. Settings are used from the next trade.
+              </p>
+              <div className="broker-form-grid strategy-form-grid">
+                <FvgFields
+                  value={fvgFromParams(params)}
+                  onChange={(value) => setParams((current) => ({
+                    ...current, ...Object.fromEntries(Object.entries(fvgToParams(value)).map(([key, number]) => [key, String(number)])),
                   }))}
                 />
               </div>

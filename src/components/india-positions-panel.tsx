@@ -1,5 +1,6 @@
 'use client';
 
+import { aboutPremium } from '@/lib/ichimoku-options';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock, LoaderCircle, Receipt, TrendingDown, TrendingUp, Wallet, X, Zap } from 'lucide-react';
@@ -371,7 +372,7 @@ function OpenTable({ rows, filter, busy, onClose }: { rows: IndiaPosition[]; fil
                 <HighCell row={row} />
                 <td>
                   <span className="ip-levels">
-                    SL {num(row.target1Done ? row.spotEntry : row.spotStop)}{row.target1Done ? ' (cost)' : ''} · {row.spotTarget === undefined ? 'own exits' : `TP ${num(row.spotTarget)}`}
+                    SL {num(row.target1Done ? row.spotEntry : row.spotStop)}{row.target1Done ? ' (cost)' : ''}{aboutPremium(row.premiumStop)} · {row.spotTarget === undefined ? 'own exits' : `TP ${num(row.spotTarget)}${aboutPremium(row.premiumTarget)}`}
                   </span>
                   <small className="ip-sub">Index {num(row.lastSpot)}</small>
                 </td>
@@ -643,7 +644,7 @@ function WaitingTable({ rows, filter, busy, onCancel }: {
                   </div>
                 </td>
                 <td>{row.entryType === 'MARKET' ? 'Now, near' : row.entryType === 'LIMIT' ? 'Back to' : row.side === 'BUY' ? 'Above' : 'Below'} <b>{num(row.spotEntry)}</b></td>
-                <td><span className="ip-levels">SL {num(row.spotStop)} · {row.spotTarget === undefined ? 'own exits' : `TP ${num(row.spotTarget)}`}</span></td>
+                <td><span className="ip-levels">SL {num(row.spotStop)}{aboutPremium(row.premiumStop)} · {row.spotTarget === undefined ? 'own exits' : `TP ${num(row.spotTarget)}${aboutPremium(row.premiumTarget)}`}</span></td>
                 <td>{row.lots} {row.lots === 1 ? 'lot' : 'lots'}</td>
                 <td>{row.premium === undefined ? '—' : `~₹${num(row.premium)}`}</td>
                 <td><b>{row.capital === undefined ? '—' : `~${money(row.capital)}`}</b></td>

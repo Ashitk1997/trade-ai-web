@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { Overview, TrailSettings } from '@/lib/india-auto-trade';
 import type { PickableStrategy } from '@/lib/india-index-picks';
+import { TARGET_CHOICES } from '@/lib/ichimoku-options';
 import { IndexPicker, StrategyPicker } from './india-index-picker';
 
 /**
@@ -11,13 +12,28 @@ import { IndexPicker, StrategyPicker } from './india-index-picker';
  */
 export function IndiaStrategyFields({ options, initial }: { options: Overview['options']; initial?: string }) {
   const [chosen, setChosen] = useState<string[]>(() => [initial ?? options.strategies[0]?.id ?? '']);
+  const [targetR, setTargetR] = useState(0);
   const [trail, setTrail] = useState<TrailInput>(TRAIL_OFF);
   return (
     <>
       <StrategyPicker strategies={options.strategies} timeframes={options.timeframes} initial={initial} onChange={setChosen} />
-      <IndexPicker underlyings={options.underlyings} withLots {...pickerNotes(options.strategies, chosen)} />
+      <IndexPicker underlyings={options.underlyings} withLots stops={{ targetR }} {...pickerNotes(options.strategies, chosen)} />
+      <label>
+        Target
+        <TargetSelect name="targetR" value={targetR} onChange={setTargetR} />
+        <small>1:2 = twice the SL distance, in index points.{options.strategies.some((s) => s.fixedTarget && chosen.includes(s.id)) ? ' India Fusion AI keeps its own SL and target.' : ''}</small>
+      </label>
       <TrailFields value={trail} onChange={setTrail} />
     </>
+  );
+}
+
+/** Target 1:1 to 1:5, or the strategy's own (0). With only a name, a form reads it. */
+export function TargetSelect({ name, value, onChange }: { name?: string; value?: number; onChange?: (value: number) => void }) {
+  return (
+    <select name={name} {...(onChange ? { value, onChange: (event) => onChange(Number(event.target.value)) } : { defaultValue: 0 })}>
+      {TARGET_CHOICES.map((one) => <option key={one.value} value={one.value}>{one.label}</option>)}
+    </select>
   );
 }
 

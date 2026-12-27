@@ -109,7 +109,8 @@ export function IndiaBacktestSection({ data }: { data: Overview }) {
         Test strategies on past prices with the same rules as live paper trading. You can leave this page while it runs. Past results do not promise future profit.
       </p>
       <IndiaBacktestForm
-        options={data.options} firstDay={daysAgo(1824)} lastDay={daysAgo(1)} startDay={daysAgo(90)} busy={busy}
+        // India Fusion AI (tradeOnly) is not tested here: it has its own backtest on its page.
+        options={{ ...data.options, strategies: data.options.strategies.filter((s) => !s.tradeOnly) }} firstDay={daysAgo(1824)} lastDay={daysAgo(1)} startDay={daysAgo(90)} busy={busy}
         blocked={!unit ? 'Connect a broker first' : running ? 'A backtest is running' : undefined}
         onRun={(request) => void act(() => indiaApi('backtests', 'POST', request))}
       />

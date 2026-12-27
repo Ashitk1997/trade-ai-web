@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { StopSelect } from './stop-select';
 import { defaultTimeframe, type PickableStrategy } from '@/lib/india-index-picks';
 
 /**
@@ -72,7 +73,7 @@ export function StrategyPicker({ strategies, timeframes, initial, onChange }: {
  * Pick one or more indices, each with its own lots (trading and alerts) and SL buffer. An empty SL buffer means each
  * strategy's own. Inputs: pick_X, lots_X, sl_X; read them with readIndexPicks.
  */
-export function IndexPicker({ underlyings, withLots, expiryNotes = {}, evenNote, byLotsNote }: {
+export function IndexPicker({ underlyings, withLots, expiryNotes = {}, evenNote, byLotsNote, stops }: {
   underlyings: string[];
   withLots: boolean;
   /** Per index: which chosen strategies trade there only on expiry day. */
@@ -81,7 +82,10 @@ export function IndexPicker({ underlyings, withLots, expiryNotes = {}, evenNote,
   evenNote?: string[];
   /** Names of chosen strategies whose exits depend on the lots. */
   byLotsNote?: string[];
+  /** Auto trade: also an SL for each index (input stop_X), with the chosen target for its note. */
+  stops?: { targetR: number };
 }) {
+  const [stopOf, setStopOf] = useState<Record<string, string>>({});
   const [on, setOn] = useState<string[]>(underlyings.slice(0, 1));
   const toggle = (underlying: string, checked: boolean) =>
     setOn((current) => (checked ? [...current, underlying] : current.filter((one) => one !== underlying)));
@@ -115,12 +119,21 @@ export function IndexPicker({ underlyings, withLots, expiryNotes = {}, evenNote,
               name={`sl_${underlying}`} type="number" min={0} max={1000} step={0.05} placeholder="Default"
               disabled={!checked} aria-label={`${underlying} SL buffer in index points (empty: each strategy's own)`}
             />
+            {stops && checked ? (
+              <label className="ia-pick-stop">
+                {underlying} SL (index points)
+                <StopSelect
+                  name={`stop_${underlying}`} label={`${underlying} SL`} targetR={stops.targetR} value={stopOf[underlying] ?? ''}
+                  onChange={(value) => setStopOf((current) => ({ ...current, [underlying]: value }))}
+                />
+              </label>
+            ) : null}
           </div>
         );
       })}
       {on.length === 0 ? <small className="ia-picks-hint">Tick at least one index.</small> : null}
       <small className="ia-muted">
-        Empty SL buffer: each strategy&apos;s own.
+        Empty SL buffer: each strategy&apos;s own.{stops ? ' With an SL chosen here the buffer is not used.' : ''}
         {withLots && evenNote?.length ? ` ${evenNote.join(', ')} sells half at TP1: odd lots go up by one.` : ''}
         {withLots && byLotsNote?.length ? ` ${byLotsNote.join(', ')} sells by lots: 1 lot at the conversion line, 2 lots one by one, 3 or more in thirds.` : ''}
       </small>

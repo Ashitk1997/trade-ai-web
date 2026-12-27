@@ -3,9 +3,13 @@
 import { useState, type FormEvent } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import type { Deployment, Overview } from '@/lib/india-auto-trade';
+import { fvgFromIndia } from '@/lib/fvg-options';
 import { fromOptions, toOptions } from '@/lib/ichimoku-options';
+import { FvgFields } from './fvg-fields';
 import { lotStep } from '@/lib/india-index-picks';
 import { IchimokuFields } from './ichimoku-fields';
+import { StopSelect } from './stop-select';
+import { TargetSelect } from './india-strategy-fields';
 
 /** Settings of one added strategy. An open trade keeps the settings it started with. */
 export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, onClose }: {
@@ -16,6 +20,9 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
   const [lots, setLots] = useState(String(row.lots));
   const [buffer, setBuffer] = useState(String(row.slBufferPoints));
   const [options, setOptions] = useState(() => fromOptions(row));
+  const [targetR, setTargetR] = useState(row.targetR ?? 0);
+  const [stop, setStop] = useState(row.stopPoints ? String(row.stopPoints) : '');
+  const [fvg, setFvg] = useState(() => fvgFromIndia(row));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -23,6 +30,8 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
       lots: Number(lots),
       ...(strategy?.noSlBuffer ? {} : { slBufferPoints: Number(buffer) }),
       ...(strategy?.configurable ? toOptions(options) : {}),
+      ...(strategy?.fvgEntries ? fvg : {}),
+      ...(strategy && !strategy.fixedTarget ? { targetR, stopPoints: Number(stop) || 0 } : {}),
     });
     if (saved) onClose();
   }
@@ -38,10 +47,25 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
         {strategy?.noSlBuffer ? null : (
           <label>
             SL buffer (index points)
-            <input type="number" min={0} max={1000} step={0.05} required value={buffer} onChange={(event) => setBuffer(event.target.value)} />
+            <input type="number" min={0} max={1000} step={0.05} required value={buffer} disabled={Boolean(stop)} onChange={(event) => setBuffer(event.target.value)} />
+            {stop ? <small>Not used with your own SL.</small> : null}
+          </label>
+        )}
+        {!strategy || strategy.fixedTarget ? null : (
+          <label>
+            SL (index points)
+            <StopSelect label="SL" value={stop} onChange={setStop} targetR={targetR} />
+          </label>
+        )}
+        {!strategy || strategy.fixedTarget ? null : (
+          <label>
+            Target
+            <TargetSelect value={targetR} onChange={setTargetR} />
+            {row.trailRemoveTarget ? <small>Not used: this strategy&apos;s trailing stop removes the target.</small> : null}
           </label>
         )}
         {strategy?.configurable ? <IchimokuFields value={options} onChange={setOptions} options /> : null}
+        {strategy?.fvgEntries ? <FvgFields value={fvg} onChange={setFvg} /> : null}
       </div>
       <div className="ia-bt-run">
         <span className="ia-muted">Used from the next trade. An open trade keeps its old settings.</span>

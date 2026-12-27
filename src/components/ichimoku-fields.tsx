@@ -17,6 +17,16 @@ export function IchimokuFields({ value, onChange, options = false }: {
           <option value="SELL">SELL only{options ? ' (PE)' : ''}</option>
         </select>
       </label>
+      {options ? (
+        <label>
+          Max SL, % of the index (0 = no limit)
+          <input
+            type="number" min={0} max={5} step={0.01} required value={value.maxStopPercent}
+            title="A trade whose SL is further away is skipped. 0.2% is about 50 points of NIFTY."
+            onChange={(event) => set({ maxStopPercent: event.target.value })}
+          />
+        </label>
+      ) : null}
       <label>
         Max trades a day (0 = no limit)
         <input

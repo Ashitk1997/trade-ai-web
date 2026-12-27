@@ -5,11 +5,16 @@ import { LoaderCircle, Play } from 'lucide-react';
 import type { Overview } from '@/lib/india-auto-trade';
 import { ICHIMOKU_DEFAULT, toOptions, type IchimokuInput, type StrategyOptions } from '@/lib/ichimoku-options';
 import { IchimokuFields } from './ichimoku-fields';
-import { TRAIL_OFF, TrailFields, trailSettings, type TrailInput } from './india-strategy-fields';
+import { fvgFromIndia } from '@/lib/fvg-options';
+import { FvgFields } from './fvg-fields';
+import { StopSelect } from './stop-select';
+import { TargetSelect, TRAIL_OFF, TrailFields, trailSettings, type TrailInput } from './india-strategy-fields';
 
 export type BacktestRequest = {
   strategies: ({ strategyId: string; timeframe: number; slBufferPoints: number; trailStartR?: number; trailDistanceR?: number; trailRemoveTarget?: boolean } & StrategyOptions)[];
   underlyings: string[]; lots: number; from: string; to: string;
+  /** SL in index points for each index; missing = each strategy's own. */
+  stopPoints?: Record<string, number>;
 };
 type Choice = { id: string; label: string };
 
@@ -64,29 +69,39 @@ export function IndiaBacktestForm({ options, firstDay, lastDay, startDay, busy, 
 }) {
   const [strategyIds, setStrategyIds] = useState(() => options.strategies.slice(0, 1).map((s) => s.id));
   const [underlyings, setUnderlyings] = useState(() => options.underlyings.slice(0, 1));
-  const [timeframe, setTimeframe] = useState(options.timeframes.includes(15) ? 15 : options.timeframes[0]);
+  /** Only what the user chose; the others use the strategy's own timeframe. */
+  const [frames, setFrames] = useState<Record<string, number>>({});
   /** Only what the user typed; until then the smallest number the strategies allow. */
   const [typedLots, setLots] = useState('');
   const [from, setFrom] = useState(startDay);
   const [to, setTo] = useState(lastDay);
   /** Only what the user typed; the others use the strategy's suggested buffer. */
   const [buffers, setBuffers] = useState<Record<string, string>>({});
+  /** Only what the user chose; 0 = the strategy's own target. */
+  const [targets, setTargets] = useState<Record<string, number>>({});
+  /** SL in index points for each index; '' = each strategy's own. */
+  const [stops, setStops] = useState<Record<string, string>>({});
   const [trail, setTrail] = useState<TrailInput>(TRAIL_OFF);
   const [ichimoku, setIchimoku] = useState<IchimokuInput>(ICHIMOKU_DEFAULT);
+  const [fvg, setFvg] = useState(() => fvgFromIndia({}));
 
   const strategies = options.strategies.filter((s) => strategyIds.includes(s.id));
-  const frameOf = (s: (typeof strategies)[number]) => (s.timeframes && !s.timeframes.includes(timeframe) ? s.timeframes[0] : timeframe);
+  const ownFrame = (s: (typeof strategies)[number]) => {
+    const live = s.timeframes ?? options.timeframes;
+    return live.includes(15) ? 15 : live[0];
+  };
+  const frameOf = (s: (typeof strategies)[number]) => frames[s.id] ?? ownFrame(s);
   const bufferOf = (s: (typeof strategies)[number]) => buffers[s.id] ?? String(s.defaultSlBuffer ?? 5);
   const step = strategies.some((s) => s.evenLots) ? 2 : 1;
   const lots = typedLots || '2';
-  const anyFrame = strategies.some((s) => !s.timeframes);
   const missing = !strategies.length ? 'Choose at least one strategy' : !underlyings.length ? 'Choose at least one index' : undefined;
 
   function submit(event: FormEvent) {
     event.preventDefault();
     onRun({
-      strategies: strategies.map((s) => ({ strategyId: s.id, timeframe: frameOf(s), slBufferPoints: Number(bufferOf(s)), ...trailSettings(trail), ...(s.configurable ? toOptions(ichimoku) : {}) })),
+      strategies: strategies.map((s) => ({ strategyId: s.id, timeframe: frameOf(s), slBufferPoints: Number(bufferOf(s)), ...trailSettings(trail), ...(s.configurable ? toOptions(ichimoku) : {}), ...(s.fvgEntries ? fvg : {}), ...(targets[s.id] ? { targetR: targets[s.id] } : {}) })),
       underlyings, lots: Number(lots), from, to,
+      ...(underlyings.some((u) => Number(stops[u])) ? { stopPoints: Object.fromEntries(underlyings.filter((u) => Number(stops[u])).map((u) => [u, Number(stops[u])])) } : {}),
     });
   }
 
@@ -100,6 +115,8 @@ export function IndiaBacktestForm({ options, firstDay, lastDay, startDay, busy, 
     setTo(lastDay);
     setFrom(day < firstDay ? firstDay : day);
   };
+  /** For the SL notes: the target, when every strategy has the same one. */
+  const sameTarget = strategies.every((s) => targets[s.id] === targets[strategies[0].id]) ? targets[strategies[0]?.id] ?? 0 : 0;
   const reason = blocked ?? missing;
 
   return (
@@ -110,14 +127,6 @@ export function IndiaBacktestForm({ options, firstDay, lastDay, startDay, busy, 
           choices={options.strategies.map((s) => ({ id: s.id, label: `${s.name}${s.side === 'BUY' ? ' (CE)' : s.side === 'SELL' ? ' (PE)' : ''}` }))}
         />
         <MultiSelect label="Indices" chosen={underlyings} onChange={setUnderlyings} choices={options.underlyings.map((u) => ({ id: u, label: u }))} />
-        {anyFrame ? (
-          <label>
-            Timeframe
-            <select value={timeframe} onChange={(event) => setTimeframe(Number(event.target.value))}>
-              {options.timeframes.map((t) => <option key={t} value={t}>{t} min</option>)}
-            </select>
-          </label>
-        ) : null}
         <label>
           {step > 1 ? `Lots (${step}, ${2 * step}, ${3 * step}…)` : 'Lots'}
           <input type="number" min={step} max={1000} step={step} value={lots} onChange={(event) => setLots(event.target.value)} required />
@@ -142,11 +151,56 @@ export function IndiaBacktestForm({ options, firstDay, lastDay, startDay, busy, 
       </div>
       {strategies.length ? (
         <div className="ia-bt-buffers">
-          <span className="ia-bt-label">SL buffer (index points)</span>
+          <span className="ia-bt-label">Timeframe</span>
           <div className="cs-config-grid ia-bt-grid">
             {strategies.map((s) => (
               <label key={s.id}>
-                {s.name} · {frameOf(s)}m
+                {s.name}
+                <select value={frameOf(s)} onChange={(event) => setFrames((current) => ({ ...current, [s.id]: Number(event.target.value) }))}>
+                  {options.timeframes.map((t) => <option key={t} value={t}>{t} min{t === ownFrame(s) ? ' (default)' : ''}</option>)}
+                </select>
+                {s.timeframes && !s.timeframes.includes(frameOf(s)) ? <small>Live: {s.timeframes.join(', ')} min only</small> : null}
+              </label>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {strategies.some((s) => !s.fixedTarget) ? (
+        <div className="ia-bt-buffers">
+          <span className="ia-bt-label">Target (1:2 = twice the SL distance, in index points)</span>
+          <div className="cs-config-grid ia-bt-grid">
+            {strategies.filter((s) => !s.fixedTarget).map((s) => (
+              <label key={s.id}>
+                {s.name}
+                <TargetSelect value={targets[s.id] ?? 0} onChange={(value) => setTargets((current) => ({ ...current, [s.id]: value }))} />
+              </label>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {underlyings.length ? (
+        <div className="ia-bt-buffers">
+          <span className="ia-bt-label">SL (index points from the entry, for every chosen strategy)</span>
+          <div className="cs-config-grid ia-bt-grid">
+            {underlyings.map((u) => (
+              <label key={u}>
+                {u}
+                <StopSelect
+                  label={`${u} SL`} value={stops[u] ?? ''} targetR={sameTarget}
+                  onChange={(value) => setStops((current) => ({ ...current, [u]: value }))}
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {strategies.length ? (
+        <div className="ia-bt-buffers">
+          <span className="ia-bt-label">SL buffer (index points){underlyings.some((u) => stops[u]) ? ', not used where an SL is chosen' : ''}</span>
+          <div className="cs-config-grid ia-bt-grid">
+            {strategies.map((s) => (
+              <label key={s.id}>
+                {s.name}
                 <input
                   type="number" min={0} max={1000} step={0.05} value={bufferOf(s)} required
                   onChange={(event) => setBuffers((current) => ({ ...current, [s.id]: event.target.value }))}
@@ -161,6 +215,12 @@ export function IndiaBacktestForm({ options, firstDay, lastDay, startDay, busy, 
         <div key={s.id} className="ia-bt-buffers">
           <span className="ia-bt-label">{s.name} settings</span>
           <div className="cs-config-grid ia-bt-grid"><IchimokuFields value={ichimoku} onChange={setIchimoku} options /></div>
+        </div>
+      ))}
+      {strategies.filter((s) => s.fvgEntries).map((s) => (
+        <div key={s.id} className="ia-bt-buffers">
+          <span className="ia-bt-label">{s.name} entries</span>
+          <div className="cs-config-grid ia-bt-grid"><FvgFields value={fvg} onChange={setFvg} /></div>
         </div>
       ))}
       <div className="ia-bt-run">

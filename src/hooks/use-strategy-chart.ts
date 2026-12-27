@@ -37,6 +37,7 @@ export type StrategyId =
   | 'PDH_PDL_BREAKOUT_FVG'
   | 'PDH_PDL_MID_SWEEP'
   | 'ICHIMOKU_CLOUD'
+  | 'FVG_IFVG'
   | 'GOLD_SCALP'
   | 'GOLD_SCALP_H1'
   | 'GOLD_SCALP_M5'

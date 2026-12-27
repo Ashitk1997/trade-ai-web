@@ -16,6 +16,10 @@ export type Deployment = TrailSettings & StrategyOptions & {
   entryUntil?: string;
 };
 export type Trade = TrailSettings & {
+  /** About what the option costs at the SL and the targets. */
+  premiumStop?: number;
+  premiumTarget1?: number;
+  premiumTarget?: number;
   /** Where the trailing stop is now (index level), once it has moved. */
   trailStop?: number;
   _id: string; strategyId: string; underlying: string; timeframe: number; side: 'BUY' | 'SELL'; status: string;
@@ -50,7 +54,7 @@ export type Overview = {
     strategies: {
       id: string; name: string; side: string; /** For customers: what it looks for and how it exits. */ summary?: string;
       /** Limits and suggested values of this strategy; missing = no limit. */
-      timeframes?: number[]; evenLots?: boolean; /** Its exits depend on the lots; any number works. */ sellsByLots?: boolean; /** Has the Ichimoku settings (StrategyOptions). */ configurable?: boolean; defaultSlBuffer?: number;
+      timeframes?: number[]; evenLots?: boolean; /** Its exits depend on the lots; any number works. */ sellsByLots?: boolean; /** Has the Ichimoku settings (StrategyOptions). */ configurable?: boolean; /** Its FVG entries can be switched. */ fvgEntries?: boolean; /** The user cannot choose another target. */ fixedTarget?: boolean; defaultSlBuffer?: number;
       /** Indices on which it trades only on expiry day. */
       expiryDayOnly?: string[];
       /** India Fusion AI: entry end times; no SL buffer; reverses on the opposite call; auto trade only; locked without the plan. */
@@ -103,6 +107,10 @@ export const tone = (value: number) => ({ color: value > 0 ? 'var(--mint)' : val
 /** HIGH: best option price since the entry, its points and rupees on the whole quantity. Not on older trades. */
 export type HighFields = { premiumHigh?: number; highPoints?: number; highPnl?: number };
 export type IndiaPosition = HighFields & {
+  /** About what the option costs at the SL and the targets. */
+  premiumStop?: number;
+  premiumTarget1?: number;
+  premiumTarget?: number;
   id: string;
   mode: 'PAPER' | 'LIVE';
   strategyId: string;
@@ -139,6 +147,10 @@ export type IndiaPosition = HighFields & {
   updatedAt?: string;
 };
 export type IndiaWaiting = {
+  /** About what the option costs at the SL and the targets. */
+  premiumStop?: number;
+  premiumTarget1?: number;
+  premiumTarget?: number;
   id: string;
   mode: 'PAPER' | 'LIVE';
   strategyId: string;

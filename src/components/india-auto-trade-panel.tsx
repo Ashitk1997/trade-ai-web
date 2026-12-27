@@ -13,7 +13,7 @@ import {
   addForEach, combos, joinResults, picksProblem, raisedNote, readIndexPicks, readStrategyPicks, rowBody, type Combo,
 } from '@/lib/india-index-picks';
 import { alertsApi } from '@/lib/india-strategies';
-import { changedOptions } from '@/lib/ichimoku-options';
+import { aboutPremium, changedOptions } from '@/lib/ichimoku-options';
 import { IndiaStrategyConfig } from './india-strategy-config';
 import { IndiaStrategyFields } from './india-strategy-fields';
 
@@ -440,7 +440,7 @@ function TradeRow({ trade: t, name, busy, onClose }: { trade: Trade; name: strin
       <div className="ia-trow-bottom">
         <span className="ia-trow-strat">{name} · {t.timeframe}m</span>
         <div className="ia-mini-levels" aria-label={`Index: stop loss ${sl}, entry ${t.spotEntry}, target ${t.spotTarget ?? 'none'}`}>
-          <span className="ia-mini-sl">SL {sl}{t.trailStop !== undefined ? ' (trail)' : t.target1Done ? ' (cost)' : ''}</span>
+          <span className="ia-mini-sl">SL {sl}{t.trailStop !== undefined ? ' (trail)' : t.target1Done ? ' (cost)' : ''}{aboutPremium(t.premiumStop)}</span>
           <div className="ia-levels-track" style={{ '--entry': `${entry * 100}%` } as CSSProperties}>
             {stop > 0 ? <span className="ia-levels-locked" style={{ width: `${stop * 100}%` }} /> : null}
             {now === undefined ? null : (
@@ -453,11 +453,11 @@ function TradeRow({ trade: t, name, busy, onClose }: { trade: Trade; name: strin
             {t.spotTarget1 === undefined ? null : <span className="ia-levels-tp1" style={{ left: `${place(t, t.spotTarget1) * 100}%` }} title={`TP1 ${t.spotTarget1}`} />}
             {now === undefined ? null : <span className="ia-levels-now" style={{ left: `${now * 100}%` }} title={`Index ${t.lastSpot}`} />}
           </div>
-          <span className="ia-mini-tp">{t.spotTarget === undefined ? 'Own exits' : t.trailRemoveTarget ? 'No target' : `TP ${t.spotTarget}`}</span>
+          <span className="ia-mini-tp">{t.spotTarget === undefined ? 'Own exits' : t.trailRemoveTarget ? 'No target' : `TP ${t.spotTarget}${aboutPremium(t.premiumTarget)}`}</span>
         </div>
         <span className="ia-trow-meta">
           Entry {t.spotEntry}{now !== undefined ? ` · Index ${t.lastSpot}` : ''}
-          {t.spotTarget1 === undefined ? '' : t.target1Done ? ` · TP1 hit, ${t.target1Quantity} sold at ${t.target1Price}` : ` · TP1 ${t.spotTarget1}`}
+          {t.spotTarget1 === undefined ? '' : t.target1Done ? ` · TP1 hit, ${t.target1Quantity} sold at ${t.target1Price}` : ` · TP1 ${t.spotTarget1}${aboutPremium(t.premiumTarget1)}`}
           {t.partSales?.length ? ` · ${t.target1Quantity} sold at ${Math.round((t.target1Price ?? 0) * 100) / 100}` : ''}
           {t.trailDistanceR !== undefined ? ` · Trail ${trailText(t)}` : ''}
         </span>
@@ -663,8 +663,12 @@ function AddStrategy({ data, busy, addMany }: SectionProps & { addMany: AddMany 
         trailRemoveTarget: form.get('trailRemoveTarget') === 'on',
       }),
     };
-    const jobs: AddJob[] = [{ label: 'Auto trade', send: (row) => api('deployments', 'POST', { ...rowBody(row), ...trail }) }];
-    // Alerts go to the default Telegram group; the trailing stop is only for trading. India Fusion AI has its own alerts.
+    const targetR = Number(form.get('targetR'));
+    const jobs: AddJob[] = [{
+      label: 'Auto trade',
+      send: (row) => api('deployments', 'POST', { ...rowBody(row), ...trail, ...(targetR && !row.fixedTarget ? { targetR } : {}), ...(row.stopPoints ? { stopPoints: row.stopPoints } : {}) }),
+    }];
+    // Alerts go to the default Telegram group; the trailing stop, the SL and the target are only for trading. India Fusion AI has its own alerts.
     if (alerts) {
       jobs.push({ label: 'Alerts', send: (row) => alertsApi('settings', 'POST', rowBody(row)), only: (row) => !row.tradeOnly });
     }

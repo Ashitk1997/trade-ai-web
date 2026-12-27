@@ -8,6 +8,8 @@ export type PickableStrategy = {
   noSlBuffer?: boolean;
   /** The opposite call closes the open trade and buys the other side. */
   reverses?: boolean;
+  /** The user cannot choose another SL or target. */
+  fixedTarget?: boolean;
   /** Auto trade only, not in India alerts. */
   tradeOnly?: boolean;
   /** Needs a plan feature this user does not have. */
@@ -15,7 +17,7 @@ export type PickableStrategy = {
   feature?: string;
 };
 /** One index chosen when adding, with its lots and SL buffer (undefined: each strategy's own). */
-export type IndexPick = { underlying: string; lots: number; slBufferPoints?: number };
+export type IndexPick = { underlying: string; lots: number; slBufferPoints?: number; /** Auto trade: SL in index points; missing = each strategy's own. */ stopPoints?: number };
 /** One strategy chosen when adding, with its timeframe (and entry end time, when it has one). */
 export type StrategyPick = { strategy: PickableStrategy; timeframe: number; entryUntil?: string };
 /** One row to add: a strategy on an index. */
@@ -26,6 +28,9 @@ export type Combo = {
   entryUntil?: string;
   /** Auto trade only, not in India alerts. */
   tradeOnly?: boolean;
+  fixedTarget?: boolean;
+  /** Auto trade only: the user's SL in index points. */
+  stopPoints?: number;
 };
 
 /** 15 minutes when the strategy allows it, else its first timeframe. */
@@ -50,7 +55,8 @@ export function readIndexPicks(form: FormData, underlyings: string[]): IndexPick
     .filter((underlying) => form.get(`pick_${underlying}`) === 'on')
     .map((underlying) => {
       const sl = String(form.get(`sl_${underlying}`) ?? '').trim();
-      return { underlying, lots: Number(form.get(`lots_${underlying}`) ?? 1), ...(sl ? { slBufferPoints: Number(sl) } : {}) };
+      const stop = Number(form.get(`stop_${underlying}`) ?? 0);
+      return { underlying, ...(stop ? { stopPoints: stop } : {}), lots: Number(form.get(`lots_${underlying}`) ?? 1), ...(sl ? { slBufferPoints: Number(sl) } : {}) };
     });
 }
 
@@ -69,6 +75,7 @@ export function combos(strategies: StrategyPick[], indices: IndexPick[]): Combo[
       lotsRaised: lots !== pick.lots,
       ...(entryUntil ? { entryUntil } : {}),
       ...(strategy.tradeOnly ? { tradeOnly: true } : {}),
+      ...(strategy.fixedTarget ? { fixedTarget: true } : pick.stopPoints ? { stopPoints: pick.stopPoints } : {}),
     };
   }));
 }
