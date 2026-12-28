@@ -214,6 +214,8 @@ function ForexAlertsPage({ focus }: { focus: string }) {
   const on = data.settings.filter((row) => row.enabled).length;
   const live = data.signals.filter((s) => s.status === 'WAITING' || s.status === 'OPEN').length;
   const chatSet = Boolean(data.channel.telegramChatId);
+  const freePrices = data.feedSource === 'FREE';
+  const pricesOn = data.feedConnected || freePrices;
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: 'alerts', label: 'My alerts', count: data.settings.length },
     { id: 'strategies', label: 'All strategies', count: data.options.strategies.length },
@@ -231,8 +233,8 @@ function ForexAlertsPage({ focus }: { focus: string }) {
         <div className="ia-bar-title">
           <h1>Forex Strategies</h1>
           <div className="ia-bar-pills">
-            <span className={`ia-pill ${data.feedConnected ? 'ia-pill-ok' : 'ia-pill-bad'}`}>
-              <span className={`ia-dot ${data.feedConnected ? 'ia-dot-live' : 'ia-dot-off'}`} /> {data.feedConnected ? 'MT5 prices on' : 'MT5 prices off'}
+            <span className={`ia-pill ${pricesOn ? 'ia-pill-ok' : 'ia-pill-bad'}`}>
+              <span className={`ia-dot ${pricesOn ? 'ia-dot-live' : 'ia-dot-off'}`} /> {freePrices ? 'Free prices on' : data.feedConnected ? 'MT5 prices on' : 'Prices off'}
             </span>
             <span className={`ia-pill ${chatSet ? 'ia-pill-ok' : 'ia-pill-bad'}`}>
               <BellRing size={12} /> {chatSet ? 'Telegram set' : 'No Telegram chat'}
@@ -245,6 +247,13 @@ function ForexAlertsPage({ focus }: { focus: string }) {
           <div><dt>Strategies</dt><dd>{data.options.strategies.length}</dd></div>
         </dl>
       </section>
+
+      {freePrices ? (
+        <p className="ia-muted">
+          MT5 prices are not available, so alerts use free prices. They can differ a little from your broker, and no MT5 order is
+          placed from them. MT5 is used again as soon as it is back.
+        </p>
+      ) : null}
 
       {messages}
 

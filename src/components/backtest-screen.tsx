@@ -489,17 +489,13 @@ export function BacktestScreen() {
       setReportStopLoss(useMaxStop ? stopLossNum : null);
 
       if (isForexCandlestick) {
-        if (!storedAccountId) {
-          setError('Select a broker account on Strategies or Chart first (saved in “My setup”).');
-          return;
-        }
         const tfMinutes = timeframe === 'both' ? 15 : Number(timeframe);
         const lotsNumCs = Number(lots);
         const csResponse = await fetch(`/api/candlestick-strategies/${strategyId}/backtest`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            accountId: storedAccountId,
+            ...(storedAccountId ? { accountId: storedAccountId } : {}),
             symbol: symbol.trim(),
             timeframe: chartMinutesToCandlestickTf(tfMinutes),
             lots: Number.isFinite(lotsNumCs) && lotsNumCs >= 0.01 ? lotsNumCs : 0.01,
@@ -707,7 +703,7 @@ export function BacktestScreen() {
       <div className="bt-health">
         <strong>Data health</strong>
         <span>Status: {report ? report.dataHealth.status : 'waiting'}</span>
-        <span>Provider: {report?.dataHealth.provider ?? 'MT5'}</span>
+        <span>Provider: {report ? (report.dataHealth.provider === 'public' ? 'Free (Yahoo)' : report.dataHealth.provider) : candlestickSummary?.dataSource ?? 'MT5, else free'}</span>
         <span>Last closed candle: {report?.dataHealth.lastClosedCandle ?? '—'}</span>
         <span>Stale: {report ? String(report.dataHealth.stale) : '—'}</span>
         <span>Bars: {report?.dataHealth.bars ?? '—'}</span>
@@ -715,7 +711,7 @@ export function BacktestScreen() {
 
       <header className="bt-title">
         <h2>GOLD backtest {symbol.trim() || 'XAUUSD'}</h2>
-        <p>Choose a strategy and timeframe. Results use historical candles only.</p>
+        <p>Choose a strategy and timeframe. Results use historical candles only: your MT5 account&apos;s when it is connected, else free Yahoo data.</p>
       </header>
 
       <form onSubmit={run}>
