@@ -31,7 +31,7 @@ export function IndiaOrderTest({ underlyings, brokerName, busy }: { underlyings:
   return (
     <>
       <p className="cs-config-hint">
-        Checks whether orders reach {brokerName}. It sends one real buy order for 1 lot, 20% below the market price so that it should not
+        Checks whether orders reach {brokerName}. It sends one real buy order for 1 lot, about 15% below the market price so that it should not
         be filled, and cancels it within seconds. {brokerName} needs enough free funds for that lot. Works while the market is open.
       </p>
       <div className="cs-config-grid ia-form">
@@ -74,7 +74,7 @@ export function IndiaOrderTest({ underlyings, brokerName, busy }: { underlyings:
         open={confirm}
         eyebrow="Real order"
         title={`Send a test order to ${brokerName}?`}
-        subtitle={`One real buy order: 1 lot ${underlying} ${optionType}, at the money, 20% below the market price. It is cancelled within seconds. If the price falls that far in that moment, the option is bought and you have to sell it in ${brokerName}.`}
+        subtitle={`One real buy order: 1 lot ${underlying} ${optionType}, at the money, about 15% below the market price. It is cancelled within seconds. If the price falls that far in that moment, the option is bought and you have to sell it in ${brokerName}.`}
         confirmLabel="Send test order"
         confirmIcon={<Send size={14} />}
         onCancel={() => setConfirm(false)}
