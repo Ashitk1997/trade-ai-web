@@ -466,6 +466,7 @@ function TradeRow({ trade: t, name, busy, onClose }: { trade: Trade; name: strin
           {t.partSales?.length ? ` · ${t.target1Quantity} sold at ${Math.round((t.target1Price ?? 0) * 100) / 100}` : ''}
           {t.trailDistanceR !== undefined ? ` · Trail ${trailText(t)}` : ''}
         </span>
+        {t.orderText ? <span className="ia-trow-meta">{t.orderText}</span> : null}
         {live && t.liveError ? <p className="ia-error ia-trow-error">{t.liveError}</p> : null}
       </div>
     </article>
@@ -484,6 +485,7 @@ function RefusedTrades({ rows, strategyName }: { rows: RefusedTrade[]; strategyN
               <span className="ia-reason ia-reason-bad">{exitText(t.exitReason)}</span>
               <span className="ia-muted">{strategyName(t.strategyId)} · {t.timeframe}m · {t.lots} {t.lots === 1 ? 'lot' : 'lots'} · {istTime(t.updatedAt)}</span>
             </div>
+            {t.orderText ? <span className="ia-muted">{t.orderText}</span> : null}
             {t.liveError ? <p className="ia-error ia-trow-error">{t.liveError}</p> : null}
           </article>
         ))}

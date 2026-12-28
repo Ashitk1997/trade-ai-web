@@ -361,6 +361,7 @@ function OpenTable({ rows, filter, busy, onClose }: { rows: IndiaPosition[]; fil
                       <ModeTag mode={row.mode} />
                     </strong>
                     <span className="ia-muted">{row.strategyName} · {row.timeframe}m · {istTime(row.entryAt)}</span>
+                    {row.orderText ? <span className="ia-muted">{row.orderText}</span> : null}
                     {row.liveError ? <span className="ia-error">{row.liveError}</span> : null}
                   </div>
                 </td>
@@ -641,6 +642,8 @@ function WaitingTable({ rows, filter, busy, onCancel }: {
                       <ModeTag mode={row.mode} />
                     </strong>
                     <span className="ia-muted">{row.strategyName} · {row.timeframe}m</span>
+                    {row.orderText ? <span className="ia-muted">{row.orderText}</span> : null}
+                    {row.liveError ? <span className="ia-error">{row.liveError}</span> : null}
                   </div>
                 </td>
                 <td>{row.entryType === 'MARKET' ? 'Now, near' : row.entryType === 'LIMIT' ? 'Back to' : row.side === 'BUY' ? 'Above' : 'Below'} <b>{num(row.spotEntry)}</b></td>
