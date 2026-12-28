@@ -292,6 +292,7 @@ export function IndiaAutoTradePanel() {
                           onSave={(body) => act(`deployments/${row._id}`, 'PATCH', body)} onClose={() => setConfigId('')}
                         />
                       ) : null}
+                      {row.enabled && row.note && !row.lastError ? <p className="ia-muted ia-srow-error">{row.note}</p> : null}
                       {row.enabled && row.lastError ? <p className="ia-error ia-srow-error">{row.lastError}</p> : null}
                     </article>
                   );

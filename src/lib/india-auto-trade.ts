@@ -9,7 +9,7 @@ export const trailText = (t: TrailSettings) => (t.trailDistanceR === undefined ?
   : `from ${t.trailStartR ?? 0}R profit, ${t.trailDistanceR}R behind${t.trailRemoveTarget ? ', no target' : ''}`);
 export type Deployment = TrailSettings & StrategyOptions & {
   _id: string; strategyId: string; underlying: string; timeframe: number; lots: number;
-  slBufferPoints: number; enabled: boolean; lastError?: string; stats: Stats;
+  slBufferPoints: number; enabled: boolean; lastError?: string; /** Why a setup others wait for is not taken here now. */ note?: string; stats: Stats;
   /** LIVE: real orders with the broker. */
   mode?: 'PAPER' | 'LIVE';
   /** India Fusion AI: no new trade from this IST time. */
