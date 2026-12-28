@@ -4,10 +4,11 @@ import { useCallback, useEffect, useState, type CSSProperties, type FormEvent, t
 import Link from 'next/link';
 import { LoaderCircle, Octagon, Plug, Plus, Settings, ShieldAlert, Sparkles, Trash2, Zap } from 'lucide-react';
 import {
-  exitText, indiaApi as api, istTime, loginReturn, openPnl, rupees, tone, trailText, type Overview, type Trade,
+  exitText, indiaApi as api, istTime, loginReturn, openPnl, rupees, tone, trailText, type Overview, type RefusedTrade, type Trade,
 } from '@/lib/india-auto-trade';
 import { ConfirmActionDialog } from './confirm-action-dialog';
 import { IndiaBacktestSection } from './india-backtest-section';
+import { IndiaOrderTest } from './india-order-test';
 import { IndiaPreview } from './india-preview';
 import {
   addForEach, combos, joinResults, picksProblem, raisedNote, readIndexPicks, readStrategyPicks, rowBody, type Combo,
@@ -217,6 +218,7 @@ export function IndiaAutoTradePanel() {
           )}
         </section>
       ) : null}
+      {tab === 'live' && data.refused?.length ? <RefusedTrades rows={data.refused} strategyName={strategyName} /> : null}
 
       {tab === 'strategies' ? (
         <div className="ia-grid" role="tabpanel">
@@ -300,6 +302,9 @@ export function IndiaAutoTradePanel() {
           <div className="ia-col">
             {brokerFirst ? null : <BrokerSection data={data} busy={busy} act={act} onError={setActionError} />}
             {showLive && data.live ? <LiveLimits data={data} busy={busy} act={act} /> : null}
+            {data.account ? (
+              <Card title="Test order"><IndiaOrderTest underlyings={data.options.underlyings} brokerName={brokerName} busy={busy} /></Card>
+            ) : null}
             <Card title="Add a strategy">
               <AddStrategy data={data} busy={busy} act={act} addMany={addMany} />
             </Card>
@@ -375,7 +380,7 @@ const expiryText = (expiry?: string) => (expiry
   ? new Date(`${expiry.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'UTC' }) : '');
 
 /** Index and option, e.g. NIFTY · 25700 CE · 22 Dec. */
-function OptionName({ trade: t }: { trade: Trade }) {
+function OptionName({ trade: t }: { trade: Pick<Trade, 'side' | 'underlying' | 'strike' | 'expiry'> }) {
   const type = t.side === 'BUY' ? 'CE' : 'PE';
   return (
     <span className="ia-optname">
@@ -464,6 +469,26 @@ function TradeRow({ trade: t, name, busy, onClose }: { trade: Trade; name: strin
         {live && t.liveError ? <p className="ia-error ia-trow-error">{t.liveError}</p> : null}
       </div>
     </article>
+  );
+}
+
+/** Live setups that were not bought, with what the broker said. */
+function RefusedTrades({ rows, strategyName }: { rows: RefusedTrade[]; strategyName: (id: string) => string }) {
+  return (
+    <Card title="Live orders not placed or filled" count={rows.length} note="last 7 days">
+      <div className="ia-rows">
+        {rows.map((t) => (
+          <article key={t._id} className="ia-trow ia-trow-down">
+            <div className="ia-refused">
+              <OptionName trade={t} />
+              <span className="ia-reason ia-reason-bad">{exitText(t.exitReason)}</span>
+              <span className="ia-muted">{strategyName(t.strategyId)} · {t.timeframe}m · {t.lots} {t.lots === 1 ? 'lot' : 'lots'} · {istTime(t.updatedAt)}</span>
+            </div>
+            {t.liveError ? <p className="ia-error ia-trow-error">{t.liveError}</p> : null}
+          </article>
+        ))}
+      </div>
+    </Card>
   );
 }
 

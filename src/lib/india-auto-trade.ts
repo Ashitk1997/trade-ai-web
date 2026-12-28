@@ -39,6 +39,13 @@ export type Trade = TrailSettings & {
 };
 /** A plan or add-on with India auto trade that can be bought now. */
 export type IndiaOffer = { id: string; name: string; priceMonthlyInr: number; features: string[] };
+/** A live setup that was not bought, with the broker's reason. */
+export type RefusedTrade = {
+  _id: string; strategyId: string; underlying: string; timeframe: number; side: 'BUY' | 'SELL'; lots: number;
+  strike?: number; expiry?: string; exitReason?: string; liveError?: string; updatedAt?: string;
+};
+/** What the test order did, step by step. `attention`: something may still be open at the broker. */
+export type OrderTestResult = { ok: boolean; attention: boolean; steps: { name: string; ok: boolean; detail: string }[] };
 export type Overview = {
   planAllowed: boolean;
   /** Only without the plan. A missing plan or add-on is not on sale yet. */
@@ -75,6 +82,8 @@ export type Overview = {
   deployments: Deployment[];
   active: Trade[];
   history: Trade[];
+  /** Live setups of the last week that were not bought. Missing from an older API. */
+  refused?: RefusedTrade[];
   totals: Stats;
 };
 
