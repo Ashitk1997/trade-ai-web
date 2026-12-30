@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { datesText, moneyText, netText, periodText, YEAR_SORTS, yearTotal, type YearResult, type YearSort } from '@/lib/year-results';
 
 const tone = (value: number) => (value > 0 ? 'yr-good' : value < 0 ? 'yr-bad' : '');
@@ -25,7 +26,8 @@ export function YearResultBox({ results, strategyId, currency }: {
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={`${row.market}-${row.timeframe}`}>
+            <Fragment key={`${row.market}-${row.timeframe}`}>
+            <tr>
               <th scope="row">{row.market}</th>
               {row.trades ? (
                 <>
@@ -35,6 +37,15 @@ export function YearResultBox({ results, strategyId, currency }: {
                 </>
               ) : <td colSpan={3}>No trades</td>}
             </tr>
+            {row.trades && row.realistic ? (
+              <tr title="The same trades followed on smaller candles, after the spread">
+                <th scope="row">Realistic</th>
+                <td>{Math.round(row.realistic.winRate)}%</td>
+                <td className={tone(row.realistic.net)}>{netText({ ...row, net: row.realistic.net })}{row.realistic.money === undefined ? null : <small className={tone(row.realistic.money)}>{moneyText({ money: row.realistic.money, currency })}</small>}</td>
+                <td>{row.realistic.trades.toLocaleString('en-IN')}</td>
+              </tr>
+            ) : null}
+            </Fragment>
           ))}
           {total ? (
             <tr className="yr-all">

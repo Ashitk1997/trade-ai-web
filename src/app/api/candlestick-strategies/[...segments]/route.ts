@@ -16,7 +16,8 @@ async function forward(request: NextRequest, context: RouteContext) {
     if (body === null) {
       return proxyApiRequest(path, method, undefined, 90_000);
     }
-    return proxyApiRequest(path, method, body, 90_000);
+    // A backtest over dates also loads smaller candles, as long as the other backtest.
+    return proxyApiRequest(path, method, body, segments.at(-1) === 'backtest' ? 300_000 : 90_000);
   }
   return proxyApiRequest(path, method);
 }

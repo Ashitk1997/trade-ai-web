@@ -9,6 +9,8 @@ export type IndiaPerformanceRow = {
 export type ForexPerformanceRow = {
   strategyId: string; name: string; side: 'BUY' | 'SELL' | 'BOTH'; symbol: string; timeframe: string;
   trades: number; wins: number; winRate: number; profitFactor: number | null; netPips: number; maxDrawdownPips: number;
+  /** The same trades followed on smaller candles, after the spread. Missing in older results. */
+  realistic?: { trades: number; wins: number; winRate: number; profitFactor: number | null; netPips: number; maxDrawdownPips: number; cells?: PeriodCell[] };
   /** Not shown on the website. */
   dashboardOnly?: boolean;
   cells?: PeriodCell[];
@@ -22,6 +24,10 @@ export type StrategyPerformance = {
   forexEngine?: { from: string; to: string; symbol: string; rows: ForexPerformanceRow[] } & AskedDates | null;
   note: string;
 };
+
+/** How a forex result is counted: as the backtest always did, or as a broker would fill it. */
+export type ResultKind = 'original' | 'realistic';
+export const resultAs = <T extends ForexPerformanceRow>(row: T, kind: ResultKind): T => (kind === 'realistic' && row.realistic ? { ...row, ...row.realistic } : row);
 
 /** Best first: profit factor, then win rate. A strategy without losses counts as best. */
 export const byResult = <T extends { profitFactor: number | null; winRate: number; trades: number }>(a: T, b: T) =>

@@ -2689,6 +2689,11 @@ a { color: inherit; text-decoration: none; }
 .bt-table .neg { color: #e28b86; }
 .bt-metrics .pos, .bt-stats .pos { color: #7dcea0; }
 .bt-metrics .neg, .bt-stats .neg { color: #e28b86; }
+.bt-realistic { margin: 12px 0; padding: 12px; border: 1px solid #3b5a49; border-radius: 8px; }
+.bt-realistic h3 { margin: 0 0 8px; font-size: 14px; }
+.bt-realistic small { display: block; margin-top: 4px; color: #8b9a90; font-size: 11px; }
+.bt-warning { display: flex; align-items: flex-start; gap: 6px; margin: 10px 0; padding: 10px; border: 1px solid #7a6330; border-radius: 6px; color: #e6c677; font-size: 13px; line-height: 1.45; }
+.bt-warning svg { flex: none; margin-top: 2px; }
 
 .bt-sheet { margin-top: 8px; border: 1px solid #3d3228; border-radius: 4px; overflow: hidden; background: #fdf8f2; color: #1c1510; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35); }
 .bt-sheet-banner { padding: 10px 14px; background: linear-gradient(180deg, #f4a044 0%, #e07a1c 100%); color: #fff8f0; font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; text-align: center; }
