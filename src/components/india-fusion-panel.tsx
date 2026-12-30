@@ -11,6 +11,7 @@ import {
   type FusionDecision, type FusionOverview, type FusionSetting, type FusionSnapshot, type FusionTrade, type FusionTradeStats,
 } from '@/lib/india-fusion';
 import { parseGroupList, tgFetchJson } from '@/lib/telegram-group-signals-fetch';
+import { IndiaFusionAutoTrade } from './india-fusion-auto-trade';
 import { IndiaFusionBacktest } from './india-fusion-backtest';
 import { TelegramOnly } from './telegram-only';
 import { TelegramChatSelect, type TelegramChat } from './telegram-chat-select';
@@ -69,7 +70,7 @@ export function IndiaFusionPanel() {
     try {
       const saved = await fusionApi<FusionSetting>('settings', 'PUT', {
         enabled: next.enabled, underlyings: next.underlyings, telegramChatId: next.telegramChatId, aiExplain: next.aiExplain,
-        alertUntil: next.alertUntil,
+        alertUntil: next.alertUntil, slTrail: Boolean(next.slTrail),
       });
       setDraft(saved);
       setNotice('Saved.');
@@ -157,6 +158,7 @@ export function IndiaFusionPanel() {
       <IndiaFusionBacktest alertUntil={draft.alertUntil} />
 
       <div className="ifz-split">
+        <div className="ifz-stack">
         <section className="ifz-panel">
           <header className="ifz-panel-head"><h2><BellRing size={16} /> Alert settings</h2></header>
           <div className="ifz-settings">
@@ -191,6 +193,11 @@ export function IndiaFusionPanel() {
               </div>
             </div>
             <div className="ifz-setting">
+              <div><b>SL trail at TP1</b><small>At TP1 the SL moves to the entry. New alerts and paper trades only</small></div>
+              <button type="button" role="switch" aria-label="SL trail at TP1" aria-checked={Boolean(draft.slTrail)} className="ia-switch" disabled={busy !== ''}
+                onClick={() => void save({ slTrail: !draft.slTrail })}><span /></button>
+            </div>
+            <div className="ifz-setting">
               <div><b>AI explanation</b><small>{data.aiAvailable ? 'Two lines from the LLM on each alert' : 'Needs an LLM key on the server'}</small></div>
               <button type="button" role="switch" aria-checked={draft.aiExplain} className="ia-switch" disabled={busy !== '' || !data.aiAvailable}
                 onClick={() => void save({ aiExplain: !draft.aiExplain })}><span /></button>
@@ -213,16 +220,6 @@ export function IndiaFusionPanel() {
               </form>
             </TelegramOnly>
             {draft.lastError ? <p className="ia-error"><TriangleAlert size={13} /> {draft.lastError}</p> : null}
-            <div className="ifz-setting ifz-setting-col">
-              <div>
-                <b>Auto trade with your broker</b>
-                <small>
-                  Add <b>India Fusion AI</b> as a strategy under <Link href="/indian/auto-trade">Indian Market → Auto trade</Link>:
-                  pick the indices, lots and entries till 1 PM or 3:15 PM. Paper first; live only when live trading is open.
-                  It uses the candle score only, the same as the backtest below.
-                </small>
-              </div>
-            </div>
           </div>
         </section>
 
@@ -250,6 +247,12 @@ export function IndiaFusionPanel() {
               ))}
             </ol>
           )}
+        </section>
+        </div>
+
+        <section className="ifz-panel">
+          <header className="ifz-panel-head"><h2><Wallet size={16} /> Auto trade settings</h2></header>
+          <IndiaFusionAutoTrade />
         </section>
       </div>
 
@@ -482,7 +485,7 @@ function PaperTrades({ paper }: { paper: FusionOverview['paper'] }) {
                   <td className="ifz-gold">{rs(highOf(trade))}</td>
                   <td className={tone(trade.points)}>{pts(trade.points)}</td>
                   <td className={tone(trade.netPnl)}><b>{money(trade.netPnl)}</b></td>
-                  <td><span className={`ifz-exit ifz-exit-${(trade.exitReason ?? '').toLowerCase()}`}>{EXIT_LABEL[trade.exitReason ?? ''] ?? '—'}</span>{trade.target1Done && trade.exitReason !== 'TARGET' ? <small className="ifz-muted"> after TP1</small> : null}</td>
+                  <td><span className={`ifz-exit ifz-exit-${(trade.exitReason ?? '').toLowerCase()}`}>{EXIT_LABEL[trade.exitReason ?? ''] ?? '—'}</span>{trade.target1Done && trade.exitReason !== 'TARGET' && trade.exitReason !== 'BREAKEVEN' ? <small className="ifz-muted"> after TP1</small> : null}</td>
                 </tr>
               ))}
             </tbody>
@@ -497,6 +500,7 @@ function PaperTrades({ paper }: { paper: FusionOverview['paper'] }) {
 function OpenTrade({ trade }: { trade: FusionTrade }) {
   const place = (value: number) => Math.min(100, Math.max(0, ((value - trade.spotStop) / (trade.spotTarget2 - trade.spotStop || 1)) * 100));
   const now = trade.lastSpot ?? trade.spotEntry;
+  const atEntry = Boolean(trade.slTrail && trade.target1Done);
   return (
     <div className={`ifz-open ${trade.optionType === 'CE' ? 'ifz-ce' : 'ifz-pe'}`}>
       <div className="ifz-open-top">
@@ -516,7 +520,7 @@ function OpenTrade({ trade }: { trade: FusionTrade }) {
         <span className="ifz-track-now" style={{ left: `${place(now)}%` }} />
       </div>
       <div className="ifz-track-labels">
-        <span className="ifz-down">SL {num(trade.spotStop)}</span>
+        <span className="ifz-down">{atEntry ? `SL at entry ${num(trade.spotEntry)}` : `SL ${num(trade.spotStop)}`}</span>
         <span>TP1 {num(trade.spotTarget1)}{trade.target1Done ? ' ✓' : ''}</span>
         <span className="ifz-up">TP2 {num(trade.spotTarget2)}</span>
       </div>

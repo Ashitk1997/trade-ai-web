@@ -285,6 +285,25 @@ const dict = {
   mt5DailyPnlTitle: { en: 'Account P&L today (IST)', mr: 'आजचे account P&L (IST)', hi: 'आज का account P&L (IST)' },
   mt5DailyMinMet: { en: 'Lock on', mr: 'Lock चालू', hi: 'Lock चालू' },
   mt5DailyFloorGuard: { en: 'Lock hit', mr: 'Lock लागला', hi: 'Lock लगा' },
+  slTrailTitle: { en: 'SL trail at TP1', mr: 'TP1 ला SL trail', hi: 'TP1 पर SL trail' },
+  slTrailHint: {
+    en: 'When TP1 is hit the SL moves to the entry. Alert replies follow it, and MT5 trades also close 50% (0.01 lot is held whole).',
+    mr: 'TP1 hit झाला की SL entry वर जातो. Alert चे replies त्यानुसार येतात, आणि MT5 trades 50% close होतात (0.01 lot पूर्ण hold).',
+    hi: 'TP1 hit होते ही SL entry पर जाता है. Alert के replies उसी के हिसाब से आते हैं, और MT5 trades 50% close होते हैं (0.01 lot पूरा hold).',
+  },
+  slTrailNew: {
+    en: 'New alerts and trades only; running ones keep their rule.',
+    mr: 'फक्त नवीन alerts आणि trades साठी; चालू असलेले आधीच्या नियमाने चालतात.',
+    hi: 'सिर्फ नए alerts और trades के लिए; चालू वाले पुराने नियम से चलते हैं.',
+  },
+  slTrailPpOff: {
+    en: 'SL trail is on: new trades do not use the profit booking below. SL protection still works.',
+    mr: 'SL trail चालू आहे: नवीन trades खालचे profit booking वापरत नाहीत. SL protection चालू राहते.',
+    hi: 'SL trail चालू है: नए trades नीचे का profit booking इस्तेमाल नहीं करते. SL protection चालू रहता है.',
+  },
+  settingsLoading: { en: 'Loading settings…', mr: 'सेटिंग्ज load होत आहेत…', hi: 'सेटिंग्स load हो रही हैं…' },
+  settingsLoadFailed: { en: 'Could not load the settings.', mr: 'सेटिंग्ज load झाल्या नाहीत.', hi: 'सेटिंग्स load नहीं हुईं.' },
+  tryAgain: { en: 'Try again', mr: 'पुन्हा प्रयत्न करा', hi: 'फिर कोशिश करें' },
   mt5PpTitle: {
     en: 'Profit protect (peak book + re-entry)',
     mr: 'Profit protect (peak book + re-entry)',

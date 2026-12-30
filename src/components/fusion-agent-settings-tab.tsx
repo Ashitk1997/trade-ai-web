@@ -344,6 +344,24 @@ export function FusionAgentSettingsTab({
 
       <section className="fusion-settings-card section-panel">
         <header className="fusion-settings-card-head">
+          <span className="fusion-settings-icon">🔒</span>
+          <div>
+            <h2 className="fusion-settings-card-title">{tr('slTrailTitle')}</h2>
+            <p className="fusion-settings-card-desc">{tr('slTrailHint')}</p>
+          </div>
+        </header>
+        <ul className="fusion-settings-toggle-list">
+          <ToggleRow
+            label={tr('slTrailTitle')}
+            hint={tr('slTrailNew')}
+            checked={settings.slTrail === true}
+            onChange={(v) => onChange({ ...settings, slTrail: v })}
+          />
+        </ul>
+      </section>
+
+      <section className="fusion-settings-card section-panel">
+        <header className="fusion-settings-card-head">
           <span className="fusion-settings-icon">🤖</span>
           <div>
             <h2 className="fusion-settings-card-title">{tr('settingsMt5Title')}</h2>
@@ -504,7 +522,7 @@ export function FusionAgentSettingsTab({
             )}
             <div className="fusion-mt5-pp-block">
               <h3 className="fusion-mt5-pp-title">{tr('mt5PpTitle')} <InfoTip k="ppMain" /></h3>
-              <p className="fusion-muted fusion-mt5-pp-hint">{tr('mt5PpHint')}</p>
+              <p className="fusion-muted fusion-mt5-pp-hint">{tr(settings.slTrail ? 'slTrailPpOff' : 'mt5PpHint')}</p>
               <div className="fusion-mt5-pp-fields">
                 <label className="fusion-min-occ-row">
                   <span className="field-label-row">{tr('mt5PeakBookLotsPct')}<InfoTip k="ppBookVolume" /></span>

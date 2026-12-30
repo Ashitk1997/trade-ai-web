@@ -56,12 +56,20 @@ function FusionAgentPanelBody() {
   const [msg, setMsg] = useState('');
   const [verify, setVerify] = useState<FusionVerifyResult | null>(null);
 
-  const refresh = useCallback(async () => {
-    const [st, al, set] = await Promise.all([
-      fusionAgentApi.status(),
-      fusionAgentApi.alerts(),
-      fusionAgentApi.settings(),
-    ]);
+  const [settingsFailed, setSettingsFailed] = useState(false);
+
+  const loadSettings = useCallback(async () => {
+    setSettingsFailed(false);
+    try {
+      setSettings(enrichFusionSettingsFromApi(await fusionAgentApi.settings()));
+    } catch (e) {
+      setSettingsFailed(true);
+      throw e;
+    }
+  }, []);
+
+  const loadStatus = useCallback(async () => {
+    const st = await fusionAgentApi.status();
     if (!st.market_bias) {
       try {
         const pulse = await fusionAgentApi.marketPulse();
@@ -71,9 +79,14 @@ function FusionAgentPanelBody() {
       }
     }
     setStatus(st);
-    setAlerts(al);
-    setSettings(enrichFusionSettingsFromApi(set));
   }, []);
+
+  /** Each part shows as soon as it is there: a slow or failed one does not hold back the others. */
+  const refresh = useCallback(async () => {
+    const parts = await Promise.allSettled([loadStatus(), fusionAgentApi.alerts().then(setAlerts), loadSettings()]);
+    const failed = parts.find((part) => part.status === 'rejected');
+    if (failed) throw failed.reason;
+  }, [loadStatus, loadSettings]);
 
   useEffect(() => {
     void refresh().catch((e) => setMsg(String(e)));
@@ -305,6 +318,21 @@ function FusionAgentPanelBody() {
 
       {tab === 'journal' && <FusionAgentJournalTab onMessage={setMsg} />}
       {tab === 'news' && <FusionAgentNewsTab onMessage={setMsg} />}
+
+      {tab === 'settings' && !settings && (
+        <section className="fusion-settings-card section-panel">
+          {settingsFailed ? (
+            <>
+              <p className="fusion-muted">{tr('settingsLoadFailed')}</p>
+              <button type="button" className="connect-button" onClick={() => void loadSettings().then(() => setMsg('')).catch((e) => setMsg(String(e)))}>
+                {tr('tryAgain')}
+              </button>
+            </>
+          ) : (
+            <p className="fusion-muted"><Loader2 className="spin" size={14} /> {tr('settingsLoading')}</p>
+          )}
+        </section>
+      )}
 
       {tab === 'settings' && settings && (
         <FusionAgentSettingsTab

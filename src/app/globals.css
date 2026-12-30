@@ -7018,6 +7018,7 @@ a.ia-btn { text-decoration: none; }
 
 .ifz-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 @media (max-width: 1000px) { .ifz-split { grid-template-columns: 1fr; } }
+.ifz-stack { display: grid; gap: 14px; min-width: 0; }
 .ifz-settings { display: flex; flex-direction: column; gap: 10px; }
 .ifz-setting { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--surface-hover); }
 .ifz-setting-col { flex-direction: column; align-items: stretch; }
@@ -7025,6 +7026,17 @@ a.ia-btn { text-decoration: none; }
 .ifz-setting b { font-size: 13px; color: var(--text); }
 .ifz-setting small { color: var(--quiet); font-size: 11px; }
 .ifz-hint { color: var(--quiet); font-size: 11px; }
+.ifz-select { height: 36px; width: 100%; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--text); font: 600 12px var(--font-ui); }
+.ifz-seg button.on.ifz-live { background: color-mix(in srgb, var(--red) 18%, transparent); color: var(--red); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 45%, transparent); }
+.ifz-seg button.on.ifz-live small { color: var(--red); }
+.ifz-auto-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ifz-auto-row label { display: flex; align-items: center; gap: 8px; color: var(--text); font: 700 12.5px var(--font-data); cursor: pointer; }
+.ifz-auto-row input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--mint); }
+.ifz-auto-row .ifz-auto-lots { margin-left: auto; color: var(--quiet); font: 500 11px var(--font-ui); }
+.ifz-auto-lots input { width: 74px; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--text); font: 600 12px var(--font-data); }
+.ifz-auto-lots input:disabled { opacity: .5; }
+.ifz-auto-row .ia-error { flex-basis: 100%; margin: 0; }
+.ifz-auto-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .ifz-seg { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
 .ifz-seg button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 6px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: 700 12px var(--font-data); cursor: pointer; transition: background .15s, color .15s; }
 .ifz-seg button small { font: 500 9.5px var(--font-ui); color: var(--quiet); }

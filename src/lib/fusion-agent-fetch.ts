@@ -112,6 +112,8 @@ export type FusionSettings = {
   weightSocial?: number;
   learnedStrategyAlertsEnabled?: boolean;
   learnedStrategyMinOccurrence?: number;
+  /** At TP1 the SL moves to the entry (alert replies and MT5 trades). */
+  slTrail?: boolean;
   mt5AutoTradeEnabled?: boolean;
   mt5AutoTradeAccounts?: FusionMt5AccountRow[];
   mt5AutoTradeEntryTolerancePoints?: number;
@@ -193,6 +195,7 @@ const FUSION_SETTINGS_SAVE_KEYS = [
   'weightSocial',
   'learnedStrategyAlertsEnabled',
   'learnedStrategyMinOccurrence',
+  'slTrail',
   'mt5AutoTradeEnabled',
   'mt5AutoTradeEntryTolerancePoints',
   'mt5AutoTradeOmitTakeProfit',
