@@ -18,7 +18,7 @@ const rs = (value: number) => `₹${value.toLocaleString('en-IN', { maximumFract
 const signedR = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value)}R`;
 const tone = (value?: number) => ((value ?? 0) > 0 ? 'ifz-up' : (value ?? 0) < 0 ? 'ifz-down' : '');
 const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-const EXIT: Record<string, string> = { TARGET: 'TP2', STOP_LOSS: 'Stop loss', SQUARE_OFF: '3:15 close', REVERSED: 'Reversed' };
+const EXIT: Record<string, string> = { TARGET: 'TP2', STOP_LOSS: 'Stop loss', BREAKEVEN: 'SL at entry', SQUARE_OFF: '3:15 close', REVERSED: 'Reversed' };
 const PRESETS = [{ label: '1 month', days: 30 }, { label: '3 months', days: 91 }, { label: '6 months', days: 183 }, { label: '1 year', days: 365 }];
 const text = (error: unknown) => (error instanceof Error ? error.message : 'Request failed.');
 
@@ -30,6 +30,7 @@ export function IndiaFusionBacktest({ alertUntil }: { alertUntil: AlertUntil }) 
   const [to, setTo] = useState(daysAgo(1));
   const [indices, setIndices] = useState<string[]>(['NIFTY', 'SENSEX']);
   const [until, setUntil] = useState<AlertUntil>(alertUntil);
+  const [slTrail, setSlTrail] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const running = rows.find((row) => row.active);
@@ -62,7 +63,7 @@ export function IndiaFusionBacktest({ alertUntil }: { alertUntil: AlertUntil }) 
     }
   }
 
-  const name = (row: FusionBacktest) => `${row.underlyings.join(' + ')} · alerts to ${row.alertUntil}`;
+  const name = (row: FusionBacktest) => `${row.underlyings.join(' + ')} · alerts to ${row.alertUntil}${row.slTrail ? ' · SL trail' : ''}`;
 
   return (
     <section className="ifz-panel" id="india-fusion-backtest">
@@ -71,7 +72,7 @@ export function IndiaFusionBacktest({ alertUntil }: { alertUntil: AlertUntil }) 
         <span className="ifz-panel-note">The live rules on past candles · technical part only · calculated option prices</span>
       </header>
 
-      <form className="ifz-bt-form" onSubmit={(event) => { event.preventDefault(); void act(() => fusionApi('backtests', 'POST', { from, to, underlyings: indices, alertUntil: until })); }}>
+      <form className="ifz-bt-form" onSubmit={(event) => { event.preventDefault(); void act(() => fusionApi('backtests', 'POST', { from, to, underlyings: indices, alertUntil: until, ...(slTrail ? { slTrail: true } : {}) })); }}>
         <div className="ifz-bt-field">
           <b>Dates</b>
           <div className="ifz-bt-dates">
@@ -104,6 +105,15 @@ export function IndiaFusionBacktest({ alertUntil }: { alertUntil: AlertUntil }) 
             {ALERT_UNTIL_CHOICES.map((choice) => (
               <button key={choice.value} type="button" role="radio" aria-checked={until === choice.value} className={until === choice.value ? 'on' : ''}
                 onClick={() => setUntil(choice.value)}>{choice.label}</button>
+            ))}
+          </div>
+        </div>
+        <div className="ifz-bt-field">
+          <b>SL trail at TP1</b>
+          <div className="ifz-seg" role="radiogroup" aria-label="SL trail at TP1" title="At TP1 the SL moves to the entry. The backtest trades 1 lot, which cannot be halved, so nothing is sold at TP1.">
+            {[false, true].map((on) => (
+              <button key={String(on)} type="button" role="radio" aria-checked={slTrail === on} className={slTrail === on ? 'on' : ''}
+                onClick={() => setSlTrail(on)}>{on ? 'On' : 'Off'}</button>
             ))}
           </div>
         </div>

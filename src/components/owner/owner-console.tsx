@@ -9,6 +9,7 @@ import { OwnerMrpc } from './owner-mrpc';
 import { OwnerOperations } from './owner-operations';
 import { OwnerOverview } from './owner-overview';
 import { OwnerPlans } from './owner-plans';
+import { OwnerStrategies } from './owner-strategies';
 import { OwnerSymbols } from './owner-symbols';
 
 import type { OwnerSection } from '@/lib/owner-sections';
@@ -31,6 +32,8 @@ export function OwnerConsole({ section }: { section: OwnerSection }) {
       return <OwnerInvoices />;
     case 'symbols':
       return <OwnerSymbols />;
+    case 'strategies':
+      return <OwnerStrategies />;
     case 'brokers':
       return <OwnerBrokers />;
     case 'mrpc':

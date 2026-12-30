@@ -4,7 +4,10 @@ import { useState } from 'react';
 import type { Overview, TrailSettings } from '@/lib/india-auto-trade';
 import type { PickableStrategy } from '@/lib/india-index-picks';
 import { TARGET_CHOICES } from '@/lib/ichimoku-options';
+import { SlTrailSelect } from './sl-trail-select';
 import { IndexPicker, StrategyPicker } from './india-index-picker';
+
+export const SL_TRAIL_NOTE = 'With one target, TP1 is halfway to it; without a target it is 1:1. Opening Range Retest always does this.';
 
 /**
  * One or more strategies (each with its timeframe), one or more indices (each with lots and SL buffer) and the
@@ -13,6 +16,7 @@ import { IndexPicker, StrategyPicker } from './india-index-picker';
 export function IndiaStrategyFields({ options, initial }: { options: Overview['options']; initial?: string }) {
   const [chosen, setChosen] = useState<string[]>(() => [initial ?? options.strategies[0]?.id ?? '']);
   const [targetR, setTargetR] = useState(0);
+  const [slTrail, setSlTrail] = useState(false);
   const [trail, setTrail] = useState<TrailInput>(TRAIL_OFF);
   return (
     <>
@@ -23,6 +27,8 @@ export function IndiaStrategyFields({ options, initial }: { options: Overview['o
         <TargetSelect name="targetR" value={targetR} onChange={setTargetR} />
         <small>1:2 = twice the SL distance, in index points.{options.strategies.some((s) => s.fixedTarget && chosen.includes(s.id)) ? ' India Fusion AI keeps its own SL and target.' : ''}</small>
       </label>
+      <SlTrailSelect value={slTrail} onChange={setSlTrail} minLot="1 lot" note={SL_TRAIL_NOTE} />
+      {slTrail ? <input type="hidden" name="slTrail" value="on" /> : null}
       <TrailFields value={trail} onChange={setTrail} />
     </>
   );
@@ -57,7 +63,7 @@ export function TrailFields({ value, onChange }: { value: TrailInput; onChange: 
   return (
     <>
       <label>
-        SL trail
+        Trailing SL (R)
         <select value={value.on ? 'on' : 'off'} onChange={(event) => set({ on: event.target.value === 'on' })}>
           <option value="off">Off</option>
           <option value="on">On</option>

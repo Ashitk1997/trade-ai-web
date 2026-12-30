@@ -15,7 +15,9 @@ import {
 } from '@/lib/backtest-profit-protection';
 import { type ProfitProtectPresetId } from '@/lib/profit-protect-presets';
 import { ICHIMOKU_DEFAULT, ICHIMOKU_ID, toParams, type IchimokuInput } from '@/lib/ichimoku-options';
+import { SlTrailSelect, slTrailBuiltIn } from '@/components/sl-trail-select';
 import { IchimokuFields } from '@/components/ichimoku-fields';
+import { GOLD_EMA_ID, GOLD_EMA_STOP_DEFAULT, GOLD_EMA_STOP_ERROR, GOLD_EMA_STOP_KEY, goldEmaStopNote, goldEmaStopValid } from '@/lib/gold-ema-options';
 import { FVG_DEFAULT, FVG_ID, fvgToParams, type FvgInput } from '@/lib/fvg-options';
 import { FvgFields } from '@/components/fvg-fields';
 import { ProfitProtectionConfigPanel } from '@/components/profit-protection-config-panel';
@@ -307,7 +309,7 @@ type PerformanceSheetTrade = Pick<
 function normalizeCandlestickOutcome(
   outcome?: string,
 ): CandlestickBacktestTradeRow['outcome'] {
-  if (outcome === 'TP_HIT' || outcome === 'SL_HIT' || outcome === 'OPEN' || outcome === 'AMBIGUOUS') {
+  if (outcome === 'TP_HIT' || outcome === 'SL_HIT' || outcome === 'OPEN' || outcome === 'AMBIGUOUS' || outcome === 'BREAKEVEN') {
     return outcome;
   }
   return undefined;
@@ -368,6 +370,8 @@ export function BacktestScreen() {
   const [stopLoss, setStopLoss] = useState('');
   const [ichimoku, setIchimoku] = useState<IchimokuInput>(ICHIMOKU_DEFAULT);
   const [fvg, setFvg] = useState<FvgInput>(FVG_DEFAULT);
+  const [goldEmaStop, setGoldEmaStop] = useState(GOLD_EMA_STOP_DEFAULT);
+  const [slTrail, setSlTrail] = useState(false);
   const [protectPresetId, setProtectPresetId] = useState<ProfitProtectPresetId>('off');
   const [protectCustomForm, setProtectCustomForm] = useState<ProfitProtectForm>({ ...EMPTY_PROFIT_PROTECT_FORM });
   const [reportStopLoss, setReportStopLoss] = useState<number | null>(null);
@@ -481,9 +485,13 @@ export function BacktestScreen() {
       const storedAccountId = readStrategySetup()?.accountId;
 
       const stopLossNum = Number(stopLoss);
-      const useMaxStop = strategyId !== 'SMC_GOLD_CHALLENGE' && stopLoss.trim() !== '';
+      const useMaxStop = strategyId !== 'SMC_GOLD_CHALLENGE' && strategyId !== GOLD_EMA_ID && stopLoss.trim() !== '';
       if (useMaxStop && (!Number.isFinite(stopLossNum) || stopLossNum < 0.1 || stopLossNum > 5000)) {
         setError('Stop loss must be between 0.1 and 5000 price points.');
+        return;
+      }
+      if (strategyId === GOLD_EMA_ID && !goldEmaStopValid(goldEmaStop)) {
+        setError(GOLD_EMA_STOP_ERROR);
         return;
       }
       setReportStopLoss(useMaxStop ? stopLossNum : null);
@@ -500,6 +508,7 @@ export function BacktestScreen() {
             timeframe: chartMinutesToCandlestickTf(tfMinutes),
             lots: Number.isFinite(lotsNumCs) && lotsNumCs >= 0.01 ? lotsNumCs : 0.01,
             ...(useMaxStop ? { maxStopLossPoints: stopLossNum } : {}),
+            ...(slTrail ? { slTrail: true } : {}),
             ...(profitProtectionPayload ? { profitProtection: profitProtectionPayload } : {}),
           }),
         });
@@ -515,6 +524,8 @@ export function BacktestScreen() {
       const params = definition ? effectiveNumericParamsForStrategy(strategyId as StrategyId, definition.defaults) : {};
       if (strategyId === ICHIMOKU_ID) Object.assign(params, toParams(ichimoku));
       if (strategyId === FVG_ID) Object.assign(params, fvgToParams(fvg));
+      if (strategyId === GOLD_EMA_ID) params[GOLD_EMA_STOP_KEY] = Number(goldEmaStop);
+      if (slTrail && !slTrailBuiltIn(strategyId)) params.slTrail = 1;
       if (strategyId === 'XAUUSD_SESSION_BREAKOUT' && (params.stopLossPoints ?? 10) > 30) {
         // Older saves used 100 for “100 pips”; max SL cap is in price points (default 10).
         params.stopLossPoints = 10;
@@ -798,6 +809,8 @@ export function BacktestScreen() {
               <input value="Profit protection + TP / SL (estimated)" readOnly />
             ) : strategyId === 'ICHIMOKU_CLOUD' ? (
               <input value="Opposite cloud cross or SL" readOnly />
+            ) : strategyId === GOLD_EMA_ID ? (
+              <input value="Opposite EMA cross or SL" readOnly />
             ) : (
               <select
                 value={backtestExitMode}
@@ -813,6 +826,16 @@ export function BacktestScreen() {
           </label>
           {strategyId === ICHIMOKU_ID ? <IchimokuFields value={ichimoku} onChange={setIchimoku} /> : null}
           {strategyId === FVG_ID ? <FvgFields value={fvg} onChange={setFvg} /> : null}
+          {strategyId === GOLD_EMA_ID ? (
+            <label title={goldEmaStopNote(goldEmaStop)}>
+              SL (points, 5 to 500)
+              <input type="number" min={5} max={500} step="any" required value={goldEmaStop} onChange={(event) => setGoldEmaStop(event.target.value)} />
+            </label>
+          ) : null}
+          <SlTrailSelect
+            value={slTrail} onChange={setSlTrail} minLot="0.01 lot" builtIn={slTrailBuiltIn(strategyId)}
+            note={profitProtectionOn ? 'Profit protection is not used with it.' : 'With one target, TP1 is halfway to it. All TP ends at TP3.'}
+          />
           <label>Days
             <select value={tradingDays} onChange={(event) => setTradingDays(event.target.value as 'ALL' | 'MON_WED')}>
               <option value="ALL">Mon–Fri (Sat–Sun excluded)</option>
@@ -836,7 +859,7 @@ export function BacktestScreen() {
               value={stopLoss}
               onChange={(event) => setStopLoss(event.target.value)}
               placeholder="Empty = strategy SL"
-              disabled={strategyId === 'SMC_GOLD_CHALLENGE'}
+              disabled={strategyId === 'SMC_GOLD_CHALLENGE' || strategyId === GOLD_EMA_ID}
             />
           </label>
         </div>
@@ -884,7 +907,7 @@ export function BacktestScreen() {
                 ? strategyId === 'EMA_200_CROSS'
                   ? ' One report: TP touches are logged; P/L is exit to trail SL or EMA 200 (TP3).'
                   : ' One report: TP touches are logged; P/L is the highest TP reached, otherwise SL.'
-                : report.presetId === 'ICHIMOKU_CLOUD' ? '' : ` Exit ${report.exitMode}.`
+                : report.presetId === 'ICHIMOKU_CLOUD' || report.presetId === GOLD_EMA_ID ? '' : ` Exit ${report.exitMode}.`
               : ''}
           </p>
           {reportStopLoss !== null ? (

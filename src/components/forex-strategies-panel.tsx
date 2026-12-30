@@ -13,10 +13,15 @@ import {
   type ForexAlertsOverview, type ForexCombo, type ForexDailyReport, type ForexStrategy,
 } from '@/lib/forex-alerts';
 import { PLAN_FEATURE_LABELS, usePlanAccess, type PlanFeature } from '@/lib/plan-access';
+import { useOwnerAccess } from '@/lib/owner-access';
 import { parseGroupList, tgFetchJson } from '@/lib/telegram-group-signals-fetch';
+import { SlTrailSelect } from '@/components/sl-trail-select';
 import { CandlestickReportsView } from './candlestick-strategies-panel';
 import { Card } from './india-auto-trade-panel';
 import { StrategyLab } from './strategy-lab';
+import { YearResultBox, YearSortSelect } from './year-result';
+import { sortByYear, useYearResults, YEAR_NOTES, type YearResult, type YearSort } from '@/lib/year-results';
+import { TelegramOnly } from './telegram-only';
 import { TelegramChatSelect, type TelegramChat } from './telegram-chat-select';
 
 export const FOREX_STRATEGIES_PATH = '/forex/strategies';
@@ -153,6 +158,7 @@ function useForexAlerts() {
 }
 
 function ForexAlertsPage({ focus }: { focus: string }) {
+  const { telegram } = useOwnerAccess();
   const state = useForexAlerts();
   const { data, loadError, actionError, notice, busy, groups, act, addMany } = state;
   const [tab, setTab] = useState<Tab>('alerts');
@@ -236,9 +242,11 @@ function ForexAlertsPage({ focus }: { focus: string }) {
             <span className={`ia-pill ${pricesOn ? 'ia-pill-ok' : 'ia-pill-bad'}`}>
               <span className={`ia-dot ${pricesOn ? 'ia-dot-live' : 'ia-dot-off'}`} /> {freePrices ? 'Free prices on' : data.feedConnected ? 'MT5 prices on' : 'Prices off'}
             </span>
-            <span className={`ia-pill ${chatSet ? 'ia-pill-ok' : 'ia-pill-bad'}`}>
-              <BellRing size={12} /> {chatSet ? 'Telegram set' : 'No Telegram chat'}
-            </span>
+            <TelegramOnly>
+              <span className={`ia-pill ${chatSet ? 'ia-pill-ok' : 'ia-pill-bad'}`}>
+                <BellRing size={12} /> {chatSet ? 'Telegram set' : 'No Telegram chat'}
+              </span>
+            </TelegramOnly>
           </div>
         </div>
         <dl className="ia-bar-stats">
@@ -275,7 +283,7 @@ function ForexAlertsPage({ focus }: { focus: string }) {
 
       {tab === 'alerts' ? (
         <div className="ia-grid" role="tabpanel">
-          <Card title="My alerts" count={data.settings.length} note="Signal · active · TP1 · exit on Telegram">
+          <Card title="My alerts" count={data.settings.length} note={telegram ? 'Signal · active · TP1 · exit on Telegram' : 'Signal · active · TP1 · exit'}>
             {data.settings.length === 0 ? (
               <p className="ia-empty">No alert yet. Pick strategies and symbols in the form.</p>
             ) : (
@@ -285,7 +293,7 @@ function ForexAlertsPage({ focus }: { focus: string }) {
             )}
           </Card>
           <div className="ia-col">
-            <TelegramCard data={data} busy={busy} act={act} groups={groups} />
+            <TelegramOnly><TelegramCard data={data} busy={busy} act={act} groups={groups} /></TelegramOnly>
             <ReportCard data={data} />
             <Card title="Add an alert">
               <AddAlert key={picked} data={data} busy={busy} addMany={addMany} groups={groups ?? []} initial={picked} />
@@ -332,13 +340,15 @@ function StrategyHead({ strategy, data, busy, act }: { strategy: ForexStrategy; 
         </div>
         {strategy.summary ? <p className="ia-muted fx-note">{strategy.summary}</p> : null}
       </div>
-      <button
-        type="button" className="ia-btn ia-btn-sm" disabled={busy || !chatSet || !data.telegramConfigured}
-        title={chatSet ? 'Every message of this strategy, with made-up levels' : 'Save a default Telegram group first'}
-        onClick={() => void act('test', 'POST', { strategyId: strategy.id }, SAMPLE_DONE)}
-      >
-        <FlaskConical size={13} /> Send sample
-      </button>
+      <TelegramOnly>
+        <button
+          type="button" className="ia-btn ia-btn-sm" disabled={busy || !chatSet || !data.telegramConfigured}
+          title={chatSet ? 'Every message of this strategy, with made-up levels' : 'Save a default Telegram group first'}
+          onClick={() => void act('test', 'POST', { strategyId: strategy.id }, SAMPLE_DONE)}
+        >
+          <FlaskConical size={13} /> Send sample
+        </button>
+      </TelegramOnly>
     </section>
   );
 }
@@ -373,19 +383,32 @@ function AlertRow({ row, data, busy, act, groups }: {
         <span>
           <span className="ia-ix">{row.symbol}</span>
           {timeframeLabel(row.timeframe)}
-          {row.mt5AutoTrade ? <span className="fx-mt5" title="Places the order on your MT5 account">MT5 · {row.lots} lot</span> : null}
-          <button type="button" className="ins-chat-link" onClick={() => setEditChat((open) => !open)}>
-            {row.telegramChatId ? chatName(row.telegramChatId) : 'Default group'}
-          </button>
-          {data.channel.freeChatId ? (
-            <button
-              type="button" className={`ins-free-chip ${row.sendFree ? 'ins-free-on' : ''}`} disabled={busy}
-              aria-pressed={row.sendFree} title="Entries also go to the free group (no SL or targets)"
-              onClick={() => void act(`settings/${row.id}`, 'PATCH', { sendFree: !row.sendFree })}
-            >
-              Free {row.sendFree ? 'on' : 'off'}
-            </button>
+          {row.mt5AutoTrade ? (
+            <>
+              <span className="fx-mt5" title="Places the order on your MT5 account">MT5 · {row.lots} lot</span>
+              <button
+                type="button" className={`ins-free-chip ${row.slTrail ? 'ins-free-on' : ''}`} disabled={busy} aria-pressed={Boolean(row.slTrail)}
+                title="MT5 order: halfway to the target 50% closes and the SL moves to the entry; 0.01 lot is held and only its SL moves"
+                onClick={() => void act(`settings/${row.id}`, 'PATCH', { slTrail: !row.slTrail })}
+              >
+                SL trail {row.slTrail ? 'on' : 'off'}
+              </button>
+            </>
           ) : null}
+          <TelegramOnly>
+            <button type="button" className="ins-chat-link" onClick={() => setEditChat((open) => !open)}>
+              {row.telegramChatId ? chatName(row.telegramChatId) : 'Default group'}
+            </button>
+            {data.channel.freeChatId ? (
+              <button
+                type="button" className={`ins-free-chip ${row.sendFree ? 'ins-free-on' : ''}`} disabled={busy}
+                aria-pressed={row.sendFree} title="Entries also go to the free group (no SL or targets)"
+                onClick={() => void act(`settings/${row.id}`, 'PATCH', { sendFree: !row.sendFree })}
+              >
+                Free {row.sendFree ? 'on' : 'off'}
+              </button>
+            ) : null}
+          </TelegramOnly>
         </span>
       </div>
       <div className="ia-srow-nums">
@@ -393,16 +416,18 @@ function AlertRow({ row, data, busy, act, groups }: {
         <div className="ia-srow-num"><span>Closed · win</span><strong>{row.stats.closed}{row.stats.closed ? ` · ${rate}%` : ''}</strong></div>
       </div>
       <div className="ia-srow-actions">
-        <button
-          type="button" className="ia-icon-btn" disabled={busy || !data.telegramConfigured || !(row.telegramChatId || data.channel.telegramChatId)}
-          aria-label={`Send sample messages of ${row.strategyName}`} title="Send sample messages"
-          onClick={() => void act('test', 'POST', {
-            strategyId: row.strategyId, symbol: row.symbol, timeframe: row.timeframe,
-            ...(row.telegramChatId ? { telegramChatId: row.telegramChatId } : {}),
-          }, SAMPLE_DONE)}
-        >
-          <FlaskConical size={13} />
-        </button>
+        <TelegramOnly>
+          <button
+            type="button" className="ia-icon-btn" disabled={busy || !data.telegramConfigured || !(row.telegramChatId || data.channel.telegramChatId)}
+            aria-label={`Send sample messages of ${row.strategyName}`} title="Send sample messages"
+            onClick={() => void act('test', 'POST', {
+              strategyId: row.strategyId, symbol: row.symbol, timeframe: row.timeframe,
+              ...(row.telegramChatId ? { telegramChatId: row.telegramChatId } : {}),
+            }, SAMPLE_DONE)}
+          >
+            <FlaskConical size={13} />
+          </button>
+        </TelegramOnly>
         <button
           type="button" className="ia-icon-btn" disabled={busy}
           aria-label={`Remove ${row.strategyName} ${row.symbol}`} title="Remove"
@@ -498,10 +523,12 @@ function ReportCard({ data }: { data: ForexAlertsOverview }) {
   const sentToday = data.channel.reportDay === istToday();
   return (
     <Card title="Daily report" note="Pips picture of the alerts">
-      <p className="ia-muted ins-report-note">
-        Sent to the default group at 11:30 PM IST, Monday to Friday.{sentToday ? ' Today’s report was sent.' : ''}
-      </p>
-      {data.channel.reportError ? <p className="ia-error">{data.channel.reportError}</p> : null}
+      <TelegramOnly>
+        <p className="ia-muted ins-report-note">
+          Sent to the default group at 11:30 PM IST, Monday to Friday.{sentToday ? ' Today’s report was sent.' : ''}
+        </p>
+      </TelegramOnly>
+      <TelegramOnly>{data.channel.reportError ? <p className="ia-error">{data.channel.reportError}</p> : null}</TelegramOnly>
       <form className="ins-report-form" onSubmit={(event) => void show(event)}>
         <input type="date" value={day} max={istToday()} onChange={(event) => setDay(event.target.value)} aria-label="Report day" required />
         <button type="submit" className="ia-btn ia-btn-sm" disabled={loading || !day}>
@@ -541,6 +568,7 @@ function AddAlert({ data, busy, addMany, groups, initial, only }: {
   const [trade, setTrade] = useState(false);
   const [accountId, setAccountId] = useState(data.accounts[0]?.id ?? '');
   const [lots, setLots] = useState('0.01');
+  const [slTrail, setSlTrail] = useState(false);
 
   const picked = strategies.filter((s) => chosen.includes(s.id));
   const anyCandle = picked.some((s) => s.kind === 'candlestick');
@@ -563,7 +591,7 @@ function AddAlert({ data, busy, addMany, groups, initial, only }: {
     if (withTrade && !accountId) return addMany([], ['MT5 auto trade needs an MT5 account'], {});
     // Auto trade is for candlestick rows only; engine rows in the same batch are added as alerts.
     await addMany(rows, skipped, { sendFree, ...(chat ? { telegramChatId: chat } : {}) },
-      withTrade ? { mt5AutoTrade: true, accountId, lots: Number(lots) || 0.01 } : undefined);
+      withTrade ? { mt5AutoTrade: true, accountId, lots: Number(lots) || 0.01, ...(slTrail ? { slTrail: true } : {}) } : undefined);
   }
 
   return (
@@ -618,22 +646,24 @@ function AddAlert({ data, busy, addMany, groups, initial, only }: {
           })}
         </div>
       </fieldset>
-      <label className="cs-config-field-wide">
-        Telegram group
-        <TelegramChatSelect value={chat} onChange={setChat} groups={groups} emptyLabel="Default group" label="Telegram group for these alerts" />
-      </label>
-      {data.channel.freeChatId ? (
-        <label className="cs-config-check cs-config-field-wide">
-          <span>
-            <input type="checkbox" checked={sendFree} onChange={(event) => setSendFree(event.target.checked)} />{' '}
-            Also send entries to the free group
-          </span>
-          <small>
-            Entry only, without SL or targets, once price is {symbols.length === 1 ? freeStepText(symbols[0]) : '$2 (gold) or 10 pips'} past it; then
-            &ldquo;++&rdquo; at every further step until TP2.
-          </small>
+      <TelegramOnly>
+        <label className="cs-config-field-wide">
+          Telegram group
+          <TelegramChatSelect value={chat} onChange={setChat} groups={groups} emptyLabel="Default group" label="Telegram group for these alerts" />
         </label>
-      ) : null}
+        {data.channel.freeChatId ? (
+          <label className="cs-config-check cs-config-field-wide">
+            <span>
+              <input type="checkbox" checked={sendFree} onChange={(event) => setSendFree(event.target.checked)} />{' '}
+              Also send entries to the free group
+            </span>
+            <small>
+              Entry only, without SL or targets, once price is {symbols.length === 1 ? freeStepText(symbols[0]) : '$2 (gold) or 10 pips'} past it; then
+              &ldquo;++&rdquo; at every further step until TP2.
+            </small>
+          </label>
+        ) : null}
+      </TelegramOnly>
       {anyCandle ? (
         <>
           <label className="cs-config-check cs-config-field-wide">
@@ -658,6 +688,7 @@ function AddAlert({ data, busy, addMany, groups, initial, only }: {
                 <input type="number" min={0.01} max={100} step={0.01} value={lots} onChange={(event) => setLots(event.target.value)} aria-label="Lots" />
                 <small>Only for the order; never shown in alerts.</small>
               </label>
+              <SlTrailSelect value={slTrail} onChange={setSlTrail} minLot="0.01 lot" note="TP1 is halfway to the target. Only for the order, not the alerts." />
             </>
           ) : null}
         </>
@@ -675,6 +706,8 @@ function AllStrategies({ data, onAdd, onSample, sampleBlocked }: {
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
+  const yearResults = useYearResults();
+  const [sort, setSort] = useState<YearSort>('default');
   const all = data.options.strategies;
   const shown = useMemo(() => {
     const text = query.trim().toLowerCase();
@@ -701,13 +734,15 @@ function AllStrategies({ data, onAdd, onSample, sampleBlocked }: {
           <Search size={14} aria-hidden />
           <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search strategies" aria-label="Search strategies" />
         </label>
+        {yearResults ? <YearSortSelect value={sort} onChange={setSort} /> : null}
       </div>
+      {yearResults ? <p className="ia-muted">{YEAR_NOTES.USD}</p> : null}
       {shown.length === 0 ? <p className="ia-empty">No strategy matches.</p> : (
         <div className="ia-strats">
-          {shown.map((s) => (
+          {sortByYear(shown, yearResults, 'USD', sort).map((s) => (
             <StrategyCard
               key={s.id} strategy={s} count={data.settings.filter((row) => row.strategyId === s.id).length}
-              onAdd={() => onAdd(s.id)} onSample={() => onSample(s.id)} sampleBlocked={sampleBlocked}
+              onAdd={() => onAdd(s.id)} onSample={() => onSample(s.id)} sampleBlocked={sampleBlocked} yearResults={yearResults}
             />
           ))}
         </div>
@@ -716,8 +751,8 @@ function AllStrategies({ data, onAdd, onSample, sampleBlocked }: {
   );
 }
 
-function StrategyCard({ strategy, count, onAdd, onSample, sampleBlocked }: {
-  strategy: ForexStrategy; count: number; onAdd: () => void; onSample: () => void; sampleBlocked: boolean;
+function StrategyCard({ strategy, count, onAdd, onSample, sampleBlocked, yearResults }: {
+  strategy: ForexStrategy; count: number; onAdd: () => void; onSample: () => void; sampleBlocked: boolean; yearResults: YearResult[] | null;
 }) {
   return (
     <article className={`ia-strat fx-card ${count ? 'ia-strat-on' : ''}`}>
@@ -731,15 +766,18 @@ function StrategyCard({ strategy, count, onAdd, onSample, sampleBlocked }: {
         <span>{strategy.timeframes.map(timeframeLabel).join(' · ')}</span>
         <span>{strategy.symbols.length === 1 ? `${strategy.symbols[0]} only` : `${strategy.symbols.length} symbols`}</span>
       </div>
+      <YearResultBox results={yearResults} strategyId={strategy.id} currency="USD" />
       <div className="ins-strat-foot">
         <span className="ia-muted">{count ? `${count} alert${count === 1 ? '' : 's'} set` : 'No alert yet'}</span>
         <span className="ins-strat-actions">
-          <button
-            type="button" className="ia-btn ia-btn-sm" onClick={onSample} disabled={sampleBlocked}
-            title={sampleBlocked ? 'Save a default Telegram group first' : 'Every message of this strategy, with made-up levels'}
-          >
-            <FlaskConical size={13} /> Sample
-          </button>
+          <TelegramOnly>
+            <button
+              type="button" className="ia-btn ia-btn-sm" onClick={onSample} disabled={sampleBlocked}
+              title={sampleBlocked ? 'Save a default Telegram group first' : 'Every message of this strategy, with made-up levels'}
+            >
+              <FlaskConical size={13} /> Sample
+            </button>
+          </TelegramOnly>
           <button type="button" className="ia-btn ia-btn-sm" onClick={onAdd}><BellRing size={13} /> Add alert</button>
           <Link className="ia-btn ia-btn-sm" href={`${FOREX_STRATEGIES_PATH}/${encodeURIComponent(strategy.id)}`} aria-label={`Open ${strategy.name}`}>
             Open <ChevronRight size={13} />

@@ -7,8 +7,9 @@ import { ICHIMOKU_DEFAULT, toOptions, type IchimokuInput, type StrategyOptions }
 import { IchimokuFields } from './ichimoku-fields';
 import { fvgFromIndia } from '@/lib/fvg-options';
 import { FvgFields } from './fvg-fields';
+import { SlTrailSelect, slTrailBuiltIn } from './sl-trail-select';
 import { StopSelect } from './stop-select';
-import { TargetSelect, TRAIL_OFF, TrailFields, trailSettings, type TrailInput } from './india-strategy-fields';
+import { SL_TRAIL_NOTE, TargetSelect, TRAIL_OFF, TrailFields, trailSettings, type TrailInput } from './india-strategy-fields';
 
 export type BacktestRequest = {
   strategies: ({ strategyId: string; timeframe: number; slBufferPoints: number; trailStartR?: number; trailDistanceR?: number; trailRemoveTarget?: boolean } & StrategyOptions)[];
@@ -82,6 +83,7 @@ export function IndiaBacktestForm({ options, firstDay, lastDay, startDay, busy, 
   /** SL in index points for each index; '' = each strategy's own. */
   const [stops, setStops] = useState<Record<string, string>>({});
   const [trail, setTrail] = useState<TrailInput>(TRAIL_OFF);
+  const [slTrail, setSlTrail] = useState(false);
   const [ichimoku, setIchimoku] = useState<IchimokuInput>(ICHIMOKU_DEFAULT);
   const [fvg, setFvg] = useState(() => fvgFromIndia({}));
 
@@ -99,7 +101,7 @@ export function IndiaBacktestForm({ options, firstDay, lastDay, startDay, busy, 
   function submit(event: FormEvent) {
     event.preventDefault();
     onRun({
-      strategies: strategies.map((s) => ({ strategyId: s.id, timeframe: frameOf(s), slBufferPoints: Number(bufferOf(s)), ...trailSettings(trail), ...(s.configurable ? toOptions(ichimoku) : {}), ...(s.fvgEntries ? fvg : {}), ...(targets[s.id] ? { targetR: targets[s.id] } : {}) })),
+      strategies: strategies.map((s) => ({ strategyId: s.id, timeframe: frameOf(s), slBufferPoints: Number(bufferOf(s)), ...trailSettings(trail), ...(slTrail && !slTrailBuiltIn(s.id) ? { slTrail: true } : {}), ...(s.configurable ? toOptions(ichimoku) : {}), ...(s.fvgEntries ? fvg : {}), ...(targets[s.id] ? { targetR: targets[s.id] } : {}) })),
       underlyings, lots: Number(lots), from, to,
       ...(underlyings.some((u) => Number(stops[u])) ? { stopPoints: Object.fromEntries(underlyings.filter((u) => Number(stops[u])).map((u) => [u, Number(stops[u])])) } : {}),
     });
@@ -147,6 +149,7 @@ export function IndiaBacktestForm({ options, firstDay, lastDay, startDay, busy, 
             ))}
           </div>
         </div>
+        <SlTrailSelect value={slTrail} onChange={setSlTrail} minLot="1 lot" note={SL_TRAIL_NOTE} />
         <TrailFields value={trail} onChange={setTrail} />
       </div>
       {strategies.length ? (

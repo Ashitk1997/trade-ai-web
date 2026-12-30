@@ -18,6 +18,7 @@ import {
   buildCandlestickConfigUpsertBody,
 } from '@/lib/candlestick-strategies';
 import { brokerAccountLabel } from '@/lib/broker-account-label';
+import { TelegramOnly } from '@/components/telegram-only';
 import { parseGroupList, tgFetchJson } from '@/lib/telegram-group-signals-fetch';
 import { SymbolInput } from './symbol-input';
 
@@ -284,30 +285,32 @@ export function CandlestickDetailView({ strategyId }: { strategyId: string }) {
             <div className="cs-config-block">
               <h3 className="cs-config-block-title"><MessageSquare size={14} /> Alerts &amp; data</h3>
               <div className="cs-config-grid">
-                <label className="cs-config-field-wide">
-                  Telegram group
-                  <select
-                    value={selectedTelegramChatId}
-                    onChange={(e) => void saveConfig({ telegramChatId: e.target.value })}
-                  >
-                    <option value="">Select a group…</option>
-                    {telegramGroupOptions.map((row) => (
-                      <option key={row.chatId} value={row.chatId}>
-                        {row.title}
-                      </option>
-                    ))}
-                  </select>
-                  {groupsHint ? (
-                    <span className="cs-config-hint">
-                      {groupsHint}{' '}
-                      <Link href="/forex/telegram-auto-trade">Open Telegram auto trade</Link>
-                    </span>
-                  ) : (
-                    <span className="cs-config-hint">
-                      Same list as Telegram auto trade. Bot must be in the group.
-                    </span>
-                  )}
-                </label>
+                <TelegramOnly>
+                  <label className="cs-config-field-wide">
+                    Telegram group
+                    <select
+                      value={selectedTelegramChatId}
+                      onChange={(e) => void saveConfig({ telegramChatId: e.target.value })}
+                    >
+                      <option value="">Select a group…</option>
+                      {telegramGroupOptions.map((row) => (
+                        <option key={row.chatId} value={row.chatId}>
+                          {row.title}
+                        </option>
+                      ))}
+                    </select>
+                    {groupsHint ? (
+                      <span className="cs-config-hint">
+                        {groupsHint}{' '}
+                        <Link href="/forex/telegram-auto-trade">Open Telegram auto trade</Link>
+                      </span>
+                    ) : (
+                      <span className="cs-config-hint">
+                        Same list as Telegram auto trade. Bot must be in the group.
+                      </span>
+                    )}
+                  </label>
+                </TelegramOnly>
                 <label className="cs-config-field-wide">
                   Broker account (MT5 connected)
                   <select

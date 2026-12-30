@@ -6,6 +6,7 @@ import {
   Activity, Bell, CalendarDays, CalendarRange, Clock, Download, FlaskConical, Gauge, RefreshCw, Send, ShieldAlert, ShieldCheck,
   SlidersHorizontal, Timer, X,
 } from 'lucide-react';
+import { TelegramOnly } from '@/components/telegram-only';
 import { parseGroupList, tgFetchJson } from '@/lib/telegram-group-signals-fetch';
 
 type CalendarItem = {
@@ -688,34 +689,36 @@ export function EconomicNewsPanel({ isAdmin = false }: { isAdmin?: boolean }) {
           </section>
 
           <section className="nw-card">
-            <h3><Bell size={15} /> Telegram news alerts</h3>
+            <h3><Bell size={15} /> <TelegramOnly otherwise="News alerts">Telegram news alerts</TelegramOnly></h3>
             <Toggle
               label="Send news alerts" hint="Before a release, the release itself and the gold outlook."
               checked={settings?.newsTelegramAlerts !== false} disabled={busy || !settings}
               onChange={(on) => void saveSettings({ newsTelegramAlerts: on })}
             />
-            <label className="nw-field">
-              <span>Telegram group</span>
-              <select
-                value={settings?.telegramChatId ?? ''}
-                onChange={(e) => void saveSettings({ telegramChatId: e.target.value })}
-                disabled={busy || !settings || settings.newsTelegramAlerts === false}
+            <TelegramOnly>
+              <label className="nw-field">
+                <span>Telegram group</span>
+                <select
+                  value={settings?.telegramChatId ?? ''}
+                  onChange={(e) => void saveSettings({ telegramChatId: e.target.value })}
+                  disabled={busy || !settings || settings.newsTelegramAlerts === false}
+                >
+                  <option value="">Server default group</option>
+                  {telegramGroupOptions.map((row) => (
+                    <option key={row.chatId} value={row.chatId}>{row.title}</option>
+                  ))}
+                </select>
+                <small>
+                  {groupsHint ? <>{groupsHint} <Link href="/forex/telegram-auto-trade">Open Telegram auto trade</Link></> : 'The bot must be a member of the group.'}
+                </small>
+              </label>
+              <button
+                type="button" className="nw-btn nw-btn-block" disabled={busy || settings?.newsTelegramAlerts === false}
+                onClick={() => void testNewsTelegram()}
               >
-                <option value="">Server default group</option>
-                {telegramGroupOptions.map((row) => (
-                  <option key={row.chatId} value={row.chatId}>{row.title}</option>
-                ))}
-              </select>
-              <small>
-                {groupsHint ? <>{groupsHint} <Link href="/forex/telegram-auto-trade">Open Telegram auto trade</Link></> : 'The bot must be a member of the group.'}
-              </small>
-            </label>
-            <button
-              type="button" className="nw-btn nw-btn-block" disabled={busy || settings?.newsTelegramAlerts === false}
-              onClick={() => void testNewsTelegram()}
-            >
-              <Send size={14} /> Send test alert
-            </button>
+                <Send size={14} /> Send test alert
+              </button>
+            </TelegramOnly>
           </section>
 
           {windowRows.length > 0 && (

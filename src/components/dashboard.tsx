@@ -6,7 +6,7 @@ import {
   Activity, ArrowDownToLine, ArrowLeftRight, ArrowUpRight, Bell, CandlestickChart, CreditCard, Crown, FlaskConical,
   CircleHelp, Command, Gauge, History, LayoutDashboard, LogOut, PanelLeftClose, PanelLeftOpen,
   Radio, Newspaper, Search, Settings2, ShieldCheck, Sparkles, TrendingUp, WalletCards,
-  Lock, Users, Layers, ListChecks, Receipt, Server, ScrollText, Store, FileText,
+  Lock, Users, Layers, ListChecks, ListTree, Receipt, Server, ScrollText, Store, FileText,
  Plug, BrainCircuit,
 } from 'lucide-react';
 import { OwnerConsole, type OwnerSection } from './owner/owner-console';
@@ -21,7 +21,7 @@ import { TradeReports } from './trade-reports';
 import { TradeHistoryPage } from './trade-history-page';
 import { MobileNav } from './mobile-nav';
 import { PwaInstallHint } from './pwa-install-hint';
-import { NexusOverviewDashboard } from './nexus-overview-dashboard';
+import { ResultsDashboard } from './results-dashboard';
 import { PositionsPage } from './positions-page';
 import { SettingsPanel } from './settings-panel';
 import { BillingPanel } from './billing-panel';
@@ -34,6 +34,7 @@ import { EconomicNewsPanel } from './economic-news-panel';
 import { FusionAgentPanel } from './fusion-agent-panel';
 import { ForexStrategiesPanel } from './forex-strategies-panel';
 import { IndiaAutoTradePanel } from './india-auto-trade-panel';
+import { useOwnerAccess } from '@/lib/owner-access';
 import { IndiaFusionPanel } from './india-fusion-panel';
 import { IndiaPositionsPanel } from './india-positions-panel';
 import { IndiaStocksPanel } from './india-stocks-panel';
@@ -76,7 +77,7 @@ type ApiStatus = 'checking' | 'online' | 'offline';
 const SIDEBAR_STORAGE_KEY = 'tradeai-sidebar-open';
 
 const viewMeta: Record<DashboardView, { crumb: string; eyebrow: string; title: string; subtitle: string; footer: string; phase: string }> = {
-  overview: { crumb: 'Dashboard', eyebrow: 'PRO SUITE', title: 'Pro AI Trading Suite', subtitle: 'Advanced institutional-grade trading algorithms.', footer: 'FOUNDATION BUILD', phase: 'PHASE 01' },
+  overview: { crumb: 'Dashboard', eyebrow: 'DASHBOARD', title: 'Dashboard', subtitle: '', footer: 'DASHBOARD', phase: 'RESULTS' },
   positions: { crumb: 'Positions', eyebrow: 'OPEN POSITIONS', title: 'Live MT5 positions', subtitle: 'All tickets, floating P&L, and stops across connected terminals.', footer: 'POSITIONS', phase: 'LIVE' },
   trade: {
     crumb: 'Multi trade',
@@ -179,6 +180,7 @@ const OWNER_TITLES: Record<OwnerSection, { crumb: string; title: string; subtitl
   invoices: { crumb: 'Invoices', title: 'Invoices', subtitle: 'Every invoice and receipt issued, monthly totals, Excel export and seller details.' },
   symbols: { crumb: 'Symbols', title: 'Symbols', subtitle: 'Which symbols customers can see and trade.' },
   brokers: { crumb: 'India brokers', title: 'India brokers', subtitle: 'Brokers customers can connect for India auto trade, and their API keys.' },
+  strategies: { crumb: 'Strategies', title: 'Strategies', subtitle: 'Which strategies customers can see and use.' },
   mrpc: { crumb: 'MRPC cost', title: 'MRPC cost', subtitle: 'Terminal-hours, provider wallet, recharges and monthly reconciliation.' },
   operations: { crumb: 'Operations', title: 'Operations', subtitle: 'Automated orders that need a check and every MT5 terminal.' },
   audit: { crumb: 'Audit', title: 'Audit log', subtitle: 'Owner actions and customer trading actions.' },
@@ -201,6 +203,8 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
   const staff = user.role === 'admin' || user.role === 'super_admin';
   /** India Fusion AI is sold with India: locked until a paid plan or add-on has it (staff never). */
   const fusionLocked = !staff && access.loaded && !access.indiaFusion;
+  /** The platform owner can switch India Fusion AI off for customers. */
+  const fusionShown = useOwnerAccess().allows('INDIA', 'FUSION_AI');
   const lockedFeature = VIEW_FEATURE[view] && !access.allows(VIEW_FEATURE[view]) ? VIEW_FEATURE[view] : undefined;
   /** Trading nav item: shows a lock and opens Billing when the plan does not include the page. */
   const navClass = (v: DashboardView) => `nav-item ${view === v ? 'active' : ''}${access.allows(VIEW_FEATURE[v]) ? '' : ' nav-locked'}`;
@@ -320,6 +324,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
               <Link className={ownerNav('payments')} href="/owner/payments"><Receipt size={17} /> Payments</Link>
               <Link className={ownerNav('invoices')} href="/owner/invoices"><FileText size={17} /> Invoices</Link>
               <Link className={ownerNav('symbols')} href="/owner/symbols"><ListChecks size={17} /> Symbols</Link>
+              <Link className={ownerNav('strategies')} href="/owner/strategies"><ListTree size={17} /> Strategies</Link>
               <Link className={ownerNav('brokers')} href="/owner/brokers"><Plug size={17} /> India brokers</Link>
               <Link className={ownerNav('mrpc')} href="/owner/mrpc"><Server size={17} /> MRPC cost</Link>
               <Link className={ownerNav('operations')} href="/owner/operations"><Activity size={17} /> Operations</Link>
@@ -345,7 +350,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
               <ListChecks size={17} /> Positions
             </Link>
           )}
-          {(access.indiaOpen || user.role === 'admin' || user.role === 'super_admin') && (
+          {fusionShown && (access.indiaOpen || user.role === 'admin' || user.role === 'super_admin') && (
             // Sold with the India plan and add-on; staff always have it.
             <Link className={`nav-item ${view === 'india-fusion' ? 'active' : ''}${fusionLocked ? ' nav-locked' : ''}`} href="/indian/fusion-agent">
               <BrainCircuit size={17} /> India Fusion AI
@@ -446,7 +451,7 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
 
           {view === 'overview' && (
             <>
-              <NexusOverviewDashboard user={user} autoTradeLive={autoTradeLive} onSummary={handleOverviewSummary} />
+              <ResultsDashboard showIndia={staff || (access.loaded && access.indiaOpen)} onSummary={handleOverviewSummary} />
               <StrategyPerformancePanel
                 links={{
                   india: { href: navHref('india-strategies', '/indian/strategies'), locked: !access.allows(VIEW_FEATURE['india-strategies']) },
@@ -575,7 +580,8 @@ export function Dashboard({ user, view = 'overview', ownerSection = 'overview' }
           )}
           {view === 'india-auto-trade' && <IndiaAutoTradePanel />}
           {view === 'india-positions' && <IndiaPositionsPanel />}
-          {view === 'india-fusion' && (fusionLocked ? (
+          {view === 'india-fusion' && !fusionShown && <p className="ia-empty">India Fusion AI is switched off by the platform owner.</p>}
+          {view === 'india-fusion' && fusionShown && (fusionLocked ? (
             <div className="ia-upsell">
               <BrainCircuit size={18} />
               <div>

@@ -81,7 +81,7 @@ export type FusionBacktestTrade = {
   premiumEntry: number; premiumExit: number; premiumHigh: number; lotSize: number; points: number; pnl: number; charges: number; netPnl: number;
 };
 export type FusionBacktest = {
-  _id: string; from: string; to: string; underlyings: string[]; alertUntil: AlertUntil;
+  _id: string; from: string; to: string; underlyings: string[]; alertUntil: AlertUntil; slTrail?: boolean;
   status: 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED'; active: boolean; progress: number; error?: string;
   lotSizes?: Record<string, number>; summary?: FusionBacktestStats; byIndex?: FusionBacktestGroup[];
   months?: Array<{ month: string; trades: number; netPnl: number }>;

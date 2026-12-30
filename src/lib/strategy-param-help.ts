@@ -40,6 +40,7 @@ const PARAM_HELP: Record<string, string> = {
   minRangePoints: 'स्वीकारल्या जाणाऱ्या range ची किमान रुंदी price points मध्ये.',
   maxRangePoints: 'स्वीकारल्या जाणाऱ्या range ची कमाल रुंदी price points मध्ये.',
   cooldownBars: 'एका setup नंतर पुढील setup आधी थांबायच्या candles ची संख्या.',
+  emergencyStopPoints: 'Entry पासून emergency SL किती price points दूर (5 ते 500). 50 म्हणजे 0.01 lot वर साधारण $50.',
   maxTradesPerDay: 'Strategy मध्ये दिवसाला परवानगी असलेल्या trades ची कमाल संख्या.',
   useEmaFilter: '1 असल्यास EMA trend filter वापरा; 0 असल्यास बंद.',
   sessionLondonStart: 'London trading session सुरू होण्याची वेळ दशांश तासांत.',

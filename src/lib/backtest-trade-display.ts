@@ -28,6 +28,7 @@ export function formatBacktestTradeStatus(
   if (exit === 'OPEN') return 'OPEN';
   if (exit === 'PROFIT_PROTECT') return 'PROFIT PROTECT';
   if (exit === 'LINE_EXIT') return 'LINE EXIT';
+  if (exit === 'BREAKEVEN') return 'TP1 · SL AT ENTRY';
   if (exit === 'STOP_LOSS' && trade?.stopGap) return 'SL HIT · GAP';
   if (trade?.tp3Hit || exit === 'TARGET_3') return 'ALL TARGET HIT';
   if (trade?.tp2Hit) return 'TP1 HIT · TP2 HIT';

@@ -90,7 +90,7 @@ export type Overview = {
 };
 
 const EXIT_LABEL: Record<string, string> = {
-  TARGET: 'Target', CLOUD: 'Cloud exit', CONVERSION: 'Conversion line', BASE: 'Base line', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Breakeven', TRAILING_STOP: 'Trailing SL', SQUARE_OFF: '3:15 square-off', MANUAL: 'Closed by you',
+  TARGET: 'Target', TARGET_1: 'TP1', CLOUD: 'Cloud exit', CONVERSION: 'Conversion line', BASE: 'Base line', STOP_LOSS: 'Stop loss', BREAKEVEN: 'Breakeven', TRAILING_STOP: 'Trailing SL', SQUARE_OFF: '3:15 square-off', MANUAL: 'Closed by you',
   LATE_SQUARE_OFF: 'Late square-off', EXPIRED_NO_PRICE: 'Expired, no price',
   DAILY_LOSS_LIMIT: 'Daily loss limit', BROKER_STOP: 'Broker stop', ORDER_REJECTED: 'Order refused', NOT_FILLED: 'Not filled',
   LIVE_BLOCKED: 'Live blocked', NO_POSITION: 'Closed in broker app', REVERSED: 'Reversed (opposite call)',
@@ -148,6 +148,8 @@ export type IndiaPosition = HighFields & {
   spotTarget?: number;
   lastSpot?: number;
   target1Done: boolean;
+  /** Quantity sold at TP1: 0 when 1 lot was held. */
+  target1Quantity?: number;
   /** Parts and lots sold so far, and their average price. */
   partsSold?: number;
   lotsSold?: number;
@@ -198,6 +200,8 @@ export type IndiaClosedPosition = HighFields & {
   entryPrice?: number;
   exitPrice?: number;
   target1Done: boolean;
+  /** Quantity sold at TP1: 0 when 1 lot was held. */
+  target1Quantity?: number;
   /** Parts and lots sold so far, and their average price. */
   partsSold?: number;
   lotsSold?: number;
@@ -241,7 +245,7 @@ export type IndiaPositionHistory = {
   insights?: HistoryInsights;
   strategies: Array<{ id: string; name: string }>;
 };
-type InsightGroup = { id: string; name: string; trades: number; wins: number; winRate: number; pnl: number; netPnl: number };
+type InsightGroup = { id: string; name: string; trades: number; wins: number; winRate: number; pnl: number; netPnl: number; /** Null when nothing was lost. */ profitFactor?: number | null; /** Net per 100 rupees of premium paid. */ returnPct?: number | null };
 type TradeRef = { id: string; contract: string; strategyName: string; tradingDay: string; netPnl: number };
 /** Every matching trade (not only the page): wins and losses, best and worst, per strategy, index and day. */
 export type HistoryInsights = {
@@ -258,7 +262,9 @@ export type HistoryInsights = {
   byStrategy: InsightGroup[];
   byIndex: InsightGroup[];
   daily: Array<{ day: string; trades: number; netPnl: number; cumulative: number }>;
-  exits: Array<{ reason: string; label: string; count: number }>;
+  /** By the IST hour a trade was opened in. */
+  byHour?: Array<{ hour: number; trades: number; wins: number; netPnl: number }>;
+  exits: Array<{ reason: string; label: string; count: number; netPnl?: number }>;
 };
 export type ReportFile = { filename: string; mimeType: string; data: string; trades: number };
 export type ReportChats = { configured: boolean; chats: Array<{ id: string; label: string }> };

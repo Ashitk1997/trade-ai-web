@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { TelegramOnly } from './telegram-only';
 import { Award, FileSpreadsheet, Rocket, FileText, LoaderCircle, Send, ShieldAlert, Target, TrendingDown, TrendingUp, X } from 'lucide-react';
 import {
   indiaApi as api, rupees, tone,
@@ -18,7 +19,7 @@ const compact = (value: number) => {
 };
 
 /** Win-rate ring. */
-function Ring({ rate }: { rate: number }) {
+export function Ring({ rate }: { rate: number }) {
   const r = 34;
   const c = 2 * Math.PI * r;
   return (
@@ -250,9 +251,11 @@ export function ReportActions({ query, disabled }: { query: string; disabled: bo
       <button type="button" className="ipx-action" disabled={disabled || busy !== null} onClick={() => void download('csv')}>
         {busy === 'csv' ? <LoaderCircle size={14} className="spin" /> : <FileSpreadsheet size={14} />} CSV
       </button>
-      <button type="button" className="ipx-action ipx-action-tg" disabled={disabled || busy !== null} onClick={() => void openTelegram()} aria-expanded={open}>
-        {busy === 'telegram' ? <LoaderCircle size={14} className="spin" /> : <Send size={14} />} Telegram
-      </button>
+      <TelegramOnly>
+        <button type="button" className="ipx-action ipx-action-tg" disabled={disabled || busy !== null} onClick={() => void openTelegram()} aria-expanded={open}>
+          {busy === 'telegram' ? <LoaderCircle size={14} className="spin" /> : <Send size={14} />} Telegram
+        </button>
+      </TelegramOnly>
       {open ? (
         <div className="ipx-pop" role="dialog" aria-label="Send to Telegram">
           <strong><Send size={13} /> Send report to Telegram</strong>

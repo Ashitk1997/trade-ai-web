@@ -8,6 +8,7 @@ import {
   candleTime, countStocks, MONTH_TF, percentText, pickStocks, pickYears, rupees, signalResult, sinceEntry, STOCK_FILTERS, stockExportPath, stockStatus, timeframeName, YEAR_FILTERS, YEAR_SORTS, YEAR_TF,
   type StockAlert, type StockChart, type StockFilter, type StockRow, type StocksOverview, type YearSort,
 } from '@/lib/india-stocks';
+import { useOwnerAccess } from '@/lib/owner-access';
 import { parseGroupList, tgFetchJson } from '@/lib/telegram-group-signals-fetch';
 import { Card } from './india-auto-trade-panel';
 import { IndiaStockChart } from './india-stock-chart';
@@ -22,6 +23,7 @@ const tone = (value?: number) => ({ color: !value ? undefined : value > 0 ? 'var
 
 /** Nifty 500 watch: where every stock is against its Ichimoku cloud, and Telegram alerts. No order is ever placed. */
 export function IndiaStocksPanel() {
+  const { telegram } = useOwnerAccess();
   const [timeframe, setTimeframe] = useState(1440);
   const [data, setData] = useState<StocksOverview | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -92,7 +94,7 @@ export function IndiaStocksPanel() {
       <div className="ia-row">
         <span className="ia-pill">Alerts only · no orders</span>
         <span className={`ia-pill ${data.upstoxConfigured ? 'ia-pill-ok' : 'ia-pill-bad'}`}>{data.upstoxConfigured ? 'Market data on' : 'Market data off'}</span>
-        <span className="ia-pill"><BellRing size={12} /> {on ? `Alerts on: ${data.alerts.filter((row) => row.enabled).map((row) => timeframeName(row.timeframe)).join(', ')}` : 'No alerts on'}</span>
+        {telegram ? <span className="ia-pill"><BellRing size={12} /> {on ? `Alerts on: ${data.alerts.filter((row) => row.enabled).map((row) => timeframeName(row.timeframe)).join(', ')}` : 'No alerts on'}</span> : null}
         {data.barTime ? <span className="ia-muted">{data.timeframe === YEAR_TF ? 'Day candles up to' : 'Last closed candle'} {candleTime(data.barTime, data.timeframe)} · prices {data.pricesAt ? candleTime(data.pricesAt, 1) : 'of the last close'}</span> : null}
       </div>
       {loading.loaded < loading.total ? (
@@ -112,7 +114,7 @@ export function IndiaStocksPanel() {
           {stale ? <LoaderCircle size={14} className="spin" /> : null}
         </div>
         <nav className="ia-tabs" role="tablist" aria-label="Nifty 500">
-          {([['watch', 'Watch', data.stocks.length], ['signals', 'Signals', data.signals.length], ['alerts', 'Telegram alerts', on]] as [Tab, string, number][]).map(([id, label, count]) => (
+          {([['watch', 'Watch', data.stocks.length], ['signals', 'Signals', data.signals.length], ['alerts', 'Telegram alerts', on]] as [Tab, string, number][]).filter(([id]) => id !== 'alerts' || telegram).map(([id, label, count]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} className={`ia-tab ${tab === id ? 'ia-tab-on' : ''}`} onClick={() => setTab(id)}>
               {label}{count ? <span className="ia-count">{count}</span> : null}
             </button>
@@ -123,7 +125,7 @@ export function IndiaStocksPanel() {
       {tab === 'watch' && data.timeframe === YEAR_TF ? <Years data={data} busy={busy} onStar={(symbol, starred) => void act('stars', { symbol, starred })} /> : null}
       {tab === 'watch' && data.timeframe !== YEAR_TF ? <Watch data={data} busy={busy} onStar={(symbol, starred) => void act('stars', { symbol, starred })} /> : null}
       {tab === 'signals' ? <Signals data={data} /> : null}
-      {tab === 'alerts' ? (
+      {tab === 'alerts' && telegram ? (
         <Card title="Telegram alerts" note="One message for each candle that closes with news: new BUY, and when to leave.">
           {!data.telegramConfigured ? <p className="ia-error">Telegram is not set up on the server yet. Alerts cannot be sent.</p> : null}
           {!data.defaultChatId ? <p className="ia-muted">No default group yet. Pick a group in each row, or set the default under <Link href="/indian/strategies">Index Strategies</Link>.</p> : null}

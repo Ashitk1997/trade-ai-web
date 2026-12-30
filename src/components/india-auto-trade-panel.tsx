@@ -6,6 +6,7 @@ import { LoaderCircle, Octagon, Plug, Plus, Settings, ShieldAlert, Sparkles, Tra
 import {
   exitText, indiaApi as api, istTime, loginReturn, openPnl, rupees, tone, trailText, type Overview, type RefusedTrade, type Trade,
 } from '@/lib/india-auto-trade';
+import { TelegramOnly } from './telegram-only';
 import { ConfirmActionDialog } from './confirm-action-dialog';
 import { IndiaBacktestSection } from './india-backtest-section';
 import { IndiaOrderTest } from './india-order-test';
@@ -326,7 +327,7 @@ export function IndiaAutoTradePanel() {
                       <td><OptionName trade={t} />{t.mode === 'LIVE' ? <span className="ia-tag-live ia-mini">LIVE</span> : null}</td>
                       <td>{strategyName(t.strategyId)} <span className="ia-muted">{t.timeframe}m</span></td>
                       <td>{lotsText(t)}</td>
-                      <td>{t.entryPrice ?? '—'} → {t.target1Done || t.partSales?.length ? `${Math.round((t.target1Price ?? 0) * 100) / 100} / ` : ''}{t.exitPrice ?? '—'}</td>
+                      <td>{t.entryPrice ?? '—'} → {t.target1Price !== undefined ? `${Math.round((t.target1Price ?? 0) * 100) / 100} / ` : ''}{t.exitPrice ?? '—'}</td>
                       <td><span className={`ia-reason ia-reason-${reasonTone(t.exitReason)}`}>{exitText(t.exitReason, t.target1Done)}</span></td>
                       <td><strong style={tone(t.pnl ?? 0)}>{t.pnl === undefined ? '—' : rupees(t.pnl)}</strong></td>
                     </tr>
@@ -463,7 +464,7 @@ function TradeRow({ trade: t, name, busy, onClose }: { trade: Trade; name: strin
         </div>
         <span className="ia-trow-meta">
           Entry {t.spotEntry}{now !== undefined ? ` · Index ${t.lastSpot}` : ''}
-          {t.spotTarget1 === undefined ? '' : t.target1Done ? ` · TP1 hit, ${t.target1Quantity} sold at ${t.target1Price}` : ` · TP1 ${t.spotTarget1}${aboutPremium(t.premiumTarget1)}`}
+          {t.spotTarget1 === undefined ? '' : t.target1Done ? (t.target1Quantity ? ` · TP1 hit, ${t.target1Quantity} sold at ${t.target1Price}` : ' · TP1 hit, lot held') : ` · TP1 ${t.spotTarget1}${aboutPremium(t.premiumTarget1)}`}
           {t.partSales?.length ? ` · ${t.target1Quantity} sold at ${Math.round((t.target1Price ?? 0) * 100) / 100}` : ''}
           {t.trailDistanceR !== undefined ? ` · Trail ${trailText(t)}` : ''}
         </span>
@@ -692,9 +693,10 @@ function AddStrategy({ data, busy, addMany }: SectionProps & { addMany: AddMany 
       }),
     };
     const targetR = Number(form.get('targetR'));
+    const slTrail = form.get('slTrail') === 'on';
     const jobs: AddJob[] = [{
       label: 'Auto trade',
-      send: (row) => api('deployments', 'POST', { ...rowBody(row), ...trail, ...(targetR && !row.fixedTarget ? { targetR } : {}), ...(row.stopPoints ? { stopPoints: row.stopPoints } : {}) }),
+      send: (row) => api('deployments', 'POST', { ...rowBody(row), ...trail, ...(slTrail ? { slTrail: true } : {}), ...(targetR && !row.fixedTarget ? { targetR } : {}), ...(row.stopPoints ? { stopPoints: row.stopPoints } : {}) }),
     }];
     // Alerts go to the default Telegram group; the trailing stop, the SL and the target are only for trading. India Fusion AI has its own alerts.
     if (alerts) {
@@ -706,13 +708,15 @@ function AddStrategy({ data, busy, addMany }: SectionProps & { addMany: AddMany 
   return (
     <form className="cs-config-grid ia-form" onSubmit={(event) => void add(event)}>
       <IndiaStrategyFields options={data.options} />
-      <label className="cs-config-check cs-config-field-wide">
-        <span>
-          <input type="checkbox" checked={alerts} onChange={(event) => setAlerts(event.target.checked)} />{' '}
-          Also send Telegram alerts
-        </span>
-        <small>Same strategy, indices, lots and SL buffer, to your default group on India Index Strategies.</small>
-      </label>
+      <TelegramOnly>
+        <label className="cs-config-check cs-config-field-wide">
+          <span>
+            <input type="checkbox" checked={alerts} onChange={(event) => setAlerts(event.target.checked)} />{' '}
+            Also send Telegram alerts
+          </span>
+          <small>Same strategy, indices, lots and SL buffer, to your default group on India Index Strategies.</small>
+        </label>
+      </TelegramOnly>
       <button type="submit" className="submit-button compact-submit ia-form-submit" disabled={busy}>
         <Plus size={14} /> {alerts ? 'Add strategy + alerts' : 'Add strategy'}
       </button>

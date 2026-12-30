@@ -367,7 +367,7 @@ function OpenTable({ rows, filter, busy, onClose }: { rows: IndiaPosition[]; fil
                 </td>
                 <td>{row.lots} {row.lots === 1 ? 'lot' : 'lots'}<small className="ip-sub">{row.quantity ?? '—'} qty</small></td>
                 <td>₹{num(row.entryPrice)} → <b>₹{num(row.lastPrice)}</b></td>
-                <td><b>{money(row.capital)}</b>{row.target1Done ? <small className="ip-sub">half sold at TP1</small> : row.partsSold ? <small className="ip-sub">{row.lotsSold} of {row.lots} lots sold at ₹{num(row.partsPrice)}</small> : null}</td>
+                <td><b>{money(row.capital)}</b>{row.target1Done ? <small className="ip-sub">{row.target1Quantity === 0 ? 'TP1 hit, lot held' : 'half sold at TP1'}</small> : row.partsSold ? <small className="ip-sub">{row.lotsSold} of {row.lots} lots sold at ₹{num(row.partsPrice)}</small> : null}</td>
                 <td style={tone(row.points ?? 0)}>{signedPts(row.points)}</td>
                 <PnlCell pnl={row.pnl} charges={row.charges} netPnl={row.netPnl} live />
                 <HighCell row={row} />
@@ -595,7 +595,7 @@ function ClosedRow({ row }: { row: IndiaClosedPosition }) {
       <td>{row.lots} {row.lots === 1 ? 'lot' : 'lots'}<small className="ip-sub">{row.quantity ?? '—'} qty</small></td>
       <td>
         ₹{num(row.entryPrice)} → <b>₹{num(row.exitPrice)}</b>
-        {row.target1Done ? <small className="ip-sub">TP1 ✓ at ₹{num(row.target1Price)}</small>
+        {row.target1Done ? <small className="ip-sub">TP1 ✓{row.target1Price === undefined ? '' : ` at ₹${num(row.target1Price)}`}</small>
           : row.partsSold ? <small className="ip-sub">{row.lotsSold} of {row.lots} lots at ₹{num(row.partsPrice)}</small> : null}
       </td>
       <td><b>{money(row.capital)}</b></td>

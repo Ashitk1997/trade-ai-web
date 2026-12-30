@@ -15,6 +15,7 @@ import {
   Target,
   Zap,
 } from 'lucide-react';
+import { SlTrailSelect, slTrailBuiltIn } from '@/components/sl-trail-select';
 import { BrokerTradeHistoryPanel } from './broker-trade-history-panel';
 import { OpenPositionsPanel } from './open-positions-panel';
 import { AutoTradeAccountCards } from './auto-trade-account-cards';
@@ -34,6 +35,10 @@ import {
 import { brokerAccountLabel } from '@/lib/broker-account-label';
 import { fromParams, ICHIMOKU_ID, ICHIMOKU_PARAM_KEYS, toParams } from '@/lib/ichimoku-options';
 import { IchimokuFields } from './ichimoku-fields';
+import {
+  SHARED_EXIT_OPTIONS, SHARED_EXIT_UNUSED_PARAMS, sharedExitMode, type SharedExitMode, usesPointTargets, usesSharedExit,
+} from '@/lib/shared-exit-options';
+import { GOLD_EMA_ID, GOLD_EMA_STOP_DEFAULT, GOLD_EMA_STOP_KEY, goldEmaStopNote } from '@/lib/gold-ema-options';
 import { FVG_ID, FVG_PARAM_KEYS, fvgFromParams, fvgToParams } from '@/lib/fvg-options';
 import { FvgFields } from './fvg-fields';
 import { strategyParamHelp } from '@/lib/strategy-param-help';
@@ -66,6 +71,7 @@ import {
 import { LossGuardFields } from '@/components/loss-guard-fields';
 import { InfoTip } from '@/components/info-tip';
 import { SymbolInput } from './symbol-input';
+import { TelegramOnly } from './telegram-only';
 
 type StrategyId =
   | 'AI_MOMENTUM'
@@ -88,6 +94,7 @@ type StrategyId =
   | 'PDH_PDL_MID_SWEEP'
   | 'ICHIMOKU_CLOUD'
   | 'FVG_IFVG'
+  | 'GOLD_EMA_40_75'
   | 'GOLD_SCALP'
   | 'GOLD_SCALP_H1'
   | 'GOLD_SCALP_M5'
@@ -174,7 +181,7 @@ type AutoTradeSession = {
   pyramidStepPoints?: number;
   pyramidSetup?: { layerCount?: number; side?: string; lastLayerEntryPrice?: number };
   takeProfitMoney?: number;
-  dailyProfitPointsTarget?: number;
+  exitMode?: SharedExitMode;
   enableProfitProtect?: boolean;
   profitProtectMinPoints?: number;
   profitProtectMinRiskPct?: number;
@@ -356,13 +363,13 @@ function defaultTimeframeForStrategy(id: string): string {
   if (id === 'XAUUSD_MRPC_SWING_H4') return '16388';
   if (id === 'SMC_GOLD_PRO' || id === 'SMC_GOLD_CHALLENGE') return '15';
   if (id === 'MSM_SCALP') return '1';
-  if (id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'PDH_PDL_BREAKOUT_FVG' || id === 'PDH_PDL_MID_SWEEP' || id === 'XAUUSD_SESSION_BREAKOUT' || id === ICHIMOKU_ID || id === 'FVG_IFVG') return '15';
+  if (id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'PDH_PDL_BREAKOUT_FVG' || id === 'PDH_PDL_MID_SWEEP' || id === 'XAUUSD_SESSION_BREAKOUT' || id === ICHIMOKU_ID || id === 'FVG_IFVG' || id === 'GOLD_EMA_40_75') return '15';
   return '5';
 }
 
 /** Same numeric merge as Backtest → Chart “My setup” / catalog defaults. */
 /** Their settings live on the session (also when stopped), not in the chart's setup. */
-const keepsSessionSettings = (id: string) => id === ICHIMOKU_ID || id === FVG_ID;
+const keepsSessionSettings = (id: string) => id === ICHIMOKU_ID || id === FVG_ID || id === 'GOLD_EMA_40_75';
 
 function applyBacktestAlignedParams(
   strategyId: string,
@@ -420,7 +427,8 @@ export function AutoTradeConsole() {
   const [capitalGrowthEquityLotTiers, setCapitalGrowthEquityLotTiers] = useState(false);
   const [capitalGrowthContinuousEntry, setCapitalGrowthContinuousEntry] = useState(true);
   const [capitalGrowthAutoFlip, setCapitalGrowthAutoFlip] = useState(true);
-  const [dailyProfitPointsTarget, setDailyProfitPointsTarget] = useState('10');
+  const [exitMode, setExitMode] = useState<SharedExitMode>('TP1');
+  const [slTrail, setSlTrail] = useState(false);
   const [enableProfitProtect, setEnableProfitProtect] = useState(false);
   const [profitProtectMinPoints, setProfitProtectMinPoints] = useState('10');
   const [profitProtectMinRiskPct, setProfitProtectMinRiskPct] = useState('50');
@@ -510,7 +518,7 @@ export function AutoTradeConsole() {
     if (row.capitalGrowthEquityLotTiers !== undefined) setCapitalGrowthEquityLotTiers(row.capitalGrowthEquityLotTiers);
     if (row.capitalGrowthContinuousEntry !== undefined) setCapitalGrowthContinuousEntry(row.capitalGrowthContinuousEntry);
     if (row.capitalGrowthAutoFlip !== undefined) setCapitalGrowthAutoFlip(row.capitalGrowthAutoFlip);
-    if (row.dailyProfitPointsTarget !== undefined) setDailyProfitPointsTarget(String(row.dailyProfitPointsTarget));
+    setExitMode(sharedExitMode(row.exitMode));
     if (row.enableProfitProtect !== undefined) setEnableProfitProtect(row.enableProfitProtect);
     if (row.profitProtectMinPoints !== undefined) setProfitProtectMinPoints(String(row.profitProtectMinPoints));
     if (row.profitProtectMinRiskPct !== undefined) setProfitProtectMinRiskPct(String(row.profitProtectMinRiskPct));
@@ -610,7 +618,12 @@ export function AutoTradeConsole() {
       fetch('/api/strategies/catalog').then((r) => r.json()),
       fetch('/api/brokers/accounts', { cache: 'no-store' }).then((r) => r.json()),
     ]).then(([catalogRows, accountRows]) => {
-      if (Array.isArray(catalogRows)) setCatalog(catalogRows);
+      if (Array.isArray(catalogRows)) {
+        setCatalog(catalogRows);
+        // The platform owner can hide a strategy: a form that starts on it moves to the first open one.
+        const open = catalogRows as StrategyDefinition[];
+        if (open.length) setStrategyId((current) => (open.some((row) => row.id === current) ? current : open[0].id));
+      }
       if (Array.isArray(accountRows)) setAccounts(accountRows);
     }).catch(() => undefined);
   }, []);
@@ -666,21 +679,30 @@ export function AutoTradeConsole() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on a change of strategy or account, not on every refresh
   }, [strategyId, session?.strategyId, session?.accountId]);
 
+  // The SL trail that is saved on the running strategy; off for another one.
+  const savedSlTrail = session?.strategyId === strategyId && Number(session.strategyParams?.slTrail ?? 0) >= 1;
+  useEffect(() => { setSlTrail(savedSlTrail); }, [savedSlTrail, strategyId, session?.accountId]);
+
   useEffect(() => {
     if (session?.strategyId === strategyId) return;
     setEngineRunMode('trade');
   }, [strategyId, session?.strategyId]);
 
   const strategyParamKeys = Object.keys(params).filter(
-    (key) => !['stopLossPoints', 'takeProfitPoints', 'takeProfit2Points', 'takeProfit3Points', 'trailBufferPoints'].includes(key)
+    (key) => !['stopLossPoints', 'takeProfitPoints', 'takeProfit2Points', 'takeProfit3Points', 'trailBufferPoints', 'slTrail'].includes(key)
       && !(strategyId === ICHIMOKU_ID && ICHIMOKU_PARAM_KEYS.includes(key))
-      && !(strategyId === FVG_ID && FVG_PARAM_KEYS.includes(key)),
+      && !(strategyId === GOLD_EMA_ID && key === GOLD_EMA_STOP_KEY)
+      && !(strategyId === FVG_ID && FVG_PARAM_KEYS.includes(key))
+      && !(usesSharedExit(strategyId) && SHARED_EXIT_UNUSED_PARAMS.includes(key)),
   );
 
-  const showPointRisk = deployUsesPointRisk(strategyId);
+  /** Same exit rules as the backtest: the SL, one chosen exit, and nothing else. */
+  // Growth mode adds and closes trades by its own rules, which no backtest can show.
+  const sharedExit = usesSharedExit(strategyId) && !(deployUsesCapitalGrowth(strategyId) && enableCapitalGrowthMode);
+  const showPointRisk = deployUsesPointRisk(strategyId) && !sharedExit;
   const showGrowth = deployUsesCapitalGrowth(strategyId);
   const showChallenge = deployUsesChallengePlan(strategyId);
-  const showTrailPyramid = deployUsesPyramidAndTrail(strategyId, enableCapitalGrowthMode);
+  const showTrailPyramid = !sharedExit && deployUsesPyramidAndTrail(strategyId, enableCapitalGrowthMode);
   const showProfitProtectPanel = showTrailPyramid && !enableCapitalGrowthMode && !enableTargetTrailing;
 
   const applyProfitProtectUi = useCallback((id: ProfitProtectPresetId, form: ProfitProtectForm) => {
@@ -890,6 +912,7 @@ export function AutoTradeConsole() {
         takeProfit2Points: Number(takeProfit2Points),
         takeProfit3Points: Number(takeProfit3Points),
         trailBufferPoints: Number(trailBufferPoints),
+        slTrail: slTrail && !slTrailBuiltIn(strategyId) ? 1 : 0,
       };
       const growthOn = opts?.growthModeOverride ?? enableCapitalGrowthMode;
       const response = await fetch('/api/auto-trade', {
@@ -926,7 +949,7 @@ export function AutoTradeConsole() {
           capitalGrowthEquityLotTiers,
           capitalGrowthContinuousEntry,
           capitalGrowthAutoFlip,
-          dailyProfitPointsTarget: Number(dailyProfitPointsTarget),
+          ...(sharedExit ? { exitMode } : {}),
           enableProfitProtect: deployProfitProtect.enableProfitProtect,
           profitProtectMinPoints: deployProfitProtect.profitProtectMinPoints,
           profitProtectMinRiskPct: deployProfitProtect.profitProtectMinRiskPct,
@@ -1224,13 +1247,8 @@ export function AutoTradeConsole() {
                     const nextId = e.target.value as StrategyId;
                     setStrategyId(nextId);
                     if (nextId === 'GOLD_SCALP_M5') setTimeframe('5');
-                    if (nextId === 'XAUUSD_MRPC_SCALP') {
-                      setEnableCapitalGrowthMode(true);
-                      setEnableTargetTrailing(false);
-                      setCapitalGrowthMinProfitUsd('1');
-                      setTakeProfitMoney('1');
-                    }
                   }}>
+                    {catalog.length > 0 && !selected && <option value={strategyId} disabled>{strategyId.replaceAll('_', ' ')} (switched off)</option>}
                     {catalog.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                   </select>
                   <span className={`auto-trade-form-lane auto-trade-form-lane-${selectedLaneStatus}`}>
@@ -1422,7 +1440,7 @@ export function AutoTradeConsole() {
             </div>
             )}
 
-            {(showPointRisk || showChallenge) && !enableCapitalGrowthMode && (
+            {(showPointRisk || (showChallenge && !sharedExit)) && !enableCapitalGrowthMode && (
             <div className="lab-section">
               <h3 className="lab-section-title"><Shield size={14} /> Risk &amp; target</h3>
               {showPointRisk && (
@@ -1513,12 +1531,6 @@ export function AutoTradeConsole() {
                     )}
                   </>
                 )}
-                {!showChallenge && (
-                  <label>
-                    <span className="field-label-row">Daily pts cap (0=off)<InfoTip k="atDailyCap" /></span>
-                    <input value={dailyProfitPointsTarget} onChange={(e) => setDailyProfitPointsTarget(e.target.value)} inputMode="decimal" />
-                  </label>
-                )}
               </div>
             </div>
             )}
@@ -1564,6 +1576,51 @@ export function AutoTradeConsole() {
               </p>
             )}
 
+            {sharedExit && (
+            <div className="lab-section">
+              <h3 className="lab-section-title"><Shield size={14} /> SL &amp; exit</h3>
+              <p className="lab-strategy-desc">
+                Auto trade takes the trades of the backtest: same entry, SL and targets. Choose the same exit in both.
+                {strategyId === 'XAUUSD_SESSION_BREAKOUT' || slTrail ? '' : ' As in the backtest, the SL moves up behind the best price of the trade.'} More than one
+                trade can be open. Pyramid layers, profit protection and re-entry are not used. Expect less profit than the backtest: it assumes
+                the best order of prices inside each candle. Try a demo account first. Settings are used from the next trade.
+              </p>
+              <div className="broker-form-grid strategy-form-grid">
+                {showChallenge ? null : (
+                  <label>
+                    Max SL per trade (points)
+                    <input type="number" min={0.5} max={5000} step="any" required value={stopLossPoints} onChange={(e) => setStopLossPoints(e.target.value)} />
+                  </label>
+                )}
+                {usesPointTargets(strategyId) && (
+                  <>
+                    <label>Target 1 (points)<input type="number" min={0} step="any" required value={takeProfitPoints} onChange={(e) => setTakeProfitPoints(e.target.value)} /></label>
+                    <label>Target 2 (points)<input type="number" min={0} step="any" required value={takeProfit2Points} onChange={(e) => setTakeProfit2Points(e.target.value)} /></label>
+                    <label>Target 3 (points)<input type="number" min={0} step="any" required value={takeProfit3Points} onChange={(e) => setTakeProfit3Points(e.target.value)} /></label>
+                  </>
+                )}
+                <label>
+                  Exit
+                  <select value={exitMode} onChange={(e) => setExitMode(sharedExitMode(e.target.value))}>
+                    {SHARED_EXIT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                </label>
+              </div>
+            </div>
+            )}
+
+            {!(showGrowth && enableCapitalGrowthMode) && !isCandlestickCatalogEntry(selected) && (
+            <div className="lab-section">
+              <h3 className="lab-section-title"><Shield size={14} /> SL trail</h3>
+              <div className="broker-form-grid strategy-form-grid">
+                <SlTrailSelect
+                  value={slTrail} onChange={setSlTrail} minLot="0.01 lot" builtIn={slTrailBuiltIn(strategyId)}
+                  note="With one target, TP1 is halfway to it; without a target it is 1:1. Use the same setting in the backtest. Used from the next trade."
+                />
+              </div>
+            </div>
+            )}
+
             {strategyId === ICHIMOKU_ID && (
             <div className="lab-section">
               <h3 className="lab-section-title"><Target size={14} /> Ichimoku settings</h3>
@@ -1581,6 +1638,25 @@ export function AutoTradeConsole() {
                   }))}
                 />
               </div>
+            </div>
+            )}
+
+            {strategyId === 'GOLD_EMA_40_75' && (
+            <div className="lab-section">
+              <h3 className="lab-section-title"><Target size={14} /> Gold 40/75 EMA</h3>
+              <p className="lab-strategy-desc">
+                Real orders go to the selected MT5 account. Gold, 15 minutes. EMA 40 crossing above EMA 75 opens a BUY and closes the SELL; crossing below opens a SELL and closes the BUY. The SL is at the broker; a new SL is used from the next trade. About 7 of 10 trades lose; the profit comes from a few long trends.
+              </p>
+              <div className="broker-form-grid strategy-form-grid">
+                <label>
+                  SL (points, 5 to 500)
+                  <input
+                    type="number" min={5} max={500} step="any" required value={params[GOLD_EMA_STOP_KEY] ?? GOLD_EMA_STOP_DEFAULT}
+                    onChange={(event) => setParams((current) => ({ ...current, [GOLD_EMA_STOP_KEY]: event.target.value }))}
+                  />
+                </label>
+              </div>
+              <p className="lab-strategy-desc">{goldEmaStopNote(params[GOLD_EMA_STOP_KEY] ?? GOLD_EMA_STOP_DEFAULT)}</p>
             </div>
             )}
 
@@ -1662,18 +1738,20 @@ export function AutoTradeConsole() {
         </section>
 
         <aside className="strategy-side-stack">
-          <section className="section-panel auto-trade-tg-today-panel">
-            <div className="panel-heading strategy-panel-head">
-              <div>
-                <span className="eyebrow">TELEGRAM</span>
-                <h2>Telegram alerts</h2>
+          <TelegramOnly>
+            <section className="section-panel auto-trade-tg-today-panel">
+              <div className="panel-heading strategy-panel-head">
+                <div>
+                  <span className="eyebrow">TELEGRAM</span>
+                  <h2>Telegram alerts</h2>
+                </div>
               </div>
-            </div>
-            <p className="auto-trade-tg-today-empty">
-              Auto trade only trades on MT5 now. Signal alerts (paid and free group) and the daily report are set up on{' '}
-              <Link href="/forex/strategies">Forex Strategies</Link>.
-            </p>
-          </section>
+              <p className="auto-trade-tg-today-empty">
+                Auto trade only trades on MT5 now. Signal alerts (paid and free group) and the daily report are set up on{' '}
+                <Link href="/forex/strategies">Forex Strategies</Link>.
+              </p>
+            </section>
+          </TelegramOnly>
 
           <section className="section-panel auto-trade-log-panel">
             <div className="panel-heading strategy-panel-head">
@@ -1689,13 +1767,15 @@ export function AutoTradeConsole() {
                 >
                   All
                 </button>
-                <button
-                  type="button"
-                  className={`lab-secondary-btn${logFilter === 'telegram' ? ' active' : ''}`}
-                  onClick={() => setLogFilter('telegram')}
-                >
-                  Telegram
-                </button>
+                <TelegramOnly>
+                  <button
+                    type="button"
+                    className={`lab-secondary-btn${logFilter === 'telegram' ? ' active' : ''}`}
+                    onClick={() => setLogFilter('telegram')}
+                  >
+                    Telegram
+                  </button>
+                </TelegramOnly>
                 <button type="button" className="lab-secondary-btn" onClick={() => void loadSession()}>
                   Refresh
                 </button>
@@ -1735,7 +1815,7 @@ export function AutoTradeConsole() {
             <ul className="auto-trade-rules">
               <li>Cooldown between entries: MRPC growth = immediate re-entry after close; MRPC otherwise ~15s; other scalps ~30s; default 3 min.</li>
               <li>Max 20 auto trades per day per account.</li>
-              <li>Every entry sends broker <b>SL</b> and <b>TP</b> from point distance (Ichimoku Cloud: SL only, its target is the opposite cloud cross).</li>
+              <li>Every entry sends broker <b>SL</b> and <b>TP</b> from point distance (Ichimoku Cloud and Gold 40/75 EMA: SL only, their target is the opposite cross).</li>
               <li>Closes early if floating profit ≥ $ target or strategy flips signal.</li>
             </ul>
             <p className="lab-hint">

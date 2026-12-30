@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
-  Activity, CalendarDays, Clock, CreditCard, Crown, History, Layers, Loader2, Puzzle, Search, Send, Server, ShieldAlert, SlidersHorizontal, Users, X,
+  Activity, CalendarDays, Clock, CreditCard, Crown, History, Layers, ListTree, Loader2, Puzzle, Search, Send, Server, ShieldAlert, SlidersHorizontal, Users, X,
 } from 'lucide-react';
+import { OwnerCustomerAccess } from './owner-customer-access';
 import { day, EmptyState, inr, ownerFetch, Pager, Pill, RefreshButton, toneOf as rowTone, when, type Paged } from './owner-shared';
 import { PLAN_FEATURE_LABELS, type PlanFeature } from '@/lib/plan-access';
 
@@ -426,6 +427,10 @@ function CustomerDetail({ customerId, plans, onClose, onChanged }: { customerId:
                   </div>
                   <small className="ocd-hint">Days</small>
                 </div>
+              </Card>
+
+              <Card icon={<ListTree size={15} />} title="Strategies & Telegram">
+                <OwnerCustomerAccess customerId={customerId} />
               </Card>
 
               <Card icon={<ShieldAlert size={15} />} title="Account" className="ocd-card-danger">

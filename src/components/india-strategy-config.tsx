@@ -8,6 +8,7 @@ import { fromOptions, toOptions } from '@/lib/ichimoku-options';
 import { FvgFields } from './fvg-fields';
 import { lotStep } from '@/lib/india-index-picks';
 import { IchimokuFields } from './ichimoku-fields';
+import { SlTrailSelect, slTrailBuiltIn } from './sl-trail-select';
 import { StopSelect } from './stop-select';
 import { TargetSelect } from './india-strategy-fields';
 
@@ -23,6 +24,7 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
   const [targetR, setTargetR] = useState(row.targetR ?? 0);
   const [stop, setStop] = useState(row.stopPoints ? String(row.stopPoints) : '');
   const [fvg, setFvg] = useState(() => fvgFromIndia(row));
+  const [slTrail, setSlTrail] = useState(Boolean(row.slTrail));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -32,6 +34,7 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
       ...(strategy?.configurable ? toOptions(options) : {}),
       ...(strategy?.fvgEntries ? fvg : {}),
       ...(strategy && !strategy.fixedTarget ? { targetR, stopPoints: Number(stop) || 0 } : {}),
+      ...(slTrailBuiltIn(row.strategyId) ? {} : { slTrail }),
     });
     if (saved) onClose();
   }
@@ -64,6 +67,7 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
             {row.trailRemoveTarget ? <small>Not used: this strategy&apos;s trailing stop removes the target.</small> : null}
           </label>
         )}
+        <SlTrailSelect value={slTrail} onChange={setSlTrail} minLot="1 lot" builtIn={slTrailBuiltIn(row.strategyId)} note="With one target, TP1 is halfway to it; without a target it is 1:1." />
         {strategy?.configurable ? <IchimokuFields value={options} onChange={setOptions} options /> : null}
         {strategy?.fvgEntries ? <FvgFields value={fvg} onChange={setFvg} /> : null}
       </div>

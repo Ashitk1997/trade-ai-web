@@ -12,6 +12,7 @@ import {
 } from '@/lib/india-fusion';
 import { parseGroupList, tgFetchJson } from '@/lib/telegram-group-signals-fetch';
 import { IndiaFusionBacktest } from './india-fusion-backtest';
+import { TelegramOnly } from './telegram-only';
 import { TelegramChatSelect, type TelegramChat } from './telegram-chat-select';
 
 const REFRESH_MS = 30_000;
@@ -160,7 +161,7 @@ export function IndiaFusionPanel() {
           <header className="ifz-panel-head"><h2><BellRing size={16} /> Alert settings</h2></header>
           <div className="ifz-settings">
             <div className="ifz-setting">
-              <div><b>Send alerts</b><small>Telegram, new BUY CE / BUY PE only</small></div>
+              <div><b>Send alerts</b><small><TelegramOnly otherwise="New BUY CE / BUY PE only">Telegram, new BUY CE / BUY PE only</TelegramOnly></small></div>
               <button type="button" role="switch" aria-checked={draft.enabled} className="ia-switch" disabled={busy !== ''}
                 onClick={() => void save({ enabled: !draft.enabled })}><span /></button>
             </div>
@@ -194,21 +195,23 @@ export function IndiaFusionPanel() {
               <button type="button" role="switch" aria-checked={draft.aiExplain} className="ia-switch" disabled={busy !== '' || !data.aiAvailable}
                 onClick={() => void save({ aiExplain: !draft.aiExplain })}><span /></button>
             </div>
-            <form className="ifz-setting ifz-setting-col" onSubmit={(event) => { event.preventDefault(); void save({}); }}>
-              <div><b>Telegram group</b><small>Where alerts, TP/SL replies and the daily report go</small></div>
-              <div className="ifx-chat">
-                <TelegramChatSelect
-                  value={draft.telegramChatId} onChange={(chat) => setDraft({ ...draft, telegramChatId: chat })} groups={groups ?? []}
-                  emptyLabel="India alerts group (default)" label="Telegram group for India Fusion alerts"
-                />
-                <button type="submit" className="ia-btn ia-btn-primary" disabled={busy !== ''}>Save group</button>
-              </div>
-              {groups && groups.length === 0 ? (
-                <small className="ifz-hint">
-                  No groups found. Connect Telegram and tap Sync groups under <Link href="/forex/telegram-auto-trade">Telegram auto trade</Link>, or pick “Enter a chat ID…”.
-                </small>
-              ) : null}
-            </form>
+            <TelegramOnly>
+              <form className="ifz-setting ifz-setting-col" onSubmit={(event) => { event.preventDefault(); void save({}); }}>
+                <div><b>Telegram group</b><small>Where alerts, TP/SL replies and the daily report go</small></div>
+                <div className="ifx-chat">
+                  <TelegramChatSelect
+                    value={draft.telegramChatId} onChange={(chat) => setDraft({ ...draft, telegramChatId: chat })} groups={groups ?? []}
+                    emptyLabel="India alerts group (default)" label="Telegram group for India Fusion alerts"
+                  />
+                  <button type="submit" className="ia-btn ia-btn-primary" disabled={busy !== ''}>Save group</button>
+                </div>
+                {groups && groups.length === 0 ? (
+                  <small className="ifz-hint">
+                    No groups found. Connect Telegram and tap Sync groups under <Link href="/forex/telegram-auto-trade">Telegram auto trade</Link>, or pick “Enter a chat ID…”.
+                  </small>
+                ) : null}
+              </form>
+            </TelegramOnly>
             {draft.lastError ? <p className="ia-error"><TriangleAlert size={13} /> {draft.lastError}</p> : null}
             <div className="ifz-setting ifz-setting-col">
               <div>

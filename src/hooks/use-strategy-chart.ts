@@ -38,6 +38,7 @@ export type StrategyId =
   | 'PDH_PDL_MID_SWEEP'
   | 'ICHIMOKU_CLOUD'
   | 'FVG_IFVG'
+  | 'GOLD_EMA_40_75'
   | 'GOLD_SCALP'
   | 'GOLD_SCALP_H1'
   | 'GOLD_SCALP_M5'
@@ -270,10 +271,15 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
       fetch('/api/strategies/catalog').then((r) => r.json()),
       fetch('/api/brokers/accounts', { cache: 'no-store' }).then((r) => r.json()),
     ]).then(([catalogRows, accountRows]) => {
-      if (Array.isArray(catalogRows)) setCatalog(catalogRows);
+      if (Array.isArray(catalogRows)) {
+        setCatalog(catalogRows);
+        // The platform owner can hide a strategy: a chart that starts on it moves to the first open one.
+        const open = catalogRows as StrategyDefinition[];
+        if (open.length && !fixedStrategyId) setStrategyId((current) => (open.some((row) => row.id === current) ? current : open[0].id));
+      }
       if (Array.isArray(accountRows)) setAccounts(accountRows);
     }).catch(() => undefined);
-  }, []);
+  }, [fixedStrategyId]);
 
   const profileSyncKeyRef = useRef('');
   const selectionKey = `${strategyId}|${symbol.trim()}|${timeframe}`;
@@ -345,7 +351,7 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
       else if (id === 'XAUUSD_MRPC_SCALP') setTimeframe('5');
       else if (id === 'XAUUSD_MRPC_SWING') setTimeframe('16385');
       else if (id === 'XAUUSD_MRPC_SWING_H4') setTimeframe('16388');
-      else if (id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'PDH_PDL_BREAKOUT_FVG' || id === 'PDH_PDL_MID_SWEEP' || id === 'XAUUSD_SESSION_BREAKOUT') setTimeframe('15');
+      else if (id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'PDH_PDL_BREAKOUT_FVG' || id === 'PDH_PDL_MID_SWEEP' || id === 'XAUUSD_SESSION_BREAKOUT' || id === 'GOLD_EMA_40_75') setTimeframe('15');
       writeStrategySetup({
         strategyId: id,
         ...(id === 'GOLD_SCALP' || id === 'GOLD_SCALP_SWEEP'
@@ -360,7 +366,7 @@ export function useStrategyChart(onChartPnl?: (snapshot: ChartPnlSnapshot) => vo
             ? { timeframe: '16385' }
           : id === 'XAUUSD_MRPC_SWING_H4'
             ? { timeframe: '16388' }
-          : id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'PDH_PDL_BREAKOUT_FVG' || id === 'PDH_PDL_MID_SWEEP' || id === 'XAUUSD_SESSION_BREAKOUT'
+          : id === 'BREAKOUT_RETEST_FIB' || id === 'PDH_PDL_FVG_FIB' || id === 'PDH_PDL_BREAKOUT_FVG' || id === 'PDH_PDL_MID_SWEEP' || id === 'XAUUSD_SESSION_BREAKOUT' || id === 'GOLD_EMA_40_75'
             ? { timeframe: '15' }
             : {}),
       }, { broadcast: true });

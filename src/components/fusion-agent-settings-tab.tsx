@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CandlestickChart, Loader2, Plus, Save, Trash2 } from 'lucide-react';
+import { TelegramOnly } from '@/components/telegram-only';
 import { parseGroupList, tgFetchJson } from '@/lib/telegram-group-signals-fetch';
 import {
   fusionAgentApi,
@@ -227,22 +228,24 @@ export function FusionAgentSettingsTab({
             checked={settings.pushEnabled !== false}
             onChange={(v) => onChange({ ...settings, pushEnabled: v })}
           />
-          <ToggleRow
-            label={tr('telegramOn')}
-            hint={tr('settingsTelegramHint')}
-            checked={settings.telegramEnabled !== false}
-            onChange={(v) => onChange({ ...settings, telegramEnabled: v })}
-          />
-          <TelegramGroupPick
-            label={tr('settingsFusionTelegramGroup')}
-            hint={tr('settingsFusionTelegramGroupHint')}
-            groupsHint={groupsHint}
-            placeholder={tr('settingsTelegramGroupPlaceholder')}
-            value={settings.telegramChatId ?? ''}
-            disabled={settings.telegramEnabled === false}
-            options={fusionTelegramGroupOptions}
-            onChange={(v) => onChange({ ...settings, telegramChatId: v })}
-          />
+          <TelegramOnly>
+            <ToggleRow
+              label={tr('telegramOn')}
+              hint={tr('settingsTelegramHint')}
+              checked={settings.telegramEnabled !== false}
+              onChange={(v) => onChange({ ...settings, telegramEnabled: v })}
+            />
+            <TelegramGroupPick
+              label={tr('settingsFusionTelegramGroup')}
+              hint={tr('settingsFusionTelegramGroupHint')}
+              groupsHint={groupsHint}
+              placeholder={tr('settingsTelegramGroupPlaceholder')}
+              value={settings.telegramChatId ?? ''}
+              disabled={settings.telegramEnabled === false}
+              options={fusionTelegramGroupOptions}
+              onChange={(v) => onChange({ ...settings, telegramChatId: v })}
+            />
+          </TelegramOnly>
           <ToggleRow
             label={tr('newsAlertsOn')}
             checked={settings.newsAlertsEnabled !== false}
@@ -253,55 +256,57 @@ export function FusionAgentSettingsTab({
             checked={settings.calendarAlertsEnabled !== false}
             onChange={(v) => onChange({ ...settings, calendarAlertsEnabled: v })}
           />
-          <ToggleRow
-            label={tr('intelCautionTelegramOn')}
-            hint={tr('intelCautionTelegramHint')}
-            checked={settings.intelCautionTelegramEnabled !== false}
-            onChange={(v) => onChange({ ...settings, intelCautionTelegramEnabled: v })}
-          />
-          <div className="fusion-intel-tg-timing">
-            <label className="fusion-min-occ-row">
-              <span className="field-label-row">{tr('intelCautionIntervalMin')}<InfoTip k="fuIntelInterval" /></span>
-              <input
-                type="number"
-                min={2}
-                max={60}
-                value={settings.intelCautionTelegramIntervalMin ?? 5}
-                disabled={settings.intelCautionTelegramEnabled === false}
-                onChange={(e) =>
-                  onChange({
-                    ...settings,
-                    intelCautionTelegramIntervalMin: Number(e.target.value) || 5,
-                  })
-                }
-              />
-            </label>
-            <label className="fusion-min-occ-row">
-              <span className="field-label-row">{tr('intelCautionCooldownMin')}<InfoTip k="fuIntelCooldown" /></span>
-              <input
-                type="number"
-                min={5}
-                max={120}
-                value={settings.intelCautionTelegramCooldownMin ?? 15}
-                disabled={settings.intelCautionTelegramEnabled === false}
-                onChange={(e) =>
-                  onChange({
-                    ...settings,
-                    intelCautionTelegramCooldownMin: Number(e.target.value) || 15,
-                  })
-                }
-              />
-            </label>
-          </div>
-          <TelegramGroupPick
-            label={tr('settingsNewsTelegramGroup')}
-            hint={tr('settingsNewsTelegramGroupHint')}
-            placeholder={tr('settingsTelegramGroupPlaceholder')}
-            value={settings.newsTelegramChatId ?? ''}
-            disabled={settings.telegramEnabled === false || newsGroupDisabled}
-            options={newsTelegramGroupOptions}
-            onChange={(v) => onChange({ ...settings, newsTelegramChatId: v })}
-          />
+          <TelegramOnly>
+            <ToggleRow
+              label={tr('intelCautionTelegramOn')}
+              hint={tr('intelCautionTelegramHint')}
+              checked={settings.intelCautionTelegramEnabled !== false}
+              onChange={(v) => onChange({ ...settings, intelCautionTelegramEnabled: v })}
+            />
+            <div className="fusion-intel-tg-timing">
+              <label className="fusion-min-occ-row">
+                <span className="field-label-row">{tr('intelCautionIntervalMin')}<InfoTip k="fuIntelInterval" /></span>
+                <input
+                  type="number"
+                  min={2}
+                  max={60}
+                  value={settings.intelCautionTelegramIntervalMin ?? 5}
+                  disabled={settings.intelCautionTelegramEnabled === false}
+                  onChange={(e) =>
+                    onChange({
+                      ...settings,
+                      intelCautionTelegramIntervalMin: Number(e.target.value) || 5,
+                    })
+                  }
+                />
+              </label>
+              <label className="fusion-min-occ-row">
+                <span className="field-label-row">{tr('intelCautionCooldownMin')}<InfoTip k="fuIntelCooldown" /></span>
+                <input
+                  type="number"
+                  min={5}
+                  max={120}
+                  value={settings.intelCautionTelegramCooldownMin ?? 15}
+                  disabled={settings.intelCautionTelegramEnabled === false}
+                  onChange={(e) =>
+                    onChange({
+                      ...settings,
+                      intelCautionTelegramCooldownMin: Number(e.target.value) || 15,
+                    })
+                  }
+                />
+              </label>
+            </div>
+            <TelegramGroupPick
+              label={tr('settingsNewsTelegramGroup')}
+              hint={tr('settingsNewsTelegramGroupHint')}
+              placeholder={tr('settingsTelegramGroupPlaceholder')}
+              value={settings.newsTelegramChatId ?? ''}
+              disabled={settings.telegramEnabled === false || newsGroupDisabled}
+              options={newsTelegramGroupOptions}
+              onChange={(v) => onChange({ ...settings, newsTelegramChatId: v })}
+            />
+          </TelegramOnly>
         </ul>
       </section>
 

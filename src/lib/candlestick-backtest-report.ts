@@ -5,7 +5,7 @@ export type CandlestickBacktestTradeRow = {
   entryPrice: number;
   exitPrice?: number;
   entryTime: number;
-  outcome?: 'TP_HIT' | 'SL_HIT' | 'OPEN' | 'AMBIGUOUS';
+  outcome?: 'TP_HIT' | 'SL_HIT' | 'OPEN' | 'AMBIGUOUS' | 'BREAKEVEN';
   grossPoints: number;
   stopLoss: number;
   takeProfit: number;
@@ -71,6 +71,7 @@ function mapExit(outcome?: CandlestickBacktestTradeRow['outcome']): string {
   if (outcome === 'TP_HIT') return 'TARGET_1';
   if (outcome === 'SL_HIT') return 'STOP_LOSS';
   if (outcome === 'AMBIGUOUS') return 'STOP_LOSS';
+  if (outcome === 'BREAKEVEN') return 'BREAKEVEN';
   if (outcome === 'OPEN') return 'OPEN';
   return 'OPEN';
 }

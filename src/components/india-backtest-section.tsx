@@ -340,7 +340,7 @@ function Report({ title, run, item, summary, trades }: {
   ];
   return (
     <div style={{ marginTop: 20 }}>
-      <h3>{title} · {run.from} to {run.to} · SL buffer {item.slBufferPoints} pts{item.trailDistanceR === undefined ? '' : ` · SL trail ${trailText(item)}`}</h3>
+      <h3>{title} · {run.from} to {run.to} · SL buffer {item.slBufferPoints} pts{item.trailDistanceR === undefined ? '' : ` · trailing SL ${trailText(item)}`}</h3>
       <div className="fusion-stat-row">
         {chips.map(([label, value, signed]) => (
           <div key={label} className="suite-stat-chip"><div><span>{label}</span><strong style={tone(signed ?? 0)}>{value}</strong></div></div>
@@ -359,7 +359,7 @@ function Report({ title, run, item, summary, trades }: {
           : `Every trade uses today's lot size (${item.lotSize}) and charges (brokerage ₹20 per order, STT, exchange fees, GST, stamp duty).`}{' '}
         Prices are checked per minute: if stop loss and
         target fall in the same minute, the stop loss counts. Slippage is not included.
-        {twoTargets ? ' Half is sold at TP1 and the stop loss then moves to the entry; points are the average of both halves.' : ''}
+        {twoTargets ? ' Half is sold at TP1 and the stop loss then moves to the entry; points are the average of both parts. Only whole lots are sold: 1 lot is held and only its stop loss moves.' : ''}
       </p>
       {item.months?.length ? (
         <div className="open-positions-table-wrap" style={{ marginTop: 12 }}>
