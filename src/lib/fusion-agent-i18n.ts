@@ -314,6 +314,12 @@ const dict = {
     mr: 'Peak वरून retrace वर किती % book; optional re-entry.',
     hi: 'Peak से retrace पर book %; optional re-entry.',
   },
+  mt5PpSwitch: { en: 'Profit protect', mr: 'Profit protect', hi: 'Profit protect' },
+  mt5PpSwitchHint: {
+    en: 'Off: new trades close only at the SL or the last TP of the signal. Running trades keep their rule.',
+    mr: 'OFF: नवीन trades फक्त signal च्या SL किंवा शेवटच्या TP वर close होतात. चालू trades आधीच्या नियमाने चालतात.',
+    hi: 'OFF: नए trades सिर्फ signal के SL या आखिरी TP पर close होते हैं. चालू trades पुराने नियम से चलते हैं.',
+  },
   mt5PeakLockPct: {
     en: 'Peak lock % (50–99)',
     mr: 'Peak lock % (50–99)',

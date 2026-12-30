@@ -172,6 +172,7 @@ export function FusionAgentSettingsTab({
     if (persist && settings.mt5AutoTradeEnabled) onMt5Persist?.(next);
   };
 
+  const profitProtectOn = settings.mt5ProfitProtect?.enabled !== false;
   const patchMt5ProfitProtect = (
     patch: Partial<NonNullable<typeof settings.mt5ProfitProtect>>,
     persist = false,
@@ -523,6 +524,16 @@ export function FusionAgentSettingsTab({
             <div className="fusion-mt5-pp-block">
               <h3 className="fusion-mt5-pp-title">{tr('mt5PpTitle')} <InfoTip k="ppMain" /></h3>
               <p className="fusion-muted fusion-mt5-pp-hint">{tr(settings.slTrail ? 'slTrailPpOff' : 'mt5PpHint')}</p>
+              <ul className="fusion-settings-toggle-list">
+                <ToggleRow
+                  label={tr('mt5PpSwitch')}
+                  hint={tr('mt5PpSwitchHint')}
+                  checked={profitProtectOn}
+                  onChange={(v) => patchMt5ProfitProtect({ enabled: v }, true)}
+                />
+              </ul>
+              {profitProtectOn ? (
+              <>
               <div className="fusion-mt5-pp-fields">
                 <label className="fusion-min-occ-row">
                   <span className="field-label-row">{tr('mt5PeakBookLotsPct')}<InfoTip k="ppBookVolume" /></span>
@@ -651,6 +662,8 @@ export function FusionAgentSettingsTab({
                   />
                 </label>
               </div>
+              </>
+              ) : null}
               <LossGuardFields
                 value={settings.mt5ProfitProtect?.lossGuardForm ?? EMPTY_LOSS_GUARD_FORM}
                 onChange={(lossGuardForm) =>

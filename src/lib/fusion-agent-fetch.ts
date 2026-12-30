@@ -66,6 +66,8 @@ export type FusionMt5Execution = {
 };
 
 export type FusionMt5ProfitProtectUi = {
+  /** Off: new trades close only at the signal's SL or last TP. Missing = on. */
+  enabled?: boolean;
   /** Peak lock % (50–99). First book when profit retraces from high. */
   bookPct?: number;
   /** Lots to close on first peak book (1–100). */
@@ -88,7 +90,7 @@ export type FusionMt5ProfitProtectUi = {
 export type FusionMt5AccountRow = {
   accountId: string;
   volume: number;
-  profitProtect?: FusionMt5ProfitProtectUi & { enabled?: boolean };
+  profitProtect?: FusionMt5ProfitProtectUi;
 };
 
 export type FusionSettings = {
@@ -166,6 +168,7 @@ export function enrichFusionSettingsFromApi(raw: FusionSettings): FusionSettings
     mt5AutoTradeEnabled: Boolean(raw.mt5AutoTradeEnabled),
     mt5AutoTradeAccounts: accounts,
     mt5ProfitProtect: {
+      enabled: fp?.enabled !== false,
       bookPct: fp?.bookPct ?? 75,
       bookVolumePct: fp?.bookVolumePct ?? 50,
       bookRetracePct: fp?.bookRetracePct,
@@ -230,7 +233,7 @@ export function prepareFusionSettingsForSave(
     accountId: normalizeAccountId(a.accountId),
     volume: a.volume,
     profitProtect: {
-      enabled: true,
+      enabled: mt5ProfitProtect?.enabled !== false,
       bookPct,
       bookVolumePct,
       ...(bookRetracePct !== undefined ? { bookRetracePct } : {}),
