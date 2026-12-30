@@ -27,7 +27,7 @@ export function IndiaFusionAutoTrade() {
 
   const load = useCallback(async () => {
     try {
-      setData(await indiaApi<Overview>(''));
+      setData(await indiaApi<Overview>('overview'));
       setNow(Date.now());
       setLoadError('');
     } catch (error) {
