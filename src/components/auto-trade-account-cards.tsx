@@ -1,7 +1,9 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { LoaderCircle, Play, Settings2, Square } from 'lucide-react';
 import { brokerAccountTitle } from '@/lib/broker-account-label';
+import { fusionAgentApi } from '@/lib/fusion-agent-fetch';
 import { timeframeLabel } from '@/lib/trading-timeframes';
 
 type StrategyId = string;
@@ -36,6 +38,24 @@ function strategyName(catalog: StrategyDefinition[], id: string) {
   return catalog.find((s) => s.id === id)?.name ?? id.replaceAll('_', ' ');
 }
 
+/** Lots by account id where Fusion AI Agent auto trade runs. It has its own settings, so the sessions do not show it. */
+function useFusionLots() {
+  const [lots, setLots] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let left = false;
+    const load = () => void fusionAgentApi.settings()
+      .then((settings) => {
+        const rows = settings.mt5AutoTradeEnabled ? settings.mt5AutoTradeAccounts ?? [] : [];
+        if (!left) setLots(Object.fromEntries(rows.map((row) => [row.accountId, row.volume])));
+      })
+      .catch(() => undefined); // Only a badge: the page works without it.
+    load();
+    window.addEventListener('focus', load);
+    return () => { left = true; window.removeEventListener('focus', load); };
+  }, []);
+  return lots;
+}
+
 export function AutoTradeAccountCards({
   accounts,
   catalog,
@@ -55,6 +75,7 @@ export function AutoTradeAccountCards({
   onStart: (accountId: string) => void;
   onStop: (accountId: string) => void;
 }) {
+  const fusionLots = useFusionLots();
   const connected = accounts.filter((a) => a.connectionStatus === 'CONNECTED');
   const runningCount = connected.filter((a) => sessionRunning(sessions.find((s) => s.accountId === a.id))).length;
 
@@ -104,7 +125,8 @@ export function AutoTradeAccountCards({
                 <p className="auto-trade-account-meta">
                   {row ? (
                     <>
-                      <strong>{strategyName(catalog, row.strategyId)}</strong>
+                      {on ? null : 'Stopped · last setup: '}
+                      {on ? <strong>{strategyName(catalog, row.strategyId)}</strong> : strategyName(catalog, row.strategyId)}
                       {' · '}
                       {row.symbol ?? 'XAUUSD'}
                       {' · '}
@@ -114,6 +136,9 @@ export function AutoTradeAccountCards({
                     <>Not configured — Start uses <strong>GOLD SCALP</strong> · XAUUSD · M5</>
                   )}
                 </p>
+                {fusionLots[acc.id] ? (
+                  <p className="auto-trade-account-signal">Fusion AI Agent auto trade on · {fusionLots[acc.id]} lot</p>
+                ) : null}
                 {row?.lastSignal && on ? (
                   <p className="auto-trade-account-signal">Signal: {row.lastSignal}</p>
                 ) : null}
