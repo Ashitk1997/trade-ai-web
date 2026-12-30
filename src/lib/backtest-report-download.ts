@@ -2,6 +2,10 @@ import { formatBacktestTradeStatus, formatMaxFavorable, formatTradePipsFromPoint
 
 const LOT_SIZE = '100';
 
+const REALISTIC_HEADER = 'Realistic P&L ($)';
+/** The realistic column stands after the P&L ones, when the trades have it. */
+const REALISTIC_AT = 18;
+
 const HEADERS = [
   'Date (IST)',
   'Indian time',
@@ -46,6 +50,8 @@ type Summary = {
   tp3Hits: number;
   tpHitsAny?: number;
   slHits?: number;
+  /** The same trades followed on smaller candles, after the spread. */
+  realistic?: { trades: number; wins: number; losses: number; winRate: number; profitFactor: number | null; netPoints: number; pnlUsd: number; maxDrawdownUsd: number };
 };
 
 type Trade = {
@@ -72,6 +78,7 @@ type Trade = {
   maxFavorablePrice?: number;
   maxFavorablePoints?: number;
   targetsTouched?: number;
+  realistic?: { exit: string; exitPrice: number; netPoints: number; pnlUsd: number; pnlInr: number };
 };
 
 export type BacktestDownload = {
@@ -80,6 +87,10 @@ export type BacktestDownload = {
   rangeLabel: string;
   exitLabel: string;
   historyNote: string;
+  /** What the realistic result is. */
+  realisticNote?: string;
+  /** The broker has no candles for part of the dates. */
+  dataWarning?: string;
   usdInr: number;
   suppressInr?: boolean;
   lots: number;
@@ -165,6 +176,24 @@ function metricLine(summary: Summary) {
   ].join('   ·   ');
 }
 
+function realisticLine({ realistic, pnlUsd, winRate }: Summary) {
+  if (!realistic) return '';
+  return `Realistic result:   ${[
+    `P/L ${formatUsdPnl(realistic.pnlUsd)} (original ${formatUsdPnl(pnlUsd)})`,
+    `Win rate ${realistic.winRate.toFixed(1)}% (original ${winRate.toFixed(1)}%)`,
+    `Points ${Math.abs(realistic.netPoints) >= 1 ? points(realistic.netPoints) : Number(realistic.netPoints.toFixed(5))}`,
+    `Profit factor ${realistic.profitFactor === null ? '—' : realistic.profitFactor.toFixed(2)}`,
+    `Wins / losses ${realistic.wins} / ${realistic.losses}`,
+    `Max drawdown ${formatUsdPnl(realistic.maxDrawdownUsd)}`,
+  ].join('   ·   ')}`;
+}
+
+const hasRealistic = (section: BacktestDownload['sections'][number]) => section.trades.some((trade) => trade.realistic);
+
+function headersOf(section: BacktestDownload['sections'][number]) {
+  return hasRealistic(section) ? [...HEADERS.slice(0, REALISTIC_AT), REALISTIC_HEADER, ...HEADERS.slice(REALISTIC_AT)] : HEADERS;
+}
+
 function sheetRows(report: BacktestDownload, section: BacktestDownload['sections'][number]): Cell[][] {
   const inrText = (value: number) => report.suppressInr ? '—' : formatInrPnl(value);
   const grouped = new Map<string, Trade[]>();
@@ -176,11 +205,15 @@ function sheetRows(report: BacktestDownload, section: BacktestDownload['sections
     grouped.set(dateKey, bucket);
   }
   const rows: Cell[][] = [];
+  const withRealistic = hasRealistic(section);
+  const realisticCell = (value: number | undefined, fill?: Cell['fill'], text?: string): Cell[] => (withRealistic
+    ? [{ text: text ?? (value === undefined ? '—' : formatUsdPnl(value)), sign: value === undefined ? 0 : signOf(value), fill }] : []);
   const pushTotal = (label: string, usd: number, inr: number, fill: Cell['fill']) => {
     rows.push([
       { text: label, span: 16, fill },
       { text: formatUsdPnl(usd), sign: signOf(usd), fill },
       { text: inrText(inr), sign: report.suppressInr ? 0 : signOf(inr), fill },
+      ...realisticCell(section.summary.realistic?.pnlUsd, fill),
       { text: '', fill },
       { text: '', fill },
     ]);
@@ -188,12 +221,15 @@ function sheetRows(report: BacktestDownload, section: BacktestDownload['sections
   for (const [dateKey, dayTrades] of [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     let dayUsd = 0;
     let dayInr = 0;
+    let dayRealistic = 0;
     for (const trade of dayTrades) {
       const open = trade.exit === 'OPEN';
       if (!open) {
         dayUsd += trade.pnlUsd;
         dayInr += trade.pnlInr;
       }
+      const realistic = trade.realistic && trade.realistic.exit !== 'OPEN' ? trade.realistic.pnlUsd : undefined;
+      dayRealistic += realistic ?? 0;
       const exitPx = trade.exitPrice ?? trade.entry;
       rows.push([
         { text: formatSheetDay(dateKey) },
@@ -214,6 +250,7 @@ function sheetRows(report: BacktestDownload, section: BacktestDownload['sections
         { text: formatTradePipsFromPoints(trade.grossPoints, report.symbol), sign: signOf(trade.grossPoints) },
         { text: formatUsdPnl(trade.pnlUsd), sign: signOf(trade.pnlUsd) },
         { text: inrText(trade.pnlInr), sign: report.suppressInr ? 0 : signOf(trade.pnlInr) },
+        ...realisticCell(realistic, undefined, trade.realistic?.exit === 'OPEN' ? 'Running' : undefined),
         { text: formatMaxFavorable(trade) },
         { text: formatBacktestTradeStatus(trade.exit, trade) },
       ]);
@@ -222,6 +259,7 @@ function sheetRows(report: BacktestDownload, section: BacktestDownload['sections
       { text: `${formatSheetDay(dateKey)} day total`, span: 16, fill: 'day' },
       { text: formatUsdPnl(dayUsd), sign: signOf(dayUsd), fill: 'day' },
       { text: inrText(dayInr), sign: report.suppressInr ? 0 : signOf(dayInr), fill: 'day' },
+      ...realisticCell(dayRealistic, 'day'),
       { text: '', fill: 'day' },
       { text: '', fill: 'day' },
     ]);
@@ -261,6 +299,9 @@ function textColor(sign: number | undefined): [number, number, number] {
   return [42, 34, 28];
 }
 
+/** The PDF's font has no rupee sign: it prints another character and spreads the text. */
+const pdfText = (text: string) => text.replace('(₹)', '(Rs)').replace('₹', 'Rs ');
+
 export async function downloadBacktestPdf(report: BacktestDownload) {
   const { jsPDF } = await import('jspdf');
   const { autoTable } = await import('jspdf-autotable');
@@ -277,6 +318,18 @@ export async function downloadBacktestPdf(report: BacktestDownload) {
   const note = doc.splitTextToSize(report.historyNote, pageWidth - 20);
   doc.text(note, 10, y);
   y += note.length * 4 + 2;
+  if (report.dataWarning) {
+    doc.setTextColor(170, 90, 0);
+    const warning = doc.splitTextToSize(`Note: ${report.dataWarning}`, pageWidth - 20);
+    doc.text(warning, 10, y);
+    y += warning.length * 4 + 2;
+  }
+  doc.setTextColor(80);
+  if (report.realisticNote) {
+    const about = doc.splitTextToSize(`Realistic result: ${report.realisticNote}`, pageWidth - 20);
+    doc.text(about, 10, y);
+    y += about.length * 4 + 2;
+  }
   doc.setTextColor(20);
 
   report.sections.forEach((section, index) => {
@@ -291,11 +344,19 @@ export async function downloadBacktestPdf(report: BacktestDownload) {
     const metrics = doc.splitTextToSize(metricLine(section.summary), pageWidth - 20);
     doc.text(metrics, 10, y);
     y += metrics.length * 4 + 2;
+    const realistic = realisticLine(section.summary);
+    if (realistic) {
+      doc.setFont('helvetica', 'bold');
+      const lines = doc.splitTextToSize(realistic, pageWidth - 20);
+      doc.text(lines, 10, y);
+      doc.setFont('helvetica', 'normal');
+      y += lines.length * 4 + 2;
+    }
     autoTable(doc, {
       startY: y,
-      head: [HEADERS],
+      head: [headersOf(section).map(pdfText)],
       body: sheetRows(report, section).map((row) => row.map((cell) => ({
-        content: cell.text,
+        content: pdfText(cell.text),
         colSpan: cell.span,
         styles: {
           textColor: textColor(cell.sign),
@@ -318,14 +379,20 @@ export async function downloadBacktestImage(report: BacktestDownload) {
   const sections = report.sections.map((section) => ({
     title: report.sections.length > 1 ? `Exit ${section.exitMode}` : report.strategyName,
     metrics: metricLine(section.summary),
+    realistic: realisticLine(section.summary),
+    headers: headersOf(section),
     rows: sheetRows(report, section),
   }));
-  const width = 1760;
   const margin = 20;
+  const measure = document.createElement('canvas').getContext('2d');
+  if (!measure) throw new Error('The report image could not be created.');
+  // Wide enough for every column.
+  const width = Math.max(1760, ...sections.map((section) => Math.ceil(columnWidths(measure, section.headers, section.rows, 0).reduce((sum, value) => sum + value, 0)) + margin * 2));
+  const notes = [report.dataWarning ? `Note: ${report.dataWarning}` : '', report.realisticNote ? `Realistic result: ${report.realisticNote}` : ''].filter(Boolean);
   let rowH = 26;
   const estimate = () => {
     const rowCount = sections.reduce((sum, section) => sum + section.rows.length + 8, 0);
-    return 160 + rowCount * rowH;
+    return 160 + notes.length * 40 + sections.length * 32 + rowCount * rowH;
   };
   while (estimate() > 16000 && rowH > 16) rowH -= 1;
 
@@ -356,6 +423,14 @@ export async function downloadBacktestImage(report: BacktestDownload) {
   y += 52;
 
   const tableWidth = width - margin * 2;
+  for (const note of notes) {
+    ctx.fillStyle = note.startsWith('Note') ? '#a85a00' : '#5c5048';
+    for (const line of wrapText(ctx, note, tableWidth)) {
+      ctx.fillText(line, margin, y + 6);
+      y += 16;
+    }
+  }
+  if (notes.length) y += 8;
   for (const section of sections) {
     ctx.fillStyle = '#ece6de';
     ctx.fillRect(margin, y, tableWidth, 28);
@@ -371,11 +446,19 @@ export async function downloadBacktestImage(report: BacktestDownload) {
       ctx.fillText(line, margin + 8, y + 12);
       y += 16;
     });
+    if (section.realistic) {
+      ctx.font = '700 12px sans-serif';
+      ctx.fillStyle = '#3b3028';
+      for (const line of wrapText(ctx, section.realistic, tableWidth - 16)) {
+        ctx.fillText(line, margin + 8, y + 12);
+        y += 16;
+      }
+    }
     y += 8;
 
     ctx.font = '12px sans-serif';
-    const widths = columnWidths(ctx, section.rows, tableWidth);
-    y = drawRow(ctx, HEADERS.map((text) => ({ text })), widths, margin, y, rowH, true);
+    const widths = columnWidths(ctx, section.headers, section.rows, tableWidth);
+    y = drawRow(ctx, section.headers.map((text) => ({ text })), widths, margin, y, rowH, true);
     for (const row of section.rows) y = drawRow(ctx, row, widths, margin, y, rowH, false);
     y += 16;
   }
@@ -402,9 +485,9 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
   return lines;
 }
 
-function columnWidths(ctx: CanvasRenderingContext2D, rows: Cell[][], tableWidth: number) {
+function columnWidths(ctx: CanvasRenderingContext2D, headers: string[], rows: Cell[][], tableWidth: number) {
   ctx.font = '700 11px sans-serif';
-  const widths = HEADERS.map((header) => ctx.measureText(header).width + 16);
+  const widths = headers.map((header) => ctx.measureText(header).width + 16);
   ctx.font = '12px sans-serif';
   for (const row of rows) {
     let index = 0;

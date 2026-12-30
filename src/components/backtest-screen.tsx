@@ -632,7 +632,13 @@ export function BacktestScreen() {
       const rangeFrom = candlestickSummary?.fromDate ?? fromDate;
       const rangeTo = candlestickSummary?.toDate ?? toDate;
       const rangeLabel = `${rangeFrom.split('-').reverse().join('/')} — ${rangeTo.split('-').reverse().join('/')} (IST)`;
-      const model = candlestickToBacktestDownload(candlestickSheet, rangeLabel);
+      const sheet = candlestickToBacktestDownload(candlestickSheet, rangeLabel);
+      const model = {
+        ...sheet,
+        realisticNote: candlestickSummary?.realisticNote,
+        dataWarning: candlestickSummary?.dataWarning,
+        sections: sheet.sections.map((section) => ({ ...section, summary: { ...section.summary, realistic: candlestickSummary?.realistic } })),
+      };
       setExporting(kind);
       setError('');
       try {
@@ -663,6 +669,8 @@ export function BacktestScreen() {
         historyNote: report.profitProtection
           ? `${report.historyNote}${report.usdInr <= 1 ? ' INR P/L unavailable: no USD/INR exchange rate was supplied.' : ''}`
           : `${report.historyNote} One report: TP touches logged; P/L uses the highest target reached (else SL).`,
+        realisticNote: report.realisticNote,
+        dataWarning: report.dataWarning,
         usdInr: report.usdInr,
         suppressInr: Boolean(report.profitProtection && report.usdInr <= 1),
         lots: report.lots,
