@@ -386,6 +386,18 @@ export function FusionAgentSettingsTab({
               onMt5Persist?.(next);
             }}
           />
+          {settings.mt5AutoTradeEnabled ? (
+            <ToggleRow
+              label={tr('mt5EveryAlert')}
+              hint={tr('mt5EveryAlertHint')}
+              checked={settings.mt5AutoTradeEveryAlert === true}
+              onChange={(v) => {
+                const next: typeof settings = { ...settings, mt5AutoTradeEveryAlert: v };
+                onChange(next);
+                onMt5Persist?.(next);
+              }}
+            />
+          ) : null}
         </ul>
         {settings.mt5AutoTradeEnabled ? (
           <>

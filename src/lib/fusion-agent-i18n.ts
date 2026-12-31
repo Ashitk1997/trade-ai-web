@@ -285,6 +285,12 @@ const dict = {
   mt5DailyPnlTitle: { en: 'Account P&L today (IST)', mr: 'आजचे account P&L (IST)', hi: 'आज का account P&L (IST)' },
   mt5DailyMinMet: { en: 'Lock on', mr: 'Lock चालू', hi: 'Lock चालू' },
   mt5DailyFloorGuard: { en: 'Lock hit', mr: 'Lock लागला', hi: 'Lock लगा' },
+  mt5EveryAlert: { en: 'Trade every alert', mr: 'प्रत्येक alert वर trade', hi: 'हर alert पर trade' },
+  mt5EveryAlertHint: {
+    en: 'On: each alert opens its own trade, also while earlier ones run. There is no limit, so several SLs can hit together. Off: one trade at a time per symbol and side.',
+    mr: 'On: आधीचे trades चालू असले तरी प्रत्येक alert चा स्वतंत्र trade. मर्यादा नाही, त्यामुळे अनेक SL एकत्र लागू शकतात. Off: एका symbol आणि बाजूचा एका वेळी एकच trade.',
+    hi: 'On: पहले के trades चालू हों तब भी हर alert का अलग trade. कोई सीमा नहीं, इसलिए कई SL एक साथ लग सकते हैं. Off: एक symbol और side का एक समय में एक ही trade.',
+  },
   slTrailTitle: { en: 'SL trail at TP1', mr: 'TP1 ला SL trail', hi: 'TP1 पर SL trail' },
   slTrailHint: {
     en: 'When TP1 is hit the SL moves to the entry. Alert replies follow it, and MT5 trades also close 50% (0.01 lot is held whole).',
