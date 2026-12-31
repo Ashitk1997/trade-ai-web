@@ -63,7 +63,7 @@ export type Overview = {
     strategies: {
       id: string; name: string; side: string; /** For customers: what it looks for and how it exits. */ summary?: string;
       /** Limits and suggested values of this strategy; missing = no limit. */
-      timeframes?: number[]; evenLots?: boolean; /** Its exits depend on the lots; any number works. */ sellsByLots?: boolean; /** Has the Ichimoku settings (StrategyOptions). */ configurable?: boolean; /** Its FVG entries can be switched. */ fvgEntries?: boolean; /** The user cannot choose another target. */ fixedTarget?: boolean; defaultSlBuffer?: number;
+      timeframes?: number[]; evenLots?: boolean; /** Its exits depend on the lots; any number works. */ sellsByLots?: boolean; /** Has the Ichimoku settings (StrategyOptions). */ configurable?: boolean; /** Its FVG entries can be switched. */ fvgEntries?: boolean; /** Has its own exits, so no trailing SL (R). */ noTrail?: boolean; /** The user cannot choose another target. */ fixedTarget?: boolean; defaultSlBuffer?: number;
       /** Indices on which it trades only on expiry day. */
       expiryDayOnly?: string[];
       /** India Fusion AI: entry end times; no SL buffer; reverses on the opposite call; auto trade only; locked without the plan. */

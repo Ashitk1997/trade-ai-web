@@ -10,7 +10,7 @@ import { lotStep } from '@/lib/india-index-picks';
 import { IchimokuFields } from './ichimoku-fields';
 import { SlTrailSelect, slTrailBuiltIn } from './sl-trail-select';
 import { StopSelect } from './stop-select';
-import { TargetSelect } from './india-strategy-fields';
+import { TargetSelect, trailChange, TrailFields, trailInputOf } from './india-strategy-fields';
 
 /** Settings of one added strategy. An open trade keeps the settings it started with. */
 export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, onClose }: {
@@ -25,6 +25,7 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
   const [stop, setStop] = useState(row.stopPoints ? String(row.stopPoints) : '');
   const [fvg, setFvg] = useState(() => fvgFromIndia(row));
   const [slTrail, setSlTrail] = useState(Boolean(row.slTrail));
+  const [trail, setTrail] = useState(() => trailInputOf(row));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -35,6 +36,7 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
       ...(strategy?.fvgEntries ? fvg : {}),
       ...(strategy && !strategy.fixedTarget ? { targetR, stopPoints: Number(stop) || 0 } : {}),
       ...(slTrailBuiltIn(row.strategyId) ? {} : { slTrail }),
+      ...(strategy?.noTrail ? {} : trailChange(row, trail)),
     });
     if (saved) onClose();
   }
@@ -64,10 +66,11 @@ export function IndiaStrategyConfig({ row, strategy, liveMaxLots, busy, onSave, 
           <label>
             Target
             <TargetSelect value={targetR} onChange={setTargetR} />
-            {row.trailRemoveTarget ? <small>Not used: this strategy&apos;s trailing stop removes the target.</small> : null}
+            {trail.on && trail.removeTarget ? <small>Not used: the trailing SL (R) below removes the target.</small> : null}
           </label>
         )}
         <SlTrailSelect value={slTrail} onChange={setSlTrail} minLot="1 lot" builtIn={slTrailBuiltIn(row.strategyId)} note="With one target, TP1 is halfway to it; without a target it is 1:1." />
+        {strategy?.noTrail ? null : <TrailFields value={trail} onChange={setTrail} />}
         {strategy?.configurable ? <IchimokuFields value={options} onChange={setOptions} options /> : null}
         {strategy?.fvgEntries ? <FvgFields value={fvg} onChange={setFvg} /> : null}
       </div>
