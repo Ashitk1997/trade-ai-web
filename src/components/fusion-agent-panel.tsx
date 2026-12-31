@@ -16,7 +16,6 @@ import {
   fusionAgentApi,
   enrichFusionSettingsFromApi,
   prepareFusionSettingsForSave,
-  type FusionAlert,
   type FusionSettings,
   type FusionStatus,
   type FusionVerifyResult,
@@ -50,7 +49,7 @@ function FusionAgentPanelBody() {
   const { locale, setLocale, tr } = useFusionLocale();
   const [tab, setTab] = useState<Tab>('journal');
   const [status, setStatus] = useState<FusionStatus | null>(null);
-  const [alerts, setAlerts] = useState<FusionAlert[]>([]);
+  const [alertsVersion, setAlertsVersion] = useState(0);
   const [settings, setSettings] = useState<FusionSettings | null>(null);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
@@ -83,17 +82,14 @@ function FusionAgentPanelBody() {
 
   /** Each part shows as soon as it is there: a slow or failed one does not hold back the others. */
   const refresh = useCallback(async () => {
-    const parts = await Promise.allSettled([loadStatus(), fusionAgentApi.alerts().then(setAlerts), loadSettings()]);
+    setAlertsVersion((now) => now + 1);
+    const parts = await Promise.allSettled([loadStatus(), loadSettings()]);
     const failed = parts.find((part) => part.status === 'rejected');
     if (failed) throw failed.reason;
   }, [loadStatus, loadSettings]);
 
   useEffect(() => {
     void refresh().catch((e) => setMsg(String(e)));
-    const t = setInterval(() => {
-      void fusionAgentApi.alerts().then(setAlerts).catch(() => {});
-    }, 30_000);
-    return () => clearInterval(t);
   }, [refresh]);
 
   const runScan = async () => {
@@ -150,7 +146,6 @@ function FusionAgentPanelBody() {
     try {
       const r = await fusionAgentApi.deleteAllAlerts();
       setMsg(`Deleted ${r.deleted} alert(s)`);
-      setAlerts([]);
       await refresh();
     } catch (e) {
       setMsg(String(e));
@@ -306,7 +301,7 @@ function FusionAgentPanelBody() {
 
       {tab === 'alerts' && (
         <FusionAgentAlertsTab
-          alerts={alerts}
+          version={alertsVersion}
           status={status}
           mt5AutoTradeEnabled={settings?.mt5AutoTradeEnabled}
           busy={busy}

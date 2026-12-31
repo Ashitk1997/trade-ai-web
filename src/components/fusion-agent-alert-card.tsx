@@ -1,28 +1,16 @@
 'use client';
 
-import type { FusionAlert } from '@/lib/fusion-agent-fetch';
+import type { FusionAlert, FusionMt5Trade } from '@/lib/fusion-agent-fetch';
 import {
   formatFusionPrice,
   fusionLevelPips,
   fusionPointsToPipsLabel,
   fusionSymbolEmoji,
+  fusionUsd,
+  fusionUsdTone,
 } from '@/lib/fusion-agent-format';
-import { useFusionLocale } from './fusion-agent-locale';
 import { fusionPreferLocal } from '@/lib/fusion-agent-i18n';
-
-function confirmedSlHit(alert: FusionAlert): boolean {
-  return alert.tradeOutcome?.slHit === true;
-}
-
-function outcomeStatus(alert: FusionAlert): { key: string; label: string } {
-  const t = alert.tradeOutcome;
-  if (confirmedSlHit(alert)) return { key: 'sl', label: 'SL Hit' };
-  if (t?.tp3Hit) return { key: 'tp3', label: 'TP③' };
-  if (t?.tp2Hit) return { key: 'tp2', label: 'TP②' };
-  if (t?.tp1Hit) return { key: 'tp1', label: 'TP①' };
-  if (alert.decision === 'WAIT') return { key: 'wait', label: 'Wait' };
-  return { key: 'live', label: 'Live' };
-}
+import { useFusionLocale } from './fusion-agent-locale';
 
 function formatAlertTime(iso?: string): string {
   if (!iso) return '';
@@ -35,219 +23,130 @@ function formatAlertTime(iso?: string): string {
   });
 }
 
-function scoreTone(v: number | undefined): string {
-  if (v == null || !Number.isFinite(v)) return 'neutral';
-  if (v >= 15) return 'pos';
-  if (v <= -15) return 'neg';
-  return 'neutral';
+function strategyTitle(raw?: string): string | undefined {
+  if (raw === 'FUSION_BULLISH') return 'Fusion Bullish (T+N+S)';
+  if (raw === 'FUSION_BEARISH') return 'Fusion Bearish (T+N+S)';
+  return raw?.replace(/_/g, ' ');
 }
 
-export function FusionAgentAlertCard({ alert }: { alert: FusionAlert }) {
+function scoreTone(v: number): string {
+  return v >= 15 ? 'pos' : v <= -15 ? 'neg' : 'neutral';
+}
+
+export function FusionAgentAlertCard({ alert, trades = [] }: { alert: FusionAlert; trades?: FusionMt5Trade[] }) {
   const { tr, locale } = useFusionLocale();
   const side = alert.decision ?? 'WAIT';
-  const color = side === 'BUY' ? 'buy' : side === 'SELL' ? 'sell' : 'wait';
-  const outcome = outcomeStatus(alert);
+  const traded = side !== 'WAIT';
   const sym = alert.symbol ?? '—';
-  const rawStrategy = alert.signalStrategy ?? alert.learnedStrategy;
-  const strategyName = rawStrategy
-    ? rawStrategy === 'FUSION_BULLISH'
-      ? 'Fusion Bullish (T+N+S)'
-      : rawStrategy === 'FUSION_BEARISH'
-        ? 'Fusion Bearish (T+N+S)'
-        : rawStrategy.replace(/_/g, ' ')
-    : undefined;
-  const showLevels = side !== 'WAIT' && alert.entry != null;
+  const result = alert.result;
+  const status = result?.status ?? 'LIVE';
+  const best = status.startsWith('TP') ? Number(status[2]) : 0;
+
+  const real = trades.length ? trades.reduce((sum, t) => sum + t.usd, 0) : undefined;
+  const running = trades.some((t) => t.open);
+  const main = real ?? result?.usd;
+  const tone = main == null ? 'flat' : fusionUsdTone(main);
+
+  const entry = alert.signalEntry ?? alert.entry;
+  const levels = [
+    { label: 'SL', price: alert.signalSl ?? alert.sl, hit: status === 'SL', kind: 'sl' },
+    { label: tr('colEntry'), price: entry, hit: true, kind: 'entry' },
+    { label: 'TP1', price: alert.signalTp1 ?? alert.tp1, hit: best >= 1, kind: 'tp' },
+    { label: 'TP2', price: alert.signalTp2 ?? alert.tp2, hit: best >= 2, kind: 'tp' },
+    { label: 'TP3', price: alert.signalTp3 ?? alert.tp3, hit: best >= 3, kind: 'tp' },
+  ];
+  const badge = status === 'SL' ? tr('alertSlHit')
+    : best ? `${status} ✓${result?.open ? ` · ${tr('resultRunning')}` : ''}`
+      : status === 'NO_DATA' ? tr('resultNoData') : tr('perfLive');
+
   const t = alert.tradeOutcome;
-  const slHit = confirmedSlHit(alert);
-  const slWickOnly = Boolean(t?.slWickOnly && !slHit);
   const summary = fusionPreferLocal(locale, t?.summaryMr, t?.summaryEn);
-  const levelPipSub = (level?: number) => fusionLevelPips(sym, alert.entry, level);
+  const strategy = strategyTitle(alert.signalStrategy ?? alert.learnedStrategy);
+  const scores = [['T', alert.technicalScore], ['N', alert.newsScore], ['S', alert.socialScore]] as const;
 
   return (
-    <article className={`fusion-alert-card-premium ${color}`}>
-      <div className="fusion-alert-shine" aria-hidden />
-      <header className="fusion-alert-head">
-        <div className="fusion-alert-title-block">
-          {strategyName && side !== 'WAIT' ? (
-            <span className="fusion-alert-strategy-title">{strategyName}</span>
-          ) : null}
-          <div className="fusion-alert-symbol-row">
-            <span className="fusion-alert-symbol-icon" aria-hidden>
-              {fusionSymbolEmoji(sym)}
-            </span>
-            <span className="fusion-alert-symbol-name">{sym}</span>
+    <article className={`fac tone-${tone}`}>
+      <header className="fac-head">
+        <span className="fac-icon" aria-hidden>{fusionSymbolEmoji(sym)}</span>
+        <div className="fac-title">
+          <div>
+            <strong>{sym}</strong>
+            <span className={`fusion-side-pill ${side.toLowerCase()}`}>{side}</span>
             <span className="fusion-tf-pill">{alert.timeframe ?? '—'}</span>
           </div>
+          <small>{[formatAlertTime(alert.createdAt), traded ? strategy : undefined].filter(Boolean).join(' · ')}</small>
         </div>
-        <span className={`fusion-side-pill ${color}`}>{side}</span>
-        {alert.createdAt && <time className="fusion-alert-time">{formatAlertTime(alert.createdAt)}</time>}
+        {traded && (
+          <div className="fac-pnl">
+            <strong>{main == null ? '—' : fusionUsd(main)}</strong>
+            <small>
+              {real != null
+                ? <>MT5{running ? ` · ${tr('resultRunning')}` : ''}{result?.usd != null && <> · {tr('resultAlert')} {fusionUsd(result.usd)}</>}</>
+                : main != null ? tr('resultEstimate') : null}
+            </small>
+          </div>
+        )}
       </header>
 
-      {showLevels && (
-        <div className="fusion-alert-levels-grid" role="group" aria-label="Levels">
-          <LevelBox label={tr('colEntry')} value={formatFusionPrice(sym, alert.entry)} kind="entry" />
-          <LevelBox
-            label="SL"
-            value={formatFusionPrice(sym, alert.sl)}
-            sub={levelPipSub(alert.sl)}
-            kind="sl"
-            hit={slHit}
-          />
-          <LevelBox
-            label="TP①"
-            value={formatFusionPrice(sym, alert.tp1)}
-            sub={levelPipSub(alert.tp1)}
-            kind="tp"
-            hit={t?.tp1Hit || !!alert.telegramTp1At}
-          />
-          <LevelBox
-            label="TP②"
-            value={formatFusionPrice(sym, alert.tp2)}
-            sub={levelPipSub(alert.tp2)}
-            kind="tp"
-            hit={t?.tp2Hit || !!alert.telegramTp2At}
-          />
-          <LevelBox
-            label="TP③"
-            value={formatFusionPrice(sym, alert.tp3)}
-            sub={levelPipSub(alert.tp3)}
-            kind="tp"
-            hit={t?.tp3Hit || !!alert.telegramTp3At}
-          />
-        </div>
-      )}
-
-      {t && side !== 'WAIT' && (
-        <div className="fusion-alert-result-block">
-          <div className="fusion-alert-result-head">{tr('alertResultTitle')}</div>
-          {slHit ? (
-            <p className="fusion-alert-hit-badges">
-              <span className="fusion-hit-badge sl">{tr('alertSlHit')}</span>
-            </p>
-          ) : (
-            <>
-              <p className="fusion-alert-hit-badges">
-                <HitChip label="TP①" on={!!t.tp1Hit} />
-                <HitChip label="TP②" on={!!t.tp2Hit} />
-                <HitChip label="TP③" on={!!t.tp3Hit} />
-              </p>
-              {slWickOnly && <p className="fusion-alert-result-summary muted">{tr('alertSlWickOnly')}</p>}
-            </>
-          )}
-          <div className="fusion-alert-pts-row">
-            {slHit && t.slLossPts != null ? (
-              <span>
-                {tr('alertSlLoss')}: <strong>{fusionPointsToPipsLabel(sym, t.slLossPts)}</strong>
-              </span>
-            ) : (
-              <>
-                {t.maxHighPts != null && t.maxHighPts > 0.01 && (
-                  <span>
-                    {tr('alertPtsHigh')}: <strong>{fusionPointsToPipsLabel(sym, t.maxHighPts)}</strong>
-                  </span>
-                )}
-                {t.bestHitPts != null && t.bestHitPts > 0.01 && (
-                  <span>
-                    {tr('alertPtsBest')}: <strong>{fusionPointsToPipsLabel(sym, t.bestHitPts)}</strong>
-                  </span>
-                )}
-                {t.returnFromHighPts != null && t.returnFromHighPts > 0.01 && (
-                  <span>
-                    {tr('alertPtsReturn')}: <strong>{fusionPointsToPipsLabel(sym, t.returnFromHighPts)}</strong>
-                  </span>
-                )}
-              </>
-            )}
+      {traded && entry != null && (
+        <div className="fac-ladder">
+          <div className="fac-rail" aria-hidden>
+            {status === 'SL' && <i className="is-loss" />}
+            {best > 0 && <i className="is-win" style={{ width: `${best * 25}%` }} />}
           </div>
-          {summary ? (
-            <p className="fusion-alert-result-summary">{summary}</p>
-          ) : !slHit && !t.tp1Hit && !t.tp2Hit && !t.tp3Hit ? (
-            <p className="fusion-alert-result-summary muted">{tr('alertLivePending')}</p>
-          ) : null}
+          <ul>
+            {levels.map((level) => (
+              <li key={level.kind + level.label} className={`${level.kind}${level.hit ? ' hit' : ''}`}>
+                <i aria-hidden />
+                <span>{level.label}{level.hit && level.kind !== 'entry' ? (level.kind === 'sl' ? ' ✕' : ' ✓') : ''}</span>
+                <b>{formatFusionPrice(sym, level.price)}</b>
+                <small>{level.kind === 'entry' ? '' : fusionLevelPips(sym, entry, level.price)}</small>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
-      {(alert.technicalScore != null || alert.finalScore != null) && (
-        <div className="fusion-alert-score-row">
-          <ScoreChip label="T" value={alert.technicalScore} />
-          <ScoreChip label="N" value={alert.newsScore} />
-          <ScoreChip label="S" value={alert.socialScore} />
-          {alert.finalScore != null && (
-            <span className="fusion-score-final">
-              {tr('scoreFinal')}: <strong>{alert.finalScore.toFixed(1)}</strong>
-            </span>
-          )}
-        </div>
-      )}
-
-      {(alert.signalStrategy || alert.learnedStrategy) && side !== 'WAIT' && (
-        <p className="fusion-alert-strategy">
-          <span className="fusion-strategy-source-pill">
-            {alert.signalStrategySource === 'journal'
-              ? `${tr('alertStrategyJournal')}${alert.learnedStrategyCount != null ? ` · ${alert.learnedStrategyCount}×` : ''}`
-              : alert.signalStrategySource === 'ai'
-                ? tr('alertStrategyAi')
-                : tr('alertStrategyFusion')}
-          </span>
-        </p>
-      )}
-
-      {(alert.pulseSummary || alert.marketPulse) && (
-        <p className="fusion-alert-summary">{alert.pulseSummary || alert.marketPulse}</p>
-      )}
-      {alert.geminiExplain && <p className="fusion-alert-gemini">{alert.geminiExplain}</p>}
-
-      <footer className="fusion-alert-foot">
-        <span className={`fusion-outcome-badge ${outcome.key}`}>{slHit ? tr('alertSlHit') : outcome.label}</span>
+      <footer className="fac-foot">
+        {traded && <span className={`fac-badge ${status === 'SL' ? 'sl' : best ? 'tp' : 'live'}`}>{badge}</span>}
         {alert.telegramSentAt && <span className="fusion-foot-chip">Telegram ✓</span>}
-        {alert.mt5AutoTradeAt && <span className="fusion-foot-chip">MT5 ✓</span>}
-        {(alert.mt5TradeExecutions ?? []).map((e) => (
-          <span key={e.tradeTicket} className="fusion-foot-chip">
-            Ticket #{e.tradeTicket}
-            {e.tradePending ? ' pending' : ''}
-          </span>
-        ))}
-        {alert.mt5AutoTradeError && (
-          <span className="fusion-foot-chip tone-neg" title={alert.mt5AutoTradeError}>
-            MT5 ✗
-          </span>
-        )}
+        {alert.mt5AutoTradeError
+          ? <span className="fusion-foot-chip tone-neg" title={alert.mt5AutoTradeError}>MT5 ✗</span>
+          : alert.mt5AutoTradeAt && <span className="fusion-foot-chip">MT5 ✓</span>}
+        <details className="fac-details">
+          <summary>{tr('resultDetails')}</summary>
+          <div>
+            <p className="fusion-alert-score-row">
+              {scores.map(([label, value]) => value != null && Number.isFinite(value) && (
+                <span key={label} className={`fusion-score-chip ${scoreTone(value)}`}>{label} {value.toFixed(1)}</span>
+              ))}
+              {alert.finalScore != null && (
+                <span className="fusion-score-final">{tr('scoreFinal')}: <strong>{alert.finalScore.toFixed(1)}</strong></span>
+              )}
+            </p>
+            {traded && t?.maxHighPts != null && t.maxHighPts > 0.01 && (
+              <p>{tr('alertPtsHigh')}: <b>{fusionPointsToPipsLabel(sym, t.maxHighPts)}</b></p>
+            )}
+            {traded && alert.signalStrategySource && (
+              <p>
+                {tr('alertLearnedStrategy')}: {alert.signalStrategySource === 'journal'
+                  ? `${tr('alertStrategyJournal')}${alert.learnedStrategyCount != null ? ` · ${alert.learnedStrategyCount}×` : ''}`
+                  : tr(alert.signalStrategySource === 'ai' ? 'alertStrategyAi' : 'alertStrategyFusion')}
+              </p>
+            )}
+            {trades.map((trade) => (
+              <p key={trade.ticket}>
+                MT5 #{trade.ticket}{trade.accountLogin ? ` · ${trade.accountLogin}` : ''} · {trade.volume} lot · <b>{fusionUsd(trade.usd)}</b>
+                {trade.open ? ` · ${tr('resultRunning')}` : ''}
+              </p>
+            ))}
+            {alert.mt5AutoTradeError && <p>MT5 ✗ {alert.mt5AutoTradeError}</p>}
+            {summary && <p>{summary}</p>}
+            {(alert.pulseSummary || alert.marketPulse) && <p>{alert.pulseSummary || alert.marketPulse}</p>}
+            {alert.geminiExplain && <p className="fusion-alert-gemini">{alert.geminiExplain}</p>}
+          </div>
+        </details>
       </footer>
     </article>
-  );
-}
-
-function HitChip({ label, on }: { label: string; on: boolean }) {
-  return <span className={`fusion-hit-badge${on ? ' on' : ' off'}`}>{on ? `${label} ✓` : `${label} —`}</span>;
-}
-
-function LevelBox({
-  label,
-  value,
-  sub,
-  kind,
-  hit,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  kind: 'entry' | 'sl' | 'tp';
-  hit?: boolean;
-}) {
-  return (
-    <div className={`fusion-level-box ${kind}${hit ? ' hit' : ''}`}>
-      <span className="fusion-level-label">{label}</span>
-      <span className="fusion-level-value">{value}</span>
-      {sub ? <span className="fusion-level-pips">{sub}</span> : null}
-    </div>
-  );
-}
-
-function ScoreChip({ label, value }: { label: string; value?: number }) {
-  if (value == null || !Number.isFinite(value)) return null;
-  return (
-    <span className={`fusion-score-chip ${scoreTone(value)}`}>
-      {label} {value.toFixed(1)}
-    </span>
   );
 }

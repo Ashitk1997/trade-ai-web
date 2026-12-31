@@ -24,6 +24,16 @@ export function fusionPointsToPipsLabel(symbol: string | undefined, points?: num
   return `${sign}${priceDifferenceToPips(sym, points).toFixed(1)} pips`;
 }
 
+/** "+$12.40", "−$5.30". */
+export function fusionUsd(value: number): string {
+  const text = `$${Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return value > 0 ? `+${text}` : value < 0 ? `−${text}` : text;
+}
+
+export function fusionUsdTone(value: number): 'up' | 'down' | 'flat' {
+  return value > 0 ? 'up' : value < 0 ? 'down' : 'flat';
+}
+
 export function fusionSymbolEmoji(symbol: string | undefined): string {
   if (symbol === 'XAUUSD') return '🥇';
   if (symbol === 'BTCUSD') return '₿';

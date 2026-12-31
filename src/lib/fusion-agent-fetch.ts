@@ -47,6 +47,19 @@ export type FusionAlert = {
   signalStrategy?: string;
   signalStrategySource?: string;
   tradeOutcome?: FusionTradeOutcome;
+  signalEntry?: number;
+  signalSl?: number;
+  signalTp1?: number;
+  signalTp2?: number;
+  signalTp3?: number;
+  /** Highest target reached before the SL; USD on 0.01 lot with the usual spread taken off. */
+  result?: {
+    status: 'LIVE' | 'TP1' | 'TP2' | 'TP3' | 'SL' | 'NO_DATA';
+    open: boolean;
+    points?: number;
+    usd?: number;
+    endedAt?: string;
+  };
   telegramSentAt?: string;
   telegramTp1At?: string;
   telegramTp2At?: string;
@@ -55,6 +68,54 @@ export type FusionAlert = {
   mt5AutoTradeError?: string;
   mt5TradeExecutions?: FusionMt5Execution[];
   createdAt?: string;
+};
+
+export type FusionAlertFilter = {
+  /** Calendar days in IST with today as the last; 0 = all. */
+  days?: number;
+  timeframe?: string;
+  side?: string;
+};
+
+export type FusionPnlSummary = {
+  trades: number;
+  wins: number;
+  losses: number;
+  winRate: number | null;
+  netUsd: number;
+  profitFactor: number | null;
+  avgWin: number | null;
+  avgLoss: number | null;
+};
+
+type FusionPnlDays = { daily: { day: string; trades: number; net: number; cumulative: number }[] };
+
+export type FusionMt5Trade = {
+  alertId: string;
+  ticket: number;
+  accountLogin?: string;
+  side: string;
+  volume: number;
+  usd: number;
+  open: boolean;
+  settled: boolean;
+};
+
+export type FusionPerformance = {
+  mt5: FusionPnlSummary & FusionPnlDays & { openTrades: number; openUsd: number; unsettled: number };
+  alerts: FusionPnlSummary & FusionPnlDays & { counts: Record<'TP1' | 'TP2' | 'TP3' | 'SL' | 'LIVE' | 'NO_DATA', number> };
+  withoutQuietHours: { from: number; to: number; mt5: FusionPnlSummary; alerts: FusionPnlSummary };
+  trades: FusionMt5Trade[];
+};
+
+const alertQuery = (filter: FusionAlertFilter, limit?: number) => {
+  const query = new URLSearchParams();
+  if (limit) query.set('limit', String(limit));
+  if (filter.days) query.set('days', String(filter.days));
+  if (filter.timeframe) query.set('timeframe', filter.timeframe);
+  if (filter.side) query.set('side', filter.side);
+  const text = query.toString();
+  return text ? `?${text}` : '';
 };
 
 export type FusionMt5Execution = {
@@ -472,8 +533,8 @@ async function fusionFetch<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const fusionAgentApi = {
   status: () => fusionFetch<FusionStatus>('/status'),
-  alerts: (symbol?: string) =>
-    fusionFetch<FusionAlert[]>(`/alerts${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ''}`),
+  alerts: (filter: FusionAlertFilter = {}, limit = 50) => fusionFetch<FusionAlert[]>(`/alerts${alertQuery(filter, limit)}`),
+  alertPerformance: (filter: FusionAlertFilter = {}) => fusionFetch<FusionPerformance>(`/alerts/performance${alertQuery(filter)}`),
   runScan: () =>
     fusionFetch<{ created: number; marketPulse: string; marketBias: FusionMarketBias }>(
       '/alerts/run',
