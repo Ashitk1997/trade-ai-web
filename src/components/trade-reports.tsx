@@ -12,7 +12,7 @@ type StrategyBucket = {
   losses: number;
   pips: number;
   usd: number;
-  inr: number;
+  inr?: number;
 };
 
 type TradeRow = {
@@ -32,7 +32,7 @@ type TradeRow = {
   slHit: boolean;
   pips: number;
   usd: number;
-  inr: number;
+  inr?: number;
   /** Best price while open, and what it would have made there. Not on older trades. */
   highPrice?: number;
   highPips?: number;
@@ -42,13 +42,14 @@ type TradeRow = {
 };
 type Report = {
   period: Period;
-  usdInr: number;
+  /** Live rate; missing, like every `inr`, when none is known. */
+  usdInr?: number;
   pipRule: string;
   trades: TradeRow[];
   byStrategy?: StrategyBucket[];
   totals: {
-    trades: number; wins: number; losses: number; pips: number; usd: number; inr: number;
-    high?: { trades: number; pips: number; usd: number; inr: number; missedUsd: number };
+    trades: number; wins: number; losses: number; pips: number; usd: number; inr?: number;
+    high?: { trades: number; pips: number; usd: number; inr?: number; missedUsd: number };
   };
   message?: string;
 };
@@ -59,9 +60,12 @@ function money(value: number) {
   return value.toFixed(2);
 }
 
+function inrText(value?: number) {
+  return value === undefined ? '—' : money(value);
+}
+
 export function TradeReports() {
   const [period, setPeriod] = useState<Period>('day');
-  const [usdInr, setUsdInr] = useState('84');
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -83,8 +87,7 @@ export function TradeReports() {
     setLoading(true);
     setError('');
     try {
-      const rate = Number(usdInr) > 0 ? usdInr : '84';
-      const response = await fetch(`/api/auto-trade/reports?period=${period}&usdInr=${encodeURIComponent(rate)}`, { cache: 'no-store' });
+      const response = await fetch(`/api/auto-trade/reports?period=${period}`, { cache: 'no-store' });
       const payload = (await response.json()) as Report;
       if (!response.ok) {
         setError(payload.message ?? 'Could not load the report.');
@@ -96,7 +99,7 @@ export function TradeReports() {
     } finally {
       setLoading(false);
     }
-  }, [period, usdInr]);
+  }, [period]);
 
   useEffect(() => {
     void load();
@@ -116,12 +119,8 @@ export function TradeReports() {
         </div>
       </div>
       <p className="manual-trade-note">
-        Pips use symbol grid (XAU 0.1 · JPY 0.01 · FX 0.0001). USD P/L scales with lots. INR = USD × rate below.
+        Pips use symbol grid (XAU 0.1 · JPY 0.01 · FX 0.0001). USD P/L scales with lots. INR uses today’s live USD rate.
       </p>
-      <label className="report-rate">
-        USD → INR
-        <input value={usdInr} onChange={(event) => setUsdInr(event.target.value)} inputMode="decimal" />
-      </label>
       {error && <p className="broker-alert" role="alert">{error}</p>}
       {loading && !report ? (
         <div className="open-positions-loading"><LoaderCircle size={16} className="spin" /> Loading report…</div>
@@ -145,7 +144,7 @@ export function TradeReports() {
                         <td>{row.wins} / {row.losses}</td>
                         <td className={row.pips >= 0 ? 'pos' : 'neg'}>{money(row.pips)}</td>
                         <td className={row.usd >= 0 ? 'pos' : 'neg'}>{money(row.usd)}</td>
-                        <td className={row.inr >= 0 ? 'pos' : 'neg'}>{money(row.inr)}</td>
+                        <td className={row.usd >= 0 ? 'pos' : 'neg'}>{inrText(row.inr)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -157,10 +156,10 @@ export function TradeReports() {
             <article className="metric-panel"><div className="metric-top"><span>TRADES</span></div><strong>{report?.totals.trades ?? 0}</strong><small>{report?.totals.wins ?? 0} wins · {report?.totals.losses ?? 0} losses</small></article>
             <article className="metric-panel"><div className="metric-top"><span>PIPS</span></div><strong>{money(report?.totals.pips ?? 0)}</strong><small>XAU 0.1 · JPY 0.01 · FX 0.0001 / pip</small></article>
             <article className="metric-panel"><div className="metric-top"><span>USD</span></div><strong>{money(report?.totals.usd ?? 0)}</strong><small>Total profit and loss</small></article>
-            <article className="metric-panel"><div className="metric-top"><span>INR</span></div><strong>{money(report?.totals.inr ?? 0)}</strong><small>At {report?.usdInr ?? usdInr} per dollar</small></article>
+            <article className="metric-panel"><div className="metric-top"><span>INR</span></div><strong>{inrText(report?.totals.inr)}</strong><small>{report?.usdInr ? `$1 = ₹${report.usdInr.toFixed(2)} (live)` : 'USD/INR rate not available now'}</small></article>
             {report?.totals.high ? (
               <>
-                <article className="metric-panel"><div className="metric-top"><span>HIGH P&amp;L</span></div><strong className="pos">{money(report.totals.high.usd)} USD</strong><small>{money(report.totals.high.pips)} pips · ₹{money(report.totals.high.inr)} · held to the best price</small></article>
+                <article className="metric-panel"><div className="metric-top"><span>HIGH P&amp;L</span></div><strong className="pos">{money(report.totals.high.usd)} USD</strong><small>{money(report.totals.high.pips)} pips · ₹{inrText(report.totals.high.inr)} · held to the best price</small></article>
                 <article className="metric-panel"><div className="metric-top"><span>MISSED PROFIT</span></div><strong>{money(report.totals.high.missedUsd)} USD</strong><small>High P&amp;L − P&amp;L · {report.totals.high.trades} trades</small></article>
               </>
             ) : null}
@@ -186,7 +185,7 @@ export function TradeReports() {
                     <td>{row.slHit ? 'SL' : row.exitReason}</td>
                     <td className={row.pips >= 0 ? 'pos' : 'neg'}>{money(row.pips)}</td>
                     <td className={row.usd >= 0 ? 'pos' : 'neg'}>{money(row.usd)}</td>
-                    <td className={row.inr >= 0 ? 'pos' : 'neg'}>{money(row.inr)}</td>
+                    <td className={row.usd >= 0 ? 'pos' : 'neg'}>{inrText(row.inr)}</td>
                     <td>{row.highPrice === undefined ? '—' : `${row.highPrice} · ${money(row.highPips ?? 0)} pips`}</td>
                     <td className="pos">{row.highUsd === undefined ? '—' : money(row.highUsd)}</td>
                   </tr>

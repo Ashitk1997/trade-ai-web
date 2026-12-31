@@ -2,7 +2,7 @@
 
 import { FormEvent, Fragment, useEffect, useMemo, useState } from 'react';
 import { FileDown, ImageDown, LoaderCircle } from 'lucide-react';
-import { DataWarning, RealisticResult, type RealisticSummary } from './realistic-result';
+import { DataWarning } from './data-warning';
 import { downloadBacktestImage, downloadBacktestPdf } from '@/lib/backtest-report-download';
 import {
   buildCandlestickSheetModel,
@@ -78,14 +78,14 @@ type CandlestickBacktestTrade = {
 
 type CandlestickBacktestSummary = {
   market?: string;
+  /** Live rupees for a dollar; missing when no rate is known. */
+  usdInr?: number;
   dataSource?: string;
   instrumentKey?: string;
   symbol?: string;
   fromDate?: string;
   toDate?: string;
   barsUsed?: number;
-  realistic?: RealisticSummary;
-  realisticNote?: string;
   dataWarning?: string;
   report: {
     totalTrades: number;
@@ -154,7 +154,6 @@ type TradeRow = {
   tp3Hit?: boolean;
   challengeDay?: number;
   challengeLots?: number;
-  realistic?: { exit: string; exitPrice: number; netPoints: number; pnlUsd: number; pnlInr: number };
 };
 
 type Report = {
@@ -171,7 +170,6 @@ type Report = {
   profitProtection?: { mode: 'AUTO' | 'TELEGRAM' };
   exitResults?: Array<{ exitMode: string; summary: Report['summary']; trades: TradeRow[] }>;
   historyNote: string;
-  realisticNote?: string;
   dataWarning?: string;
   challengePlan?: {
     tier?: ChallengeCapitalTier;
@@ -226,7 +224,6 @@ type Report = {
     slHits?: number;
     targetLabels?: string[];
     targetHits?: number[];
-    realistic?: RealisticSummary;
   };
   trades: TradeRow[];
 };
@@ -312,7 +309,7 @@ type PerformanceSheetTrade = Pick<
   | 'tp2Hit'
   | 'tp3Hit'
   | 'stopGap'
-> & Partial<Pick<TradeRow, 'tp1' | 'tp2' | 'tp3' | 'tp4' | 'maxFavorablePrice' | 'maxFavorablePoints' | 'targetsTouched' | 'realistic'>>;
+> & Partial<Pick<TradeRow, 'tp1' | 'tp2' | 'tp3' | 'tp4' | 'maxFavorablePrice' | 'maxFavorablePoints' | 'targetsTouched'>>;
 
 function normalizeCandlestickOutcome(
   outcome?: string,
@@ -387,7 +384,6 @@ export function BacktestScreen() {
   /** When exit = ALL, which TP sheet to show (API returns four; UI shows one at a time). */
   const [reportSheet, setReportSheet] = useState<BacktestExitChoice>('ALL');
   const [report, setReport] = useState<Report | null>(null);
-  const [backtestUsdInr, setBacktestUsdInr] = useState(84);
   const [candlestickSummary, setCandlestickSummary] = useState<CandlestickBacktestSummary | null>(null);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState<'pdf' | 'image' | ''>('');
@@ -572,7 +568,6 @@ export function BacktestScreen() {
       }
       const nextReport = payload as Report;
       setReport(nextReport);
-      if (nextReport.usdInr > 1) setBacktestUsdInr(nextReport.usdInr);
       const sheets = nextReport.exitResults?.map((row) => row.exitMode) ?? [];
       if (backtestExitMode === 'ALL' && sheets.length > 1) {
         setReportSheet('ALL');
@@ -607,7 +602,7 @@ export function BacktestScreen() {
       symbol: candlestickSummary.symbol ?? symbol.trim(),
       timeframe: timeframeLabel,
       lots: Number.isFinite(lotsNum) && lotsNum > 0 ? lotsNum : 0.01,
-      usdInr: backtestUsdInr,
+      usdInr: candlestickSummary.usdInr ?? 1,
       market: candlestickSummary.market === 'INDIA' ? 'INDIA' : 'FOREX',
       dataSource: candlestickSummary.dataSource ?? 'MT5',
       barsUsed: candlestickSummary.barsUsed,
@@ -617,7 +612,6 @@ export function BacktestScreen() {
       trades: toCandlestickTradeRows(candlestickSummary.trades),
     });
   }, [
-    backtestUsdInr,
     candlestickStrategyName,
     candlestickSummary,
     fromDate,
@@ -635,9 +629,7 @@ export function BacktestScreen() {
       const sheet = candlestickToBacktestDownload(candlestickSheet, rangeLabel);
       const model = {
         ...sheet,
-        realisticNote: candlestickSummary?.realisticNote,
         dataWarning: candlestickSummary?.dataWarning,
-        sections: sheet.sections.map((section) => ({ ...section, summary: { ...section.summary, realistic: candlestickSummary?.realistic } })),
       };
       setExporting(kind);
       setError('');
@@ -667,12 +659,11 @@ export function BacktestScreen() {
               : 'TP1 / TP2 / TP3 / ladder (all TP)')
             : `${backtestExitMode} only`,
         historyNote: report.profitProtection
-          ? `${report.historyNote}${report.usdInr <= 1 ? ' INR P/L unavailable: no USD/INR exchange rate was supplied.' : ''}`
+          ? report.historyNote
           : `${report.historyNote} One report: TP touches logged; P/L uses the highest target reached (else SL).`,
-        realisticNote: report.realisticNote,
         dataWarning: report.dataWarning,
         usdInr: report.usdInr,
-        suppressInr: Boolean(report.profitProtection && report.usdInr <= 1),
+        suppressInr: report.usdInr <= 1,
         lots: report.lots,
         ema200: strategyId === 'EMA_200_CROSS',
         sections: reportSections.map((view) => ({
@@ -723,7 +714,7 @@ export function BacktestScreen() {
     : null);
   const contractOzPerLot = candlestickSheet?.contractOzPerLot ?? String(XAU_OZ_PER_LOT);
   const suppressInrPnl = Boolean(
-    (report?.profitProtection && report.usdInr <= 1) || candlestickSheet?.suppressInr,
+    report ? report.usdInr <= 1 : candlestickSheet?.suppressInr,
   );
   const inrPnl = (value: number) => (suppressInrPnl ? '—' : formatInrPnl(value));
 
@@ -933,9 +924,11 @@ export function BacktestScreen() {
               {`Max SL tested: strategy SL, at most ${reportStopLoss} price points from entry.`}
             </p>
           ) : null}
-          {suppressInrPnl && report?.profitProtection ? (
-            <p className="bt-note">INR P/L unavailable: no USD/INR exchange rate was supplied.</p>
-          ) : null}
+          <p className="bt-note">
+            {suppressInrPnl
+              ? 'INR P/L is not shown: the USD/INR rate is not available now.'
+              : `INR P/L uses today’s live rate: $1 = ₹${activeReport.usdInr.toFixed(2)}.`}
+          </p>
           {report?.profitProtection && reportSections.length > 1 ? (
             <p className="bt-note">
               TP1 / TP2 / TP3 tabs assume a fixed exit at that target or SL (no profit protection). The &quot;All TP&quot; tab uses your protection settings.
@@ -971,14 +964,10 @@ export function BacktestScreen() {
             const performanceGroups = groupTradesByDay(view.trades);
             const grandTotalUsd = summary.pnlUsd;
             const grandTotalInr = summary.pnlInr;
-            const realistic = report ? (view.summary as Report['summary']).realistic : candlestickSummary?.realistic;
-            const realColumn = view.trades.some((trade) => (trade as TradeRow).realistic);
             return (
           <Fragment key={view.exitMode}>
           {reportSections.length > 1 ? <h3 className="bt-note">{backtestExitSectionTitle(view.exitMode)}</h3> : null}
           <DataWarning text={report ? report.dataWarning : candlestickSummary?.dataWarning} />
-          <RealisticResult result={realistic} original={summary} note={report ? report.realisticNote : candlestickSummary?.realisticNote} />
-          {realistic ? <h3 className="bt-note">Original backtest</h3> : null}
           <div className="bt-metrics">
             <article><span>Points</span><strong className={summary.grossPoints >= 0 ? 'pos' : 'neg'}>{points(summary.grossPoints)}</strong></article>
             <article><span>Win pts / loss pts</span><strong>{points(summary.winPoints)} / {points(summary.lossPoints)}</strong></article>
@@ -1110,7 +1099,6 @@ export function BacktestScreen() {
                     <th>Pips</th>
                     <th>P&L ($)</th>
                     <th>P&L (₹)</th>
-                    {realColumn ? <th>Realistic P&L ($)</th> : null}
                     <th>Max profit (before exit)</th>
                     <th>Status</th>
                   </tr>
@@ -1156,11 +1144,6 @@ export function BacktestScreen() {
                               <td className={ptsClass}>{formatTradePipsFromPoints(trade.grossPoints, activeReport.symbol)}</td>
                               <td className={usdClass}>{formatUsdPnl(trade.pnlUsd)}</td>
                               <td className={inrClass}>{inrPnl(trade.pnlInr)}</td>
-                              {realColumn ? (
-                                <td className={(trade.realistic?.pnlUsd ?? 0) > 0 ? 'pos' : (trade.realistic?.pnlUsd ?? 0) < 0 ? 'neg' : ''} title={trade.realistic ? `Exit at ${formatTradePrice(trade.realistic.exitPrice)}` : undefined}>
-                                  {!trade.realistic ? '—' : trade.realistic.exit === 'OPEN' ? 'Running' : formatUsdPnl(trade.realistic.pnlUsd)}
-                                </td>
-                              ) : null}
                               <td>{formatMaxFavorable(trade)}</td>
                               <td>{formatBacktestTradeStatus(trade.exit, trade)}</td>
                             </tr>
@@ -1170,7 +1153,6 @@ export function BacktestScreen() {
                           <td colSpan={16}>{sheetDay} day total</td>
                           <td className={dayUsd > 0 ? 'pos' : dayUsd < 0 ? 'neg' : ''}>{formatUsdPnl(dayUsd)}</td>
                           <td className={dayInr > 0 ? 'pos' : dayInr < 0 ? 'neg' : ''}>{inrPnl(dayInr)}</td>
-                          {realColumn ? <td>{formatUsdPnl(dayTrades.reduce((sum, row) => sum + (row.realistic && row.realistic.exit !== 'OPEN' ? row.realistic.pnlUsd : 0), 0))}</td> : null}
                           <td />
                           <td />
                         </tr>
@@ -1185,7 +1167,6 @@ export function BacktestScreen() {
                     <td className={grandTotalInr > 0 ? 'pos' : grandTotalInr < 0 ? 'neg' : ''}>
                       {inrPnl(grandTotalInr)}
                     </td>
-                    {realColumn ? <td>{realistic ? formatUsdPnl(realistic.pnlUsd) : '—'}</td> : null}
                     <td />
                     <td />
                   </tr>
@@ -1197,7 +1178,6 @@ export function BacktestScreen() {
                     <td className={grandTotalInr > 0 ? 'pos' : grandTotalInr < 0 ? 'neg' : ''}>
                       {inrPnl(grandTotalInr)}
                     </td>
-                    {realColumn ? <td>{realistic ? formatUsdPnl(realistic.pnlUsd) : '—'}</td> : null}
                     <td />
                     <td />
                   </tr>
