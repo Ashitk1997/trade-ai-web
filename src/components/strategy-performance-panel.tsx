@@ -5,13 +5,13 @@ import Link from 'next/link';
 import { BarChart3, CalendarDays, ChartScatter, LoaderCircle, Lock, Table2 } from 'lucide-react';
 import { forexStrategyRows, type ForexStrategyRow } from '@/lib/forex-strategy-rows';
 import type { AdviceStrategy } from '@/lib/result-advice';
-import { byResult, byWinRate, dayText, resultAs, type ResultKind, usdAtMicroLot, usdText, type PeriodCell, type StrategyPerformance } from '@/lib/strategy-performance';
+import { byResult, byWinRate, dayText, usdAtMicroLot, usdText, type PeriodCell, type StrategyPerformance } from '@/lib/strategy-performance';
 import { BacktestVersus, factorText, StrategyHeatmap, StrategyMap, StrategyRace } from './strategy-charts';
 import { sortRows, SortTh, type Sort } from './sortable-table';
 
 type Market = 'india' | 'forex' | 'gold';
 const TAB: Record<Market, string> = { india: 'India · index options', forex: 'Forex · candlestick', gold: 'Gold · strategies' };
-type Column = 'name' | 'market' | 'trades' | 'winRate' | 'profitFactor' | 'net' | 'extra' | 'real' | 'drawdown' | 'running' | 'ownTrades' | 'ownWinRate' | 'ownNet';
+type Column = 'name' | 'market' | 'trades' | 'winRate' | 'profitFactor' | 'net' | 'extra' | 'drawdown' | 'running' | 'ownTrades' | 'ownWinRate' | 'ownNet';
 type Preset = 'D7' | 'D30' | 'D91' | 'D365' | 'CUSTOM';
 /** The same for every market. Gold has only three months of backtest; the line under the dates says so. */
 const PRESETS: Array<{ id: Preset; label: string; days: number }> = [
@@ -34,8 +34,6 @@ type Row = {
   id: string; key: string; name: string; side: string; market: string; timeframe: string; trades: number; winRate: number; profitFactor: number | null;
   net: string; netValue: number; extra: string; extraValue?: number; drawdown: string; drawdownValue: number;
   cells?: PeriodCell[];
-  /** Dollars of the realistic result for 0.01 lot. */
-  real?: number;
   /** The user's own closed trades of the same dates (gold). */
   mine?: ForexStrategyRow;
 };
@@ -57,7 +55,6 @@ export function StrategyPerformancePanel({ links }: { links: Record<Market, { hr
   const [filter, setFilter] = useState('ALL');
   const [all, setAll] = useState(false);
   const [view, setView] = useState<'chart' | 'table'>('chart');
-  const [kind, setKind] = useState<ResultKind>('original');
   const [chosen, setChosen] = useState<string | null>(null);
   const [picked, setPicked] = useState<Sort<Column> | null>(null);
   const sort: Sort<Column> = picked ?? { key: market === 'india' ? 'profitFactor' : 'winRate', down: true };
@@ -120,8 +117,8 @@ export function StrategyPerformancePanel({ links }: { links: Record<Market, { hr
         net: `${signed(r.netPoints)} pts`, netValue: r.netPoints, extra: r.estimateInr === undefined ? '—' : rupees(r.estimateInr), extraValue: r.estimateInr,
         drawdown: `${num(r.maxDrawdownPoints)} pts`, drawdownValue: r.maxDrawdownPoints, cells: r.cells,
       }))
-      : ((market === 'gold' ? data?.forexEngine?.rows : data?.forex?.rows) ?? []).map((row) => ({ ...resultAs(row, kind), real: row.realistic && usdAtMicroLot(row.symbol, row.realistic.netPips) })).map((r) => ({
-        id: r.strategyId, real: r.real, mine: mine.get(r.strategyId), key: `${r.strategyId}-${r.symbol}`, name: r.name, side: r.side, market: r.symbol, timeframe: r.timeframe,
+      : ((market === 'gold' ? data?.forexEngine?.rows : data?.forex?.rows) ?? []).map((r) => ({
+        id: r.strategyId, mine: mine.get(r.strategyId), key: `${r.strategyId}-${r.symbol}`, name: r.name, side: r.side, market: r.symbol, timeframe: r.timeframe,
         trades: r.trades, winRate: r.winRate, profitFactor: r.profitFactor,
         net: `${signed(r.netPips)} pips`, netValue: r.netPips, extra: usdText(usdAtMicroLot(r.symbol, r.netPips)), extraValue: usdAtMicroLot(r.symbol, r.netPips), drawdown: `${num(r.maxDrawdownPips)} pips`, drawdownValue: r.maxDrawdownPips, cells: r.cells,
       }));
@@ -150,17 +147,14 @@ export function StrategyPerformancePanel({ links }: { links: Record<Market, { hr
         case 'profitFactor': return r.profitFactor ?? Infinity;
         case 'net': return r.netValue;
         case 'extra': return r.extraValue;
-        case 'real': return r.real;
         case 'drawdown': return r.drawdownValue;
       }
     }, picked.down);
-  }, [data, market, filter, picked, own, running, names, kind]);
+  }, [data, market, filter, picked, own, running, names]);
 
   const set = market === 'gold' ? data?.forexEngine : data?.[market];
   const markets = useMemo(() => (market === 'gold' ? ['XAUUSD'] : [...new Set(market === 'india'
     ? (data?.india?.rows ?? []).map((r) => r.underlying) : (data?.forex?.rows ?? []).map((r) => r.symbol))]), [data, market]);
-  const hasRealistic = market !== 'india' && Boolean((market === 'gold' ? data?.forexEngine : data?.forex)?.rows.some((row) => row.realistic));
-  const realColumn = hasRealistic && kind === 'original';
   const chart = view === 'chart';
   const traded = rows.filter((row) => row.trades > 0).sort((a, b) => b.netValue - a.netValue);
   const lines = all ? traded : traded.slice(0, LINES);
@@ -232,23 +226,9 @@ export function StrategyPerformancePanel({ links }: { links: Record<Market, { hr
               </button>
             ))}
           </span>
-          {hasRealistic ? (
-            <span className="spf-view" role="group" aria-label="Result">
-              {([['original', 'Original backtest'], ['realistic', 'Realistic result']] as const).map(([id, label]) => (
-                <button key={id} type="button" aria-pressed={kind === id} className={kind === id ? 'spf-chip spf-chip-on' : 'spf-chip'} onClick={() => setKind(id)}>{label}</button>
-              ))}
-            </span>
-          ) : null}
           <LoaderCircle size={14} className="spin" aria-hidden style={{ visibility: loading ? 'visible' : 'hidden' }} />
         </div>
         <p className="spf-when" role="status">{when || (loading ? 'Loading…' : '')}</p>
-        {hasRealistic ? (
-          <p className="spf-when">
-            {kind === 'realistic'
-              ? 'Realistic: the same entries, but each trade is followed on smaller candles and pays the spread. This is closer to what auto trade can earn.'
-              : 'The original backtest can show too much profit on strategies with a trailing SL. Compare it with the realistic result.'}
-          </p>
-        ) : null}
       </div>
       {showOwn && ownError ? <p className="form-error">Your own trades: {ownError}</p> : null}
       {error ? <p className="form-error">{error}</p> : null}
@@ -281,7 +261,6 @@ export function StrategyPerformancePanel({ links }: { links: Record<Market, { hr
                     <dl>
                       <div><dt>Net</dt><dd>{detail.net}</dd></div>
                       <div><dt>{market === 'india' ? 'Est. ₹ (2 lots)' : 'P&L $ (0.01 lot)'}</dt><dd>{detail.extra}</dd></div>
-                      {realColumn ? <div><dt>Realistic $ (0.01 lot)</dt><dd>{usdText(detail.real)}</dd></div> : null}
                       <div><dt>Win rate</dt><dd>{detail.trades ? `${detail.winRate.toFixed(1)}%` : '—'}</dd></div>
                       <div><dt>Profit factor</dt><dd>{factorText(detail)}</dd></div>
                       <div><dt>Trades</dt><dd>{detail.trades}</dd></div>
@@ -319,7 +298,6 @@ export function StrategyPerformancePanel({ links }: { links: Record<Market, { hr
                   <SortTh id="profitFactor" label="Profit factor" sort={sort} onSort={setPicked} />
                   <SortTh id="net" label="Net" sort={sort} onSort={setPicked} />
                   <SortTh id="extra" label={market === 'india' ? 'Est. ₹ (2 lots)' : 'P&L $ (0.01 lot)'} sort={sort} onSort={setPicked} />
-                  {realColumn ? <SortTh id="real" label="Realistic $" sort={sort} onSort={setPicked} /> : null}
                   <SortTh id="drawdown" label="Max drawdown" sort={sort} onSort={setPicked} />
                   {showOwn ? <>
                     <SortTh id="running" label="Auto trade" sort={sort} onSort={setPicked} />
@@ -348,7 +326,6 @@ export function StrategyPerformancePanel({ links }: { links: Record<Market, { hr
                     <td>{!r.trades ? '—' : r.profitFactor === null ? '∞' : r.profitFactor.toFixed(2)}</td>
                     <td style={{ color: r.netValue > 0 ? 'var(--mint)' : r.netValue < 0 ? 'var(--red)' : undefined }}>{r.net}</td>
                     <td style={market === 'india' || r.extra === '—' ? undefined : { color: r.netValue > 0 ? 'var(--mint)' : r.netValue < 0 ? 'var(--red)' : undefined }}>{r.extra}</td>
-                    {realColumn ? <td style={{ color: (r.real ?? 0) > 0 ? 'var(--mint)' : (r.real ?? 0) < 0 ? 'var(--red)' : undefined }}>{usdText(r.real)}</td> : null}
                     <td>{r.drawdown}</td>
                     {showOwn ? <>
                       <td><span className={`rdb-state${r.mine?.running ? ' rdb-state-up' : ''}`}>{r.mine?.running ? 'On' : 'Off'}</span></td>
@@ -366,7 +343,7 @@ export function StrategyPerformancePanel({ links }: { links: Record<Market, { hr
           <div className="spf-foot">
             <span className="ia-muted">
               {market === 'india' ? '₹ estimated from India VIX, after charges' : market === 'gold' ? 'XAUUSD, MT5 candles, each strategy on its own timeframe and default exit' : 'Hourly candles from MT5'}
-              {market === 'india' ? '' : ` · $ for a fixed 0.01 lot, ${kind === 'realistic' && hasRealistic ? 'after' : 'before'} spread`}
+              {market === 'india' ? '' : ' · $ for a fixed 0.01 lot, before spread'}
               {showOwn ? ' · Your trades: all symbols, demo and real accounts together. Live results are usually lower than the backtest' : ''}
               {data ? ` · ${data.note}` : ''}
             </span>
