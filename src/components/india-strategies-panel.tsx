@@ -10,7 +10,7 @@ import {
 } from '@/lib/india-strategies';
 import { indiaApi } from '@/lib/india-auto-trade';
 import {
-  addForEach, combos, joinResults, picksProblem, raisedNote, readIndexPicks, readStrategyPicks, rowBody, type Combo,
+  addForEach, changeEach, combos, joinResults, picksProblem, raisedNote, readIndexPicks, readStrategyPicks, rowBody, type Combo,
 } from '@/lib/india-index-picks';
 import { useOwnerAccess } from '@/lib/owner-access';
 import { parseGroupList, tgFetchJson } from '@/lib/telegram-group-signals-fetch';
@@ -20,6 +20,7 @@ import { Card } from './india-auto-trade-panel';
 import { YearResultBox, YearSortSelect } from './year-result';
 import { sortByYear, useYearResults, YEAR_NOTES, type YearResult, type YearSort } from '@/lib/year-results';
 import { TelegramOnly } from './telegram-only';
+import { BulkLine } from './india-bulk';
 import { TelegramChatSelect, type TelegramChat } from './telegram-chat-select';
 
 const REFRESH_MS = 10_000;
@@ -114,6 +115,21 @@ export function IndiaStrategiesPanel() {
     }
   }
 
+  /** One change on many strategies at once. */
+  async function changeAll<T>(rows: T[], nameOf: (row: T) => string, send: (row: T) => Promise<unknown>, done: string) {
+    setBusy(true);
+    setActionError('');
+    setNotice('');
+    try {
+      const result = await changeEach(rows, nameOf, send, done);
+      await load();
+      setNotice(result.notice);
+      setActionError(result.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!data) {
     return loadError
       ? <p className="form-error">{loadError}</p>
@@ -121,6 +137,13 @@ export function IndiaStrategiesPanel() {
   }
 
   const on = data.settings.filter((row) => row.enabled).length;
+  const alertName = (row: AlertSetting) => `${row.strategyName} ${row.underlying}`;
+  const setAlerts = (enabled: boolean) => void changeAll(
+    data.settings.filter((row) => row.enabled !== enabled), alertName, (row) => api(`settings/${row.id}`, 'PATCH', { enabled }), enabled ? 'Alerts on' : 'Alerts off',
+  );
+  const setFree = (sendFree: boolean) => void changeAll(
+    data.settings.filter((row) => (row.sendFree !== false) !== sendFree), alertName, (row) => api(`settings/${row.id}`, 'PATCH', { sendFree }), sendFree ? 'Free group on' : 'Free group off',
+  );
   const live = data.signals.filter((s) => s.status === 'WAITING' || s.status === 'OPEN').length;
   const chatSet = Boolean(data.channel.telegramChatId);
   const tabs: { id: Tab; label: string; count?: number }[] = [
@@ -189,6 +212,22 @@ export function IndiaStrategiesPanel() {
               <p className="ia-empty">No alert yet. Pick a strategy, an index and a timeframe in the form.</p>
             ) : (
               <div className="ia-rows">
+                {data.settings.length > 1 ? (
+                  <div className="ia-bulk">
+                    <BulkLine
+                      label="Alerts" on={on} total={data.settings.length} startable={data.planAllowed ? undefined : 0} busy={busy} onSet={setAlerts}
+                      confirmOff="No new alert is found until you switch them on again, and setups that still wait for their entry are cancelled. Open alerts are followed to their exit."
+                    />
+                    {data.channel.freeChatId ? (
+                      <TelegramOnly>
+                        <BulkLine
+                          label="Free group" note="for trades entered from now on" on={data.settings.filter((row) => row.sendFree !== false).length}
+                          total={data.settings.length} busy={busy} onSet={setFree}
+                        />
+                      </TelegramOnly>
+                    ) : null}
+                  </div>
+                ) : null}
                 {data.settings.map((row) => (
                   <AlertRow key={row.id} row={row} data={data} busy={busy} act={act} groups={groups ?? []} />
                 ))}
@@ -262,7 +301,7 @@ function AlertRow({ row, data, busy, act, groups }: {
             {data.channel.freeChatId ? (
               <button
                 type="button" className={`ins-free-chip ${row.sendFree !== false ? 'ins-free-on' : ''}`} disabled={busy}
-                aria-pressed={row.sendFree !== false} title="Entries also go to the free group (no SL or targets)"
+                aria-pressed={row.sendFree !== false} title={row.sendFree !== false ? 'On: entries also go to the free group. Click to switch it off.' : 'Off: nothing goes to the free group. Click to switch it on.'}
                 onClick={() => void act(`settings/${row.id}`, 'PATCH', { sendFree: row.sendFree === false })}
               >
                 Free {row.sendFree !== false ? 'on' : 'off'}

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type CSSProperties, type FormEvent, t
 import Link from 'next/link';
 import { LoaderCircle, Octagon, Plug, Plus, Settings, ShieldAlert, Sparkles, Trash2, Zap } from 'lucide-react';
 import {
-  exitText, indiaApi as api, istTime, loginReturn, openPnl, rupees, tone, trailText, type Overview, type RefusedTrade, type Trade,
+  exitText, indiaApi as api, istTime, loginReturn, openPnl, rupees, tone, trailText, type Deployment, type Overview, type RefusedTrade, type Trade,
 } from '@/lib/india-auto-trade';
 import { TelegramOnly } from './telegram-only';
 import { ConfirmActionDialog } from './confirm-action-dialog';
@@ -12,12 +12,14 @@ import { IndiaBacktestSection } from './india-backtest-section';
 import { IndiaOrderTest } from './india-order-test';
 import { IndiaPreview } from './india-preview';
 import {
-  addForEach, combos, joinResults, picksProblem, raisedNote, readIndexPicks, readStrategyPicks, rowBody, type Combo,
+  addForEach, changeEach, combos, joinResults, picksProblem, raisedNote, readIndexPicks, readStrategyPicks, rowBody, type Combo,
 } from '@/lib/india-index-picks';
 import { alertsApi } from '@/lib/india-strategies';
 import { aboutPremium, changedOptions } from '@/lib/ichimoku-options';
 import { IndiaStrategyConfig } from './india-strategy-config';
-import { IndiaStrategyFields } from './india-strategy-fields';
+import { IndiaStrategyFields, trailChange, type TrailInput } from './india-strategy-fields';
+import { BulkLine, BulkTrail } from './india-bulk';
+import { slTrailBuiltIn } from './sl-trail-select';
 
 const REFRESH_MS = 3_000;
 
@@ -102,6 +104,21 @@ export function IndiaAutoTradePanel() {
     }
   };
 
+  /** One change on many strategies at once. */
+  async function changeAll<T>(rows: T[], nameOf: (row: T) => string, send: (row: T) => Promise<unknown>, done: string) {
+    setBusy(true);
+    setActionError('');
+    setNotice('');
+    try {
+      const result = await changeEach(rows, nameOf, send, done);
+      await load();
+      setNotice(result.notice);
+      setActionError(result.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!data) {
     return loadError
       ? <p className="form-error">{loadError}</p>
@@ -114,6 +131,21 @@ export function IndiaAutoTradePanel() {
   }
 
   const strategyName = (id: string) => data.options.strategies.find((s) => s.id === id)?.name ?? id;
+  const rowName = (row: Deployment) => `${strategyName(row.strategyId)} ${row.underlying}`;
+  const deployments = data.deployments;
+  /** Real orders are started one by one, never with "Start all". */
+  const startable = deployments.filter((row) => !row.enabled && row.mode !== 'LIVE');
+  const stepRows = deployments.filter((row) => !slTrailBuiltIn(row.strategyId));
+  const trailRows = deployments.filter((row) => !data.options.strategies.find((s) => s.id === row.strategyId)?.noTrail);
+  const setRunning = (enabled: boolean) => void changeAll(
+    enabled ? startable : deployments.filter((row) => row.enabled), rowName, (row) => api(`deployments/${row._id}`, 'PATCH', { enabled }), enabled ? 'Started' : 'Stopped',
+  );
+  const setSlTrail = (slTrail: boolean) => void changeAll(
+    stepRows.filter((row) => Boolean(row.slTrail) !== slTrail), rowName, (row) => api(`deployments/${row._id}`, 'PATCH', { slTrail }), slTrail ? 'SL trail at TP1 on' : 'SL trail at TP1 off',
+  );
+  const setTrail = (trail: TrailInput) => void changeAll(
+    trailRows.filter((row) => Object.keys(trailChange(row, trail)).length), rowName, (row) => api(`deployments/${row._id}`, 'PATCH', trailChange(row, trail)), trail.on ? 'Trailing SL (R) set' : 'Trailing SL (R) off',
+  );
   const floating = data.active.reduce((sum, t) => sum + openPnl(t), 0);
   const openCount = data.active.filter((t) => t.status === 'OPEN').length;
   const running = data.deployments.filter((d) => d.enabled).length;
@@ -226,6 +258,24 @@ export function IndiaAutoTradePanel() {
           <Card title="Your strategies" count={data.deployments.length}>
             {data.deployments.length === 0 ? <Empty>No strategy added yet. Add one with the form.</Empty> : (
               <div className="ia-rows">
+                {deployments.length > 1 ? (
+                  <div className="ia-bulk">
+                    <BulkLine
+                      label="Strategies" note={deployments.some((row) => !row.enabled && row.mode === 'LIVE') ? 'start LIVE ones one by one' : undefined} on={running} total={deployments.length}
+                      startable={data.account && data.planAllowed ? startable.length : 0} busy={busy} onText="Start all" offText="Stop all" onSet={setRunning}
+                      confirmOff="No new trade is taken until you start them again, and setups that still wait for their entry are cancelled. Open trades are managed to their exit."
+                    />
+                    {stepRows.length ? (
+                      <BulkLine
+                        label="SL trail at TP1" note="closes 50% at TP1 and moves the SL to the entry" on={stepRows.filter((row) => row.slTrail).length}
+                        total={stepRows.length} busy={busy} onSet={setSlTrail}
+                      />
+                    ) : null}
+                    {trailRows.length ? (
+                      <BulkTrail on={trailRows.filter((row) => row.trailDistanceR !== undefined).length} total={trailRows.length} busy={busy} onApply={setTrail} />
+                    ) : null}
+                  </div>
+                ) : null}
                 {data.deployments.map((row) => {
                   const blocked = !row.enabled && (!data.account || !data.planAllowed);
                   const rate = row.stats.trades ? Math.round((100 * row.stats.wins) / row.stats.trades) : 0;

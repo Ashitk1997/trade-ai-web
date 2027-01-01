@@ -116,6 +116,21 @@ export async function addForEach(rows: Combo[], send: (row: Combo) => Promise<un
   };
 }
 
+/** Changes rows one request each, so one that is refused does not stop the others. Returns the message to show. */
+export async function changeEach<T>(rows: T[], nameOf: (row: T) => string, send: (row: T) => Promise<unknown>, done: string) {
+  let changed = 0;
+  const failed: string[] = [];
+  for (const row of rows) {
+    try {
+      await send(row);
+      changed += 1;
+    } catch (error) {
+      failed.push(`${nameOf(row)}: ${error instanceof Error ? error.message : 'Request failed.'}`);
+    }
+  }
+  return { notice: changed ? `${done}: ${changed} ${changed === 1 ? 'strategy' : 'strategies'} changed.` : '', error: failed.join(' ') };
+}
+
 /** Several results in one message. */
 export function joinResults(...results: Array<{ notice: string; error: string }>) {
   return {
